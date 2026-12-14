@@ -1,0 +1,206 @@
+# Clueless Architecture Spec
+
+This spec defines the parts of the system, the data that moves between them, and the rules they must follow. Rafay's UML, DTOs and ADTs are built from it, so anything here can still change until we both agree.
+
+## The system at a glance
+
+Clue agents work in parallel; only the verdict lock decides the answer.
+
+```mermaid
+flowchart TD
+  S[Photo stream] -->|queue| G[Privacy gate]
+  G -->|private| R[Refused]
+  G -->|public| A
+  subgraph A[Clue agents, one thread each]
+    T[Text agent]
+    L[Looks-like agent]
+    M[Map agent]
+  end
+  T --> P[Python model server]
+  L --> P
+  M --> O[OpenStreetMap data]
+  A -->|clues| E[Rule engine]
+  F[Rule file: ANTLR grammar to AST] --> E
+  E -->|boost / restrict / lower| GM[Guess maps]
+  GM --> Z[Zoom search]
+  Z --> V[Verdict lock]
+  V --> OUT[Verdict + evidence report]
+```
+
+Photos flow top to bottom; the three agents run side by side and only call outside services through the Python server and the OpenStreetMap data.
+
+## Life of one photo
+
+1. **Arrive.** The photo stream puts a `Photo` on the input queue (a replay of the test set, or a watched folder).
+2. **Safety check.** The private-house detector runs first. If it says "private home" or isn't sure, the photo is refused and nothing else runs.
+3. **Read clues in parallel.** The three clue agents (text, looks-like, map) each run on their own thread and produce `Clue` objects with a place and a strength.
+4. **Apply rules.** The rule engine runs every parsed DSL rule against the clues and updates the shared `GuessMap` (boost, restrict, lower).
+5. **Zoom in.** The recursive search walks Pakistan → province → city → area, following the strongest candidates.
+6. **Go fetch.** For the top few candidate places, the map agent checks real place names and photos and adds more clues.
+7. **Vote.** The verdict lock checks, level by level, whether at least 2 of the 3 evidence types agree. It locks the deepest level where they do.
+8. **Report.** The output is a `Verdict` plus an evidence report: the place, how sure, and which clues led there.
+
+## Main parts
+
+One Java package per part. Each owner writes the Javadoc contracts for their own public methods.
+
+| Package | What it owns | Main classes | Owner |
+| --- | --- | --- | --- |
+| `dto` | Immutable data passed between parts | `Photo`, `Clue`, `Evidence`, `Hypothesis`, `Verdict` | Rafay |
+| `geo` | The place hierarchy and the shared scores | `GeoCell`, `GuessMap` (ADTs with AF, RI, `checkRep()`) | Rafay |
+| `dsl` | The rule language | ANTLR grammar `Rules.g4`, AST node classes, `AstBuilder` visitor, `RuleInterpreter` | Talha |
+| `agents` | The clue readers | `ClueAgent` interface; `TextAgent` (Rafay), `LooksLikeAgent` and `MapAgent` (Talha) | Split |
+| `engine` | Runs the rules and the search | `RuleEngine`, `ZoomSearch` | Talha |
+| `verdict` | The final decision | `VerdictLock` (2-of-3), `EvidenceReport` | Rafay (lock), Both (report) |
+| `stream` | Photos coming in | `PhotoFeeder`, the input queue | Talha |
+| `ml` | Talking to the Python models | `ModelClient` (HTTP) | Talha |
+| `safety` | Refusing private places | `PrivacyGate` (calls the private-house detector) | Rafay |
+| `app` | Wiring it all together, the demo screen | `Main`, demo UI | Both |
+
+**Rule of thumb:** parts talk to each other only through the `dto` objects and the `geo` ADTs. No part reaches into another part's internals.
+
+## Core data objects
+
+All of these are immutable: `final` class, `final` fields, no setters. Any list or set is copied when the object is made (`List.copyOf`), so nobody outside can change it later. Java records are fine, as long as the record's constructor copies its lists.
+
+| Object | What it is | Fields |
+| --- | --- | --- |
+| `LatLon` | A point on the map | latitude, longitude |
+| `Photo` | One incoming photo | id, image file path, file hash, source (Mapillary / Wikimedia / upload), licence, capture date (may be empty) |
+| `Clue` | One thing an agent noticed | agent type (TEXT / LOOK / MAP), clue kind (phone code, utility, script, landmark, terrain…), what was seen (e.g. "LESCO"), place it points to, level (province / city / area / route), strength 0–1, age of the data it came from (may be empty) |
+| `Evidence` | All clues of one evidence type for one photo | evidence type, list of clues |
+| `Hypothesis` | One candidate place | place, level, score 0–1, the clues supporting it |
+| `Verdict` | The final answer | photo id, status (LOCKED / PARTIAL / REFUSED / UNKNOWN), place, level reached, confidence, which evidence types agreed, evidence report lines |
+
+**Important: the true location is never inside `Photo`.** For test photos, the real coordinates live in a separate `GroundTruth` object that only the evaluator can see. If agents could see it, the scores would be fake.
+
+## Place hierarchy and scoring (proposal to agree)
+
+**The hierarchy.** Places form a tree: Pakistan → 7 provinces and territories (Punjab, Sindh, KP, Balochistan, Islamabad, Gilgit-Baltistan, AJK) → cities and towns → areas. Each node is a `GeoCell`. Routes (like the M-2) are a separate list, used only to restrict.
+
+**The scores.** Every cell has a score from 0 to 1, and the scores of brothers (cells with the same parent) always add up to 1. So "Punjab 0.6" means 60% sure it's Punjab, and "Lahore 0.7" means 70% sure it's Lahore *if* it's Punjab. The overall chance of Lahore is 0.6 × 0.7 = 0.42.
+
+**What each action does:**
+
+- **boost by w:** turn the strength into a multiplier, `factor = 1 / (1 − w)`, so 0.5 → ×2, 0.8 → ×5, 0.9 → ×10, 0.95 → ×20. Multiply that place's score (and its parents' scores) by the factor, then rescale the brothers so they add up to 1 again.
+- **restrict to:** set every brother not on the list to 0, then rescale.
+- **lower by x:** weakens a clue before it is used: new strength = strength × (1 − x).
+- **stop at / refuse:** don't change scores; they limit how deep the answer may go, or end it.
+
+**Order inside one photo:** first the rules that adjust clues (lower), then the rules that move scores (boost, restrict), then stop and refuse.
+
+**Worked example.** All 7 provinces start at 1/7. A LESCO sign (0.9, ×10) makes Punjab 10 / (10 + 6) = 0.63. A 042 number (0.8, ×5) then makes it 50 / (50 + 6) = 0.89.
+
+**Why this way:** scores stay between 0 and 1, so the `GuessMap` rep invariant is simple ("brothers add up to 1, every score is between 0 and 1"), and "a city can never be more likely than its province" is automatically true. Independent clues multiply, which matches intuition. It is also easy to explain in the evidence report.
+
+**Known weakness:** it treats clues as independent. A LESCO meter and a 042 number on the same shop are partly the same evidence, so the system may become overconfident. Fine for the first version; we can cap the total boost per photo later.
+
+## Concurrency
+
+The course wants both models of concurrency, and we use both.
+
+**Message passing: the photo stream.** `PhotoFeeder` runs on its own thread and puts photos on a bounded `BlockingQueue<Photo>` (capacity 16). Worker threads take photos off the queue. If the queue is full, the feeder waits, so memory never blows up.
+
+**Shared memory: the guess map.** For each photo, the three clue agents run at the same time on an `ExecutorService`. As each agent finds clues, the rule engine applies them straight to that photo's `GuessMap`, so several threads update the same map at once. Each agent call has a timeout (the ML models can be slow); an agent that times out simply gives no vote.
+
+**The race we must prevent.** A boost is read → multiply → rescale. If two threads boost at the same moment, both can read the old scores and one boost gets lost:
+
+1. Thread A reads Punjab = 0.14.
+2. Thread B reads Punjab = 0.14.
+3. A writes the LESCO boost: Punjab = 0.63.
+4. B writes the 042 boost from the old value: Punjab = 0.45. The LESCO boost is gone.
+
+**The fix.** Every `GuessMap` change runs fully inside one write lock (`ReentrantReadWriteLock`), so read-multiply-rescale can't interleave. Reads (for the search and the report) take the read lock.
+
+**Other shared state:**
+
+- The verdict is set exactly once with `AtomicReference.compareAndSet`, so two threads can never both "lock" a different answer.
+- Map lookups shared across photos are cached in a `ConcurrentHashMap` using `computeIfAbsent`.
+
+**How we prove it.** A nice property of our maths: multiplying and rescaling give the same final scores in any order. So the stress test is simple: 8 threads apply 1,000 random boosts to one map, and the result must equal applying the same boosts one by one in a single thread, with `checkRep()` passing after every change. Without the lock this test fails; with it, it passes. This order-doesn't-matter property is also a great target for the Formal Methods project.
+
+## Recursive zoom-in search
+
+`ZoomSearch` starts at Pakistan and goes one level deeper each call, exploring the top 2 children at each step and keeping the best path.
+
+```
+search(cell, depth):
+    if cell has no children            -> return path [cell]     # base case 1: reached an area
+    if depth == MAX_DEPTH (3)          -> return path [cell]     # base case 2: depth limit
+    if a stop rule applies at this level -> return path [cell]   # base case 3: rule says stop
+    best = top 2 children with score >= 0.3
+    if best is empty                   -> return path [cell]     # base case 4: nobody is sure enough
+    for each child in best:
+        candidate = [cell] + search(child, depth + 1)
+    return the candidate with the highest overall score
+```
+
+**Why it always stops:**
+
+1. Every recursive call is one level deeper (`depth + 1`), and depth can't go past 3.
+2. The place hierarchy is a tree with no loops (part of `GeoCell`'s rep invariant), so no cell is visited twice on one path.
+3. Each call makes at most 2 recursive calls, so the whole search is at most 1 + 2 + 4 + 8 = 15 calls.
+
+Since depth grows by one every call and has a hard cap, the recursion must hit a base case.
+
+## The 2-of-3 verdict lock
+
+To know whether evidence types agree, each type needs its own opinion. So each photo keeps **four** guess maps: one per evidence type (text, look, map), each built only from that type's clues, plus one combined map that the search and the report use.
+
+**How a vote works:**
+
+- At each level, an evidence type **votes** for its own top place, but only if that place scores at least 0.5 in its own map.
+- If a type has no clues at that level, it doesn't vote there.
+- A level is **agreed** when at least 2 types vote for the same place.
+- The answer locks at the **deepest agreed level**.
+
+**Possible results:**
+
+| Status | Meaning | Example |
+| --- | --- | --- |
+| LOCKED | Agreement at city level or deeper | "Lahore" |
+| PARTIAL | Agreement only at province level | "Punjab, not sure which city" |
+| UNKNOWN | No two types agree anywhere | "Can't tell" |
+| REFUSED | The safety check stopped it | Private home |
+
+**Once set, never changed.** `VerdictLock` holds the result in an `AtomicReference` and sets it with `compareAndSet(null, verdict)`. Only the first write wins, so no late thread can overwrite a locked answer. This is a clean invariant for the Formal Methods project: "a verdict, once set, never changes" and "a LOCKED verdict always has at least 2 agreeing types".
+
+## Talking to the ML models
+
+The models (sign reading, the looks-like model, the private-house detector) run in a small Python server. The Java system calls it over HTTP. All decision logic stays in Java; Python only answers "what's in this image?".
+
+| Endpoint | Input | Returns | Used by |
+| --- | --- | --- | --- |
+| `POST /read-signs` | image | list of text found: words, script (Urdu / Sindhi / Pashto / English), confidence | `TextAgent` |
+| `POST /looks-like` | image | a score per province, plus terrain and building tags | `LooksLikeAgent` |
+| `POST /private-house` | image | private home yes/no + confidence | `PrivacyGate` |
+| `GET /health` | – | server is up | startup check |
+
+**Rules for the bridge:**
+
+- Java uses `java.net.http.HttpClient` with a timeout on every call.
+- Answers are turned into immutable Java objects right away.
+- If the server is down or slow, that agent gives no vote; the system never crashes or hangs.
+- API keys for any outside AI service stay in the Python server's settings, never in the Java code or the repo.
+
+## Real data the system needs
+
+| Need | Source | Notes |
+| --- | --- | --- |
+| Province borders | geoBoundaries (open licence) or OpenStreetMap | Builds the top of the `GeoCell` tree |
+| Cities, towns, areas | OpenStreetMap Pakistan extract (downloaded once, used offline) | Avoids hammering online map services |
+| Shop, mosque, school, bank names | Same OpenStreetMap extract | Used by go-fetch. Check the extract keeps "last edited" dates for the freshness rule; if not, look up only the top few candidates online |
+| Power lines, canals, rail crossings | Same OpenStreetMap extract | For the combo search and power-line clue |
+| Reference tables (landline codes, electricity company areas, postal codes) | Small lookup files typed from official lists (PTCL, NEPRA, Pakistan Post) | Each file records where it came from |
+| Test and training photos | Mapillary API, Wikimedia Commons | Openly licensed, with coordinates. Test photos kept fully separate |
+| Global comparison | IM2GPS3k, OSV-5M subsets | Same scoring as published papers |
+| Checking top candidates | Google Places API | A few lookups per photo, inside the agreed budget |
+
+## Still to decide
+
+- [x] Agree the scoring maths above (Talha + Rafay)
+- [ ] Which vision AI model reads the signs: depends on Rafay's 20-photo test
+- [ ] Which base image model the looks-like agent starts from (Talha)
+- [ ] Exact thresholds: the 0.5 vote cut-off, the 0.3 search cut-off, the top-2 search width. Start with these and tune on training photos only, never the test set
+- [ ] Whether to cap the total boost per photo, to stop overconfidence from clues that repeat each other
+- [x] Java version and build tool (suggest Java 21 + Maven, since ANTLR has a ready Maven plugin)
