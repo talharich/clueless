@@ -1,0 +1,36 @@
+# Build output
+target/
+*.class
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Secrets
+.env
+*.key
+
+# Data (never commit photos or datasets)
+data/
+photos/
+*.jpg
+*.jpeg
+*.png
+*.osm.pbf
+
+# Logs
+*.log

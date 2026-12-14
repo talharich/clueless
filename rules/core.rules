@@ -1,0 +1,46 @@
+# Clueless core rules
+# Every rule has the shape:  when <condition> then <action>
+# Actions: boost, restrict, lower, stop, refuse
+# No rule locks an answer on its own. Only the 2-of-3 vote can.
+
+# Landmark: Faisal Mosque exists only in Islamabad.
+when landmark is "Faisal Mosque" then boost city Islamabad by 0.95
+
+# Sector names like G-9, F-7, I-8 are only used in Islamabad.
+when sign matches pattern "[A-I]-[0-9]+" then boost city Islamabad by 0.9
+
+# The Orange Line metro train only runs in Lahore.
+when scene shows "Orange Line train" then boost city Lahore by 0.95
+
+# An M-2 motorway sign means we are on the M-2.
+when sign shows "M-2" then restrict route to "M-2"
+
+# Two strong clues pointing to different provinces: trust both less.
+when strong clues disagree at province then lower disagreeing clues by 0.3
+
+# Don't name a city unless at least 2 kinds of evidence agree.
+when agreeing evidence < 2 at city then stop at province
+
+# Map data older than 3 years may be out of date.
+when match age > 3 years then lower match by 0.5
+
+# LESCO supplies electricity only in the Lahore region.
+when sign shows "LESCO" then boost city Lahore by 0.9
+
+# CDA is Islamabad's Capital Development Authority.
+when sign shows "CDA" then boost city Islamabad by 0.8
+
+# 042 is Lahore's landline code.
+when sign has code "042" then boost city Lahore by 0.8
+
+# Sindh Police operates only in Sindh.
+when sign shows "Sindh Police" then boost province Sindh by 0.7
+
+# SSGC supplies gas only in Sindh and Balochistan.
+when sign shows "SSGC" then restrict province to Sindh, Balochistan
+
+# Sindhi script is mainly used in Sindh.
+when script is Sindhi then boost province Sindh by 0.5
+
+# Never locate private homes.
+when scene is private_house then refuse
