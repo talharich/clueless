@@ -33,6 +33,7 @@ import pk.clueless.engine.FiredRule;
 import pk.clueless.engine.SearchResult;
 import pk.clueless.engine.ZoomSearch;
 import pk.clueless.geo.GuessMap;
+import pk.clueless.safety.GateResult;
 import pk.clueless.safety.PrivacyGate;
 import pk.clueless.verdict.Verdict;
 import pk.clueless.verdict.VerdictLock;
@@ -40,8 +41,10 @@ import pk.clueless.verdict.Voter;
 
 /**
  * Runs a batch of photos through the whole system: a feeder thread puts photos on a bounded
- * queue, worker threads take them off, and for each photo the clue agents run in parallel (with a
- * timeout), then the zoom search, then the 2-of-3 vote, then the verdict lock.
+ * queue, worker threads take them off, and for each photo the privacy gate runs first (a blocked
+ * photo is REFUSED and goes no further), then the clue agents run in parallel (with a timeout),
+ * then the zoom search, then the 2-of-3 vote, then the verdict lock. Refuse rules still apply
+ * after the gate, as a second line of defence.
  *
  * <h2>Thread safety</h2>
  * Shared between threads during {@link #run}:
@@ -199,6 +202,13 @@ public final class PhotoPipeline {
     }
 
     private PhotoResult process(Photo photo, ExecutorService agentPool) throws InterruptedException {
+        GateResult privacy = checkPrivacy(photo);
+        if (!privacy.allowed()) {
+            // no agent, no search, no clues kept: the photo goes no further than this
+            Verdict refused = new Verdict(Verdict.Status.REFUSED, List.of(), Map.of(), Set.of(),
+                    List.of("refused by the privacy check: " + privacy.reason()));
+            return new PhotoResult(photo.id(), refused, List.of(), List.of());
+        }
         List<String> warnings = new ArrayList<>();
         try {
             List<Clue> clues = readAll(photo, agentPool, warnings);
@@ -216,6 +226,15 @@ public final class PhotoPipeline {
             Verdict unknown = new Verdict(Verdict.Status.UNKNOWN, List.of(), Map.of(), Set.of(),
                     List.of("no answer: processing failed"));
             return new PhotoResult(photo.id(), unknown, warnings, List.of());
+        }
+    }
+
+    /** Runs the privacy gate; a gate that crashes blocks the photo (fail closed). */
+    private GateResult checkPrivacy(Photo photo) {
+        try {
+            return Objects.requireNonNull(gate.check(photo), "privacy gate returned null");
+        } catch (RuntimeException e) {
+            return new GateResult(false, "privacy check unavailable");
         }
     }
 
