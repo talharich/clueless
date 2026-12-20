@@ -201,9 +201,9 @@ public final class ZoomSearch {
 
         SearchResult result() {
             if (outcome.refused()) {
-                return new SearchResult(true, outcome, List.of(), steps, steps.size(), warnings);
+                return new SearchResult(true, outcome, List.of(), steps, steps.size(), warnings, clues);
             }
-            return new SearchResult(false, outcome, map.topPath(), steps, steps.size(), warnings);
+            return new SearchResult(false, outcome, map.topPath(), steps, steps.size(), warnings, clues);
         }
     }
 }

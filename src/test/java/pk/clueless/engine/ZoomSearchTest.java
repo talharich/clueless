@@ -333,6 +333,7 @@ class ZoomSearchTest {
             GuessMap once = new ScoredGuessMap(places);
             new RuleEngine().apply(rules, all, once, places);
 
+            assertEquals(all, r.allClues()); // photo clues first, then checker clues in order
             assertEquals(once.topPath(), r.topPath());
             assertEquals(once.childShares(FakePlaceTree.ROOT), mapsMade.get(mapsMade.size() - 1)
                     .childShares(FakePlaceTree.ROOT));
