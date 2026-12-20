@@ -50,7 +50,7 @@ import pk.clueless.verdict.Voter;
 class PhotoPipelineTest {
 
     private static final List<Rule> RULES = RuleFileParser.parse("when scene is private_house then refuse").rules();
-    private static final CandidateChecker NO_CLUES = (place, level) -> List.of();
+    private static final CandidateChecker NO_CLUES = (place, level, photoClues) -> List.of();
 
     private final SmallTree tree = new SmallTree();
     private final Supplier<GuessMap> maps = () -> new ScoredGuessMap(tree);

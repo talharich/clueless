@@ -14,8 +14,8 @@ import pk.clueless.geo.PlaceTree;
 
 /**
  * The recursive zoom-in search: starts at Pakistan and goes one level deeper per call,
- * checking the most likely candidates with a {@link CandidateChecker} and adding what it finds
- * to the evidence.
+ * checking the most likely candidates with a {@link CandidateChecker} (which is shown the photo's
+ * own clues) and adding what it finds to the evidence.
  *
  * <h2>How it works</h2>
  * The search keeps a growing list of all clues, starting with the photo's own. To <i>rebuild</i>
@@ -97,8 +97,10 @@ public final class ZoomSearch {
      * @param photoClues the clues the agents found in the photo; not null, no null elements.
      *                   Not modified.
      * @param checker    checks candidate places; not null. Called at most 14 times, only with a
-     *                   place at its own level. If it throws a RuntimeException or returns null,
-     *                   that counts as no clues and a warning is added.
+     *                   place at its own level, and always given an unmodifiable copy of
+     *                   {@code photoClues} (not the clues earlier checks found). If it throws a
+     *                   RuntimeException or returns null, that counts as no clues and a warning is
+     *                   added.
      * @return the result: refused or not, the engine outcome and top path from the last rebuild,
      *         every candidate checked, and warnings from the search itself. Never null.
      * @throws NullPointerException if any argument is null, a list holds a null element, or the
@@ -108,10 +110,11 @@ public final class ZoomSearch {
         Objects.requireNonNull(rules, "rules must not be null");
         Objects.requireNonNull(photoClues, "photoClues must not be null");
         Objects.requireNonNull(checker, "checker must not be null");
-        Run run = new Run(List.copyOf(rules), checker);
         for (Clue clue : photoClues) {
-            run.clues.add(Objects.requireNonNull(clue, "photoClues must not contain null"));
+            Objects.requireNonNull(clue, "photoClues must not contain null");
         }
+        Run run = new Run(List.copyOf(rules), List.copyOf(photoClues), checker);
+        run.clues.addAll(run.photoClues);
         run.rebuild();
         if (!run.outcome.refused()) {
             run.zoom(ROOT, 0);
@@ -122,6 +125,7 @@ public final class ZoomSearch {
     /** The working state of one search. Only the thread running that search ever sees it. */
     private final class Run {
         private final List<Rule> rules;
+        private final List<Clue> photoClues;
         private final CandidateChecker checker;
         private final List<Clue> clues = new ArrayList<>();
         private final List<SearchStep> steps = new ArrayList<>();
@@ -129,8 +133,9 @@ public final class ZoomSearch {
         private GuessMap map;
         private EngineOutcome outcome;
 
-        Run(List<Rule> rules, CandidateChecker checker) {
+        Run(List<Rule> rules, List<Clue> photoClues, CandidateChecker checker) {
             this.rules = rules;
+            this.photoClues = photoClues;
             this.checker = checker;
         }
 
@@ -179,7 +184,7 @@ public final class ZoomSearch {
         private List<Clue> ask(String place, Level level) {
             List<Clue> answer;
             try {
-                answer = checker.check(place, level);
+                answer = checker.check(place, level, photoClues);
             } catch (RuntimeException e) {
                 warnings.add("checking " + Explain.level(level) + " " + place + " failed: " + e.getMessage());
                 return List.of();

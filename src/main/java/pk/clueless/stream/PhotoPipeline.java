@@ -27,7 +27,6 @@ import pk.clueless.agents.Agent;
 import pk.clueless.dsl.ast.Rule;
 import pk.clueless.dto.Clue;
 import pk.clueless.dto.Photo;
-import pk.clueless.engine.CachingCandidateChecker;
 import pk.clueless.engine.CandidateChecker;
 import pk.clueless.engine.FiredRule;
 import pk.clueless.engine.SearchResult;
@@ -52,8 +51,6 @@ import pk.clueless.verdict.Voter;
  *   <li><b>The input queue</b> (an ArrayBlockingQueue of {@value PhotoFeeder#QUEUE_CAPACITY}): the
  *       feeder puts and the workers take. Its own lock makes every put and take atomic, and the
  *       end marker is put back by each worker that sees it, so every worker stops.</li>
- *   <li><b>The checker cache</b> ({@link CachingCandidateChecker}): a ConcurrentHashMap filled with
- *       computeIfAbsent, so concurrent searches share one real lookup per place.</li>
  *   <li><b>The result collection</b>: a ConcurrentLinkedQueue that workers only add to. It is
  *       read after every worker has finished ({@code Future.get} gives a happens-before edge).</li>
  *   <li><b>The verdict locks</b>: one {@link VerdictLock} per photo, set with compareAndSet.</li>
@@ -109,8 +106,8 @@ public final class PhotoPipeline {
      * @param rules        the parsed rules; not null, no null elements. Copied.
      * @param search       the zoom search; not null
      * @param voter        the 2-of-3 voter; not null
-     * @param checker      checks candidate places; not null. Wrapped in a cache shared by every
-     *                     photo this pipeline processes.
+     * @param checker      checks candidate places; not null. Shared by every worker, so it must
+     *                     be safe to call from several threads at once.
      * @param mapFactory   makes a fresh guess map on every call, for the voter; not null
      * @param workers      how many photos to process at once, 1 or more
      * @param agentTimeout how long all agents together may take for one photo; positive
@@ -124,7 +121,7 @@ public final class PhotoPipeline {
         this.rules = List.copyOf(Objects.requireNonNull(rules, "rules must not be null"));
         this.search = Objects.requireNonNull(search, "search must not be null");
         this.voter = Objects.requireNonNull(voter, "voter must not be null");
-        this.checker = new CachingCandidateChecker(Objects.requireNonNull(checker, "checker must not be null"));
+        this.checker = Objects.requireNonNull(checker, "checker must not be null");
         this.mapFactory = Objects.requireNonNull(mapFactory, "mapFactory must not be null");
         this.agentTimeout = Objects.requireNonNull(agentTimeout, "agentTimeout must not be null");
         if (workers < 1) {

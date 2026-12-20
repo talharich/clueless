@@ -359,6 +359,34 @@ class ZoomSearchTest {
     }
 
     @Nested
+    class PhotoCluesGoToTheChecker {
+        @Test
+        void everyCheckGetsThePhotosOwnClues() {
+            List<Clue> photo = List.of(textClue(ClueKind.SIGN_TEXT, "Gourmet Bakers"), look("Lahore", Level.CITY, 0.9));
+            FakeCandidateChecker checker = new FakeCandidateChecker(
+                    Map.of("Punjab", List.of(mapMatch("Punjab", Level.PROVINCE, 0.6))));
+            search.search(List.of(), photo, checker);
+            assertFalse(checker.calls().isEmpty());
+            for (FakeCandidateChecker.Call call : checker.calls()) {
+                // only what the photo showed, not the checker's own earlier findings
+                assertEquals(photo, call.photoClues(), call.place());
+            }
+        }
+
+        @Test
+        void checkerCannotChangeTheSearchsClues() {
+            List<Clue> photo = List.of(look("Lahore", Level.CITY, 0.9));
+            FakeCandidateChecker checker = new FakeCandidateChecker((place, level) -> List.of());
+            CandidateChecker meddling = (place, level, clues) -> {
+                assertThrows(UnsupportedOperationException.class, () -> clues.add(look("Sindh", Level.PROVINCE, 0.9)));
+                return checker.check(place, level, clues);
+            };
+            SearchResult r = search.search(List.of(), photo, meddling);
+            assertEquals(photo, r.allClues());
+        }
+    }
+
+    @Nested
     class TopPathInResult {
         @Test
         void matchesTheFinalMap() {
