@@ -32,7 +32,8 @@ import pk.clueless.geo.PlaceTree;
  *   <li><b>Stop rules.</b> Also see the lowered clues. If several hold, the shallowest level wins.</li>
  * </ol>
  *
- * <p>A rule or clue that names a place the {@link PlaceTree} doesn't know is skipped with a
+ * <p>A rule or clue that names a place the {@link PlaceTree} doesn't know at the level it gives
+ * (for example "boost city Punjab", since Punjab is a province) is skipped with a
  * warning in the outcome; nothing here throws because of rule or clue content.
  *
  * <p>Thread safety: a RuleEngine has no fields at all, and {@link #apply} keeps all of its
@@ -177,8 +178,8 @@ public final class RuleEngine {
         String which = "clue \"" + clue.value() + "\" (" + clue.type() + ")";
         if (level == Level.ROUTE) {
             warnings.add(which + " skipped: routes are not scored on the guess map");
-        } else if (!places.exists(place)) {
-            warnings.add(which + " skipped: " + place + " is not a known place");
+        } else if (!isAt(place, level, places)) {
+            warnings.add(which + " skipped: " + place + " is not a known " + Explain.level(level));
         } else {
             map.boost(level, place, Math.min(clue.strength(), MAX_STRENGTH));
         }
@@ -188,8 +189,9 @@ public final class RuleEngine {
                                    List<FiredRule> fired, List<String> warnings) {
         if (boost.level() == Level.ROUTE) {
             warnings.add(Explain.rule(rule) + " skipped: routes can only be restricted, not boosted");
-        } else if (!places.exists(boost.place())) {
-            warnings.add(Explain.rule(rule) + " skipped: " + boost.place() + " is not a known place");
+        } else if (!isAt(boost.place(), boost.level(), places)) {
+            warnings.add(Explain.rule(rule) + " skipped: " + boost.place() + " is not a known "
+                    + Explain.level(boost.level()));
         } else {
             map.boost(boost.level(), boost.place(), boost.strength());
             fired.add(new FiredRule(rule, Explain.rule(rule)));
@@ -203,14 +205,19 @@ public final class RuleEngine {
             fired.add(new FiredRule(rule, Explain.rule(rule)));
             return;
         }
-        List<String> unknown = restrict.places().stream().filter(p -> !places.exists(p)).toList();
+        List<String> unknown = restrict.places().stream().filter(p -> !isAt(p, restrict.level(), places)).toList();
         if (!unknown.isEmpty()) {
-            warnings.add(Explain.rule(rule) + " skipped: " + String.join(", ", unknown)
-                    + (unknown.size() == 1 ? " is not a known place" : " are not known places"));
+            warnings.add(Explain.rule(rule) + " skipped: no " + Explain.level(restrict.level()) + " called "
+                    + String.join(" or ", unknown) + " is known");
             return;
         }
         map.restrict(restrict.level(), restrict.places());
         fired.add(new FiredRule(rule, Explain.rule(rule)));
+    }
+
+    /** True if the place is in the tree at exactly this level (the guess map rejects anything else). */
+    private static boolean isAt(String place, Level level, PlaceTree places) {
+        return places.ancestorAt(place, level).filter(place::equals).isPresent();
     }
 
     private static boolean allHold(Rule rule, List<Clue> clues, PlaceTree places) {
