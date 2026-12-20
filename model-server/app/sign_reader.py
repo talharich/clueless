@@ -67,7 +67,8 @@ class SignsReply(BaseModel):
 
 
 class BadModelReply(Exception):
-    """Gemini's reply was not valid JSON in the expected shape, even after one retry."""
+    """Gemini could not be used: the call itself failed (for example 403 billing or 429 quota),
+    or the reply was not valid JSON in the expected shape even after one retry."""
 
 
 class SignReader:
@@ -96,12 +97,19 @@ class SignReader:
     def _ask(self, image_bytes: bytes, mime_type: str) -> str:
         from google.genai import types  # imported here so tests with a fake client stay light
 
-        response = self._client.models.generate_content(
-            model=self._model,
-            contents=[types.Part.from_bytes(data=image_bytes, mime_type=mime_type), PROMPT],
-            config=types.GenerateContentConfig(response_mime_type="application/json",
-                                               response_json_schema=RESPONSE_SCHEMA, temperature=0.0),
-        )
+        try:
+            response = self._client.models.generate_content(
+                model=self._model,
+                contents=[types.Part.from_bytes(data=image_bytes, mime_type=mime_type), PROMPT],
+                config=types.GenerateContentConfig(response_mime_type="application/json",
+                                                   response_json_schema=RESPONSE_SCHEMA, temperature=0.0),
+            )
+        except Exception as e:  # the SDK raises several types (API errors, network errors)
+            # Not retried: a refusal such as 403 or 429 won't change a moment later. The message
+            # comes from Google and holds no image data; it is cut short in case it is long.
+            reason = str(e)[:300]
+            log.warning("Gemini call failed: %s", reason)
+            raise BadModelReply(f"Gemini call failed: {reason}") from None
         return response.text or ""
 
 
