@@ -19,6 +19,8 @@ This is a Software Construction semester project at NUST SEECS.
 7. The verdict locks only when two of the three evidence types agree.
 8. The output is a place plus an evidence report listing the clues behind it.
 
+The full design is in [`docs/architecture.md`](docs/architecture.md).
+
 ## Rule language
 
 Rules are written in a small language parsed with ANTLR. Every rule has the same shape.
