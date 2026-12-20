@@ -1,0 +1,35 @@
+"""Zero-shot CLIP: how well each text label matches an image. No training."""
+
+import logging
+
+log = logging.getLogger(__name__)
+
+
+class ClipScorer:
+    """Wraps a Hugging Face CLIP model. Load once; safe to call from several requests."""
+
+    def __init__(self, model_name: str):
+        # imported here so the tests (which use a fake) don't need torch
+        import torch
+        from huggingface_hub import snapshot_download
+        from huggingface_hub.utils import enable_progress_bars
+        from transformers import CLIPModel, CLIPProcessor
+
+        enable_progress_bars()
+        log.info("loading CLIP model %s; the first run downloads about 600 MB, progress bars follow", model_name)
+        # Download explicitly so there is an overall "Fetching N files" bar as well as one per
+        # file (tqdm shows them when the server runs in a terminal). Only the PyTorch weights and
+        # config files are fetched, not the TensorFlow or Flax copies.
+        local = snapshot_download(model_name, allow_patterns=["*.json", "*.txt", "*.safetensors", "pytorch_model.bin"])
+        self._torch = torch
+        self._model = CLIPModel.from_pretrained(local)
+        self._processor = CLIPProcessor.from_pretrained(local)
+        self._model.eval()
+        log.info("CLIP model ready")
+
+    def logits_for(self, image, labels: list[str]) -> list[float]:
+        """Raw image-text similarity for each label (higher means a better match)."""
+        inputs = self._processor(text=labels, images=image, return_tensors="pt", padding=True)
+        with self._torch.no_grad():
+            out = self._model(**inputs)
+        return out.logits_per_image[0].tolist()

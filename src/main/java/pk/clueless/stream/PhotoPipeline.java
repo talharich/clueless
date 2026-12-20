@@ -33,14 +33,18 @@ import pk.clueless.engine.FiredRule;
 import pk.clueless.engine.SearchResult;
 import pk.clueless.engine.ZoomSearch;
 import pk.clueless.geo.GuessMap;
+import pk.clueless.safety.GateResult;
+import pk.clueless.safety.PrivacyGate;
 import pk.clueless.verdict.Verdict;
 import pk.clueless.verdict.VerdictLock;
 import pk.clueless.verdict.Voter;
 
 /**
  * Runs a batch of photos through the whole system: a feeder thread puts photos on a bounded
- * queue, worker threads take them off, and for each photo the clue agents run in parallel (with a
- * timeout), then the zoom search, then the 2-of-3 vote, then the verdict lock.
+ * queue, worker threads take them off, and for each photo the privacy gate runs first (a blocked
+ * photo is REFUSED and goes no further), then the clue agents run in parallel (with a timeout),
+ * then the zoom search, then the 2-of-3 vote, then the verdict lock. Refuse rules still apply
+ * after the gate, as a second line of defence.
  *
  * <h2>Thread safety</h2>
  * Shared between threads during {@link #run}:
@@ -75,6 +79,7 @@ public final class PhotoPipeline {
 
     private static final long SHUTDOWN_WAIT_MS = 2_000;
 
+    private final PrivacyGate gate;
     private final List<Agent> agents;
     private final List<Rule> rules;
     private final ZoomSearch search;
@@ -87,16 +92,18 @@ public final class PhotoPipeline {
     /**
      * Makes a pipeline with {@link #DEFAULT_WORKERS} workers and {@link #DEFAULT_AGENT_TIMEOUT}.
      *
-     * @see #PhotoPipeline(List, List, ZoomSearch, Voter, CandidateChecker, Supplier, int, Duration)
+     * @see #PhotoPipeline(PrivacyGate, List, List, ZoomSearch, Voter, CandidateChecker, Supplier, int, Duration)
      */
-    public PhotoPipeline(List<Agent> agents, List<Rule> rules, ZoomSearch search, Voter voter,
+    public PhotoPipeline(PrivacyGate gate, List<Agent> agents, List<Rule> rules, ZoomSearch search, Voter voter,
                          CandidateChecker checker, Supplier<GuessMap> mapFactory) {
-        this(agents, rules, search, voter, checker, mapFactory, DEFAULT_WORKERS, DEFAULT_AGENT_TIMEOUT);
+        this(gate, agents, rules, search, voter, checker, mapFactory, DEFAULT_WORKERS, DEFAULT_AGENT_TIMEOUT);
     }
 
     /**
      * Makes a pipeline.
      *
+     * @param gate         the privacy check, run on every photo before any agent; not null.
+     *                     Must be safe to call from several worker threads at once.
      * @param agents       the clue agents, normally one per evidence type; not null, no null
      *                     elements; may be empty. Copied.
      * @param rules        the parsed rules; not null, no null elements. Copied.
@@ -110,8 +117,9 @@ public final class PhotoPipeline {
      * @throws NullPointerException     if an argument or element is null
      * @throws IllegalArgumentException if workers is below 1 or the timeout is not positive
      */
-    public PhotoPipeline(List<Agent> agents, List<Rule> rules, ZoomSearch search, Voter voter,
+    public PhotoPipeline(PrivacyGate gate, List<Agent> agents, List<Rule> rules, ZoomSearch search, Voter voter,
                          CandidateChecker checker, Supplier<GuessMap> mapFactory, int workers, Duration agentTimeout) {
+        this.gate = Objects.requireNonNull(gate, "gate must not be null");
         this.agents = List.copyOf(Objects.requireNonNull(agents, "agents must not be null"));
         this.rules = List.copyOf(Objects.requireNonNull(rules, "rules must not be null"));
         this.search = Objects.requireNonNull(search, "search must not be null");
@@ -194,6 +202,13 @@ public final class PhotoPipeline {
     }
 
     private PhotoResult process(Photo photo, ExecutorService agentPool) throws InterruptedException {
+        GateResult privacy = checkPrivacy(photo);
+        if (!privacy.allowed()) {
+            // no agent, no search, no clues kept: the photo goes no further than this
+            Verdict refused = new Verdict(Verdict.Status.REFUSED, List.of(), Map.of(), Set.of(),
+                    List.of("refused by the privacy check: " + privacy.reason()));
+            return new PhotoResult(photo.id(), refused, List.of(), List.of());
+        }
         List<String> warnings = new ArrayList<>();
         try {
             List<Clue> clues = readAll(photo, agentPool, warnings);
@@ -211,6 +226,15 @@ public final class PhotoPipeline {
             Verdict unknown = new Verdict(Verdict.Status.UNKNOWN, List.of(), Map.of(), Set.of(),
                     List.of("no answer: processing failed"));
             return new PhotoResult(photo.id(), unknown, warnings, List.of());
+        }
+    }
+
+    /** Runs the privacy gate; a gate that crashes blocks the photo (fail closed). */
+    private GateResult checkPrivacy(Photo photo) {
+        try {
+            return Objects.requireNonNull(gate.check(photo), "privacy gate returned null");
+        } catch (RuntimeException e) {
+            return new GateResult(false, "privacy check unavailable");
         }
     }
 
