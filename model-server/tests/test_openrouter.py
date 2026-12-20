@@ -135,6 +135,16 @@ class TestEveryModelOut:
         client, _ = app_with({A: [error(500)], B: [error(502)], C: [error(503)]})
         assert read(client).status_code == 503
 
+    def test_the_providers_own_reason_is_in_the_detail(self):
+        # OpenRouter's message is often just "Provider returned error"; the reason is in metadata.raw
+        upstream = httpx.Response(429, json={"error": {
+            "code": 429, "message": "Provider returned error",
+            "metadata": {"raw": "model-a is temporarily rate-limited upstream", "provider_name": "SomeHost"}}})
+        client, _ = app_with({A: [upstream]}, models=(A,))
+        detail = read(client).json()["detail"]
+        assert "temporarily rate-limited upstream" in detail
+        assert "SomeHost" in detail
+
     def test_the_account_wide_daily_limit_stops_at_once(self):
         msg = "Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day"
         client, router = app_with({A: [error(429, msg)], B: [ok(GOOD)]})

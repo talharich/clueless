@@ -154,7 +154,7 @@ class OpenRouterReader:
             status = resp.status_code
             message = ""
             if isinstance(err, dict):
-                message = str(err.get("message") or "")
+                message = str(err.get("message") or "") + _provider_reason(err.get("metadata"))
                 if status == 200:
                     status = err.get("code") if isinstance(err.get("code"), int) else 502
             return status, (message or resp.reason_phrase or "")[:300], None
@@ -177,6 +177,20 @@ class OpenRouterReader:
     def _check_rep(self) -> None:
         assert isinstance(self._models, tuple) and self._models
         assert all(isinstance(m, str) and m for m in self._models)
+
+
+def _provider_reason(metadata) -> str:
+    """The upstream provider's own words from an error's metadata, as " (provider: reason)",
+    or "" if there are none. OpenRouter's top-level message is often just "Provider returned error"."""
+    if not isinstance(metadata, dict):
+        return ""
+    provider = str(metadata.get("provider_name") or "").strip()
+    raw = metadata.get("raw")
+    raw = raw if isinstance(raw, str) else json.dumps(raw) if raw else ""
+    raw = " ".join(raw.split())[:200]
+    if not (provider or raw):
+        return ""
+    return f" ({provider}: {raw})" if provider and raw else f" ({provider or raw})"
 
 
 def make_http_client(api_key: str) -> httpx.Client:
