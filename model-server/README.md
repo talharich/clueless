@@ -8,14 +8,46 @@ All requests and replies are JSON. Images are sent base64-encoded in the `image`
 
 | Endpoint | Request | Reply | Used by |
 | --- | --- | --- | --- |
-| `GET /health` | none | `{"status": "ok", "models": {"clip": true, "gemini": true}}` | startup check |
+| `GET /health` | none | `{"status": "ok", "models": {"clip": true, "sign_reader": true}, "sign_reader": {"name": "openrouter", "requests_today": 3}}` | startup check |
 | `POST /private-house` | `{"image"}` | `{"private_house_score": 0.12}` | `ModelPrivacyGate` |
 | `POST /read-signs` | `{"image"}` | `{"signs": [{"text_original", "text_latin", "script"}], "phone_codes": [], "landmarks": [], "plate_cities": []}` | `TextAgent` |
 | `POST /looks-like` | `{"image", "labels": [...]}` | `[{"label", "score"}]`, softmax over the labels sent | `LooksLikeAgent` |
 
 - `/private-house` is zero-shot CLIP with a fixed set of prompts (private home inside or outside, against public street, shop, market, road, monument). The score is the total share of the private-home prompts.
 - `/looks-like` is zero-shot CLIP: no training, it just scores each label against the image.
-- `/read-signs` asks Gemini for strict JSON. On a bad reply it retries once, then answers `502`. If Google refuses the call (for example `403` because the project needs billing, or `429` for quota), it answers `502` straight away with Google's reason in `detail`. Without a `GEMINI_API_KEY` it answers `503`.
+- `/read-signs` asks a vision model to read the signs and return strict JSON. Which service it uses is set by `SIGN_READER` (see [Sign readers](#sign-readers)). The reply, the prompt and the privacy rules below are the same whichever reader runs. Replies are cached per photo (see [Reading cache](#reading-cache)). It answers `502` when the service refuses the call or no valid JSON comes back after the retry, and `503` when every model is out (for example the daily free limit is reached) or the reader's key is not set. `detail` always says why.
+- `/health` reports the active sign reader and how many requests this server process has sent it on the current UTC day. Failed attempts are counted. Cache hits are not.
+
+## Sign readers
+
+`SIGN_READER` in `.env` picks the service: `openrouter` (the default) or `gemini`.
+
+### OpenRouter (default)
+
+Uses OpenRouter's free vision models through its OpenAI-compatible chat completions API, with the image sent as a base64 data URL. Set `OPENROUTER_API_KEY`, and set `OPENROUTER_MODELS` to a comma-separated list of free (`:free`) vision models. They are tried in order. To see which free vision models are on offer today:
+
+```
+.venv\Scripts\python tools\list_free_vision_models.py
+```
+
+Free use allows 20 requests a minute and 50 a day, and failed attempts count. So the reader:
+
+- starts requests at least 3 seconds apart, across all request threads;
+- on `429`, `5xx`, a timeout or a model that no longer exists (`404`), moves on to the next model and never asks a model that answered `429` again for the same photo;
+- on a reply that isn't valid JSON, retries once on the next model, never the same one, and answers `502` after a second bad reply;
+- on OpenRouter's account-wide "free-models-per-day" limit, stops straight away, because every free model shares it, and answers `503` without sending any more requests until the next UTC day;
+- answers `503` ("daily free limit reached ...") once every model in the list is out;
+- answers `502` with OpenRouter's reason on any other error, for example `401` for a bad key.
+
+### Gemini
+
+`SIGN_READER=gemini` uses Google Gemini with a JSON schema. Set `GEMINI_API_KEY`; its Google project needs Gemini API access. On a bad reply it retries once on the same model, then answers `502`. If Google refuses the call (for example `403` because the project needs billing, or `429` for quota), it answers `502` straight away with Google's reason in `detail`.
+
+## Reading cache
+
+Every successful `/read-signs` reply is saved in `data/cache/signs/` at the repo root (move it with `SIGN_CACHE_DIR`). Each file is named by the SHA-256 of the image bytes and holds only the final, cleaned JSON reply. The image itself is never stored. Reading the same photo again is answered from the cache and costs no request. The reply then carries the header `X-Sign-Cache: hit`, and `miss` when it was read fresh.
+
+Nothing clears the cache, not even a restart. Entries stay until you delete them by hand: delete one file to re-read that photo, or the whole folder to start over. Failed reads are not cached. `data/` is in `.gitignore`, so the cache, like the photos, is never committed.
 
 ### Privacy rules for `/read-signs`
 
@@ -35,17 +67,21 @@ py -3 -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt -r requirements-dev.txt
 ```
 
-Then make your settings file and add your Gemini key:
+Then make your settings file and add your OpenRouter key:
 
 ```
 copy .env.example .env
 ```
 
-Open `.env` and set `GEMINI_API_KEY=...`. Leave the other values empty to use the defaults:
+Open `.env` and set `OPENROUTER_API_KEY=...`. `OPENROUTER_MODELS` comes filled in from `.env.example`. Leave the other values empty to use the defaults:
 
 | Setting | Default |
 | --- | --- |
+| `SIGN_READER` | `openrouter` (or `gemini`) |
+| `OPENROUTER_MODELS` | none: required for OpenRouter, free (`:free`) models only |
+| `GEMINI_API_KEY` | none: needed only with `SIGN_READER=gemini` |
 | `GEMINI_MODEL` | `gemini-3.8-flash` |
+| `SIGN_CACHE_DIR` | `data/cache/signs` at the repo root |
 | `CLIP_MODEL` | `openai/clip-vit-base-patch32` |
 | `PORT` | `8765` |
 
@@ -69,4 +105,4 @@ curl http://127.0.0.1:8765/health
 .venv\Scripts\python -m pytest
 ```
 
-The tests replace CLIP and Gemini with fakes, so they need no key, no download and no photos.
+The tests replace CLIP, Gemini and OpenRouter with fakes (OpenRouter through a mocked HTTP transport), so they need no key, no network, no download and no photos.
