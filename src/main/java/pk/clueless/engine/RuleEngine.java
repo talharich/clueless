@@ -1,20 +1,231 @@
 package pk.clueless.engine;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 
+import pk.clueless.dsl.ast.Action;
+import pk.clueless.dsl.ast.Condition;
+import pk.clueless.dsl.ast.Level;
 import pk.clueless.dsl.ast.Rule;
 import pk.clueless.dto.Clue;
+import pk.clueless.dto.ClueKind;
 import pk.clueless.geo.PlaceTree;
 
 /**
- * Applies parsed rules to the clues found for one photo.
+ * Applies parsed rules to the clues found for one photo, in this fixed order:
+ *
+ * <ol>
+ *   <li><b>Refuse.</b> If a refuse rule holds, stop at once; the guess map is not touched.</li>
+ *   <li><b>Lower.</b> Lower rules weaken clues ({@code new = old * (1 - amount)}); several lower
+ *       rules on one clue multiply. Their conditions are checked against the clues as found,
+ *       so the order of lower rules in the file does not matter.</li>
+ *   <li><b>Clue contributions.</b> Every clue that names a place boosts that place with its
+ *       (lowered) strength, capped at {@value #MAX_STRENGTH}. Clues at strength 0 are skipped.</li>
+ *   <li><b>Boost and restrict rules.</b> Their conditions see the lowered clues. A route
+ *       restriction is recorded in the outcome instead of changing the map.</li>
+ *   <li><b>Stop rules.</b> Also see the lowered clues. If several hold, the shallowest level wins.</li>
+ * </ol>
+ *
+ * <p>A rule or clue that names a place the {@link PlaceTree} doesn't know is skipped with a
+ * warning in the outcome; nothing here throws because of rule or clue content.
+ *
+ * <p>Thread safety: a RuleEngine has no fields at all, and {@link #apply} keeps all of its
+ * working state in local variables, so one engine can be shared by any number of threads.
+ * The only shared thing it changes is the {@link GuessMap} it is given, and the GuessMap
+ * contract makes every call on it atomic. Since this class has no rep, there is no
+ * abstraction function, rep invariant or checkRep.
  */
 public final class RuleEngine {
 
+    /** Highest strength passed to the guess map for one clue, so the boost factor stays finite. */
+    static final double MAX_STRENGTH = 0.99;
+
+    /** Makes a rule engine. It holds no state, so one instance can be reused for every photo. */
+    public RuleEngine() {
+    }
+
     /**
-     * Applies rules to clues.
+     * Applies rules to the clues for one photo, updating its guess map.
+     *
+     * @param rules  the parsed rules, in file order; not null, no null elements. Not modified.
+     * @param clues  the clues found for the photo; not null, no null elements. Not modified
+     *               (lowering makes new clues).
+     * @param map    the photo's guess map; not null. Gets boost and restrict calls, unless a
+     *               refuse rule holds, in which case it gets no calls at all.
+     * @param places the place hierarchy, used to check place names and map places to a level;
+     *               not null
+     * @return what happened: whether the photo was refused, the stop level if any, the allowed
+     *         routes (empty means no restriction), every rule that fired with its explanation, and
+     *         warnings for rules or clues that were skipped. Never null.
+     * @throws NullPointerException if any argument is null or a list holds a null element; the
+     *                              map is untouched when this is thrown
      */
     public EngineOutcome apply(List<Rule> rules, List<Clue> clues, GuessMap map, PlaceTree places) {
-        throw new UnsupportedOperationException("not written yet");
+        List<Rule> ruleList = copyWithoutNulls(rules, "rules");
+        List<Clue> found = copyWithoutNulls(clues, "clues");
+        Objects.requireNonNull(map, "map must not be null");
+        Objects.requireNonNull(places, "places must not be null");
+
+        // 1. Refuse: checked before anything touches the map.
+        for (Rule rule : ruleList) {
+            if (rule.action() instanceof Action.Refuse && allHold(rule, found, places)) {
+                return new EngineOutcome(true, Optional.empty(), Set.of(),
+                        List.of(new FiredRule(rule, Explain.rule(rule))), List.of());
+            }
+        }
+
+        List<FiredRule> fired = new ArrayList<>();
+        List<String> warnings = new ArrayList<>();
+
+        // 2. Lower.
+        List<Clue> lowered = lower(ruleList, found, places, fired);
+
+        // 3. Each clue's own evidence.
+        for (Clue clue : lowered) {
+            addContribution(clue, map, places, warnings);
+        }
+
+        // 4. Boost and restrict rules.
+        Set<String> routes = new LinkedHashSet<>();
+        for (Rule rule : ruleList) {
+            if (rule.action() instanceof Action.Boost boost && allHold(rule, lowered, places)) {
+                applyBoost(rule, boost, map, places, fired, warnings);
+            } else if (rule.action() instanceof Action.Restrict restrict && allHold(rule, lowered, places)) {
+                applyRestrict(rule, restrict, map, places, routes, fired, warnings);
+            }
+        }
+
+        // 5. Stop rules: the shallowest level wins.
+        Optional<Level> stopAt = Optional.empty();
+        for (Rule rule : ruleList) {
+            if (rule.action() instanceof Action.StopAt stop && allHold(rule, lowered, places)) {
+                fired.add(new FiredRule(rule, Explain.rule(rule)));
+                if (stopAt.isEmpty() || stop.level().ordinal() < stopAt.get().ordinal()) {
+                    stopAt = Optional.of(stop.level());
+                }
+            }
+        }
+
+        return new EngineOutcome(false, stopAt, routes, fired, warnings);
+    }
+
+    /** Returns new clues with every lower rule that holds applied; the input is not changed. */
+    private static List<Clue> lower(List<Rule> rules, List<Clue> found, PlaceTree places, List<FiredRule> fired) {
+        double[] keep = new double[found.size()];
+        Arrays.fill(keep, 1.0);
+        for (Rule rule : rules) {
+            if (rule.action() instanceof Action.Lower lower && allHold(rule, found, places)) {
+                int count = 0;
+                for (int i = 0; i < found.size(); i++) {
+                    if (isLowerTarget(rule, lower, found.get(i), found, places)) {
+                        keep[i] *= 1.0 - lower.amount();
+                        count++;
+                    }
+                }
+                fired.add(new FiredRule(rule, Explain.rule(rule) + " (" + count + (count == 1 ? " clue)" : " clues)")));
+            }
+        }
+        List<Clue> result = new ArrayList<>(found.size());
+        for (int i = 0; i < found.size(); i++) {
+            Clue clue = found.get(i);
+            result.add(keep[i] == 1.0 ? clue : clue.withStrength(clue.strength() * keep[i]));
+        }
+        return result;
+    }
+
+    /**
+     * Whether a lower rule weakens this clue.
+     * "lower match": map matches, only the old ones if the rule has a match age condition.
+     * "lower disagreeing clues": strong clues that map to a place at the rule's disagree level
+     * (province if it has none), when strong clues there point to at least two places.
+     */
+    private static boolean isLowerTarget(Rule rule, Action.Lower lower, Clue clue, List<Clue> found,
+                                         PlaceTree places) {
+        if (lower.target() == Action.LowerTarget.MATCH) {
+            if (clue.kind() != ClueKind.MAP_MATCH) {
+                return false;
+            }
+            for (Condition c : rule.conditions()) {
+                if (c instanceof Condition.MatchAgeOver age && !ConditionCheck.isOlderMatch(clue, age.years())) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        Level level = rule.conditions().stream()
+                .filter(c -> c instanceof Condition.CluesDisagree)
+                .map(c -> ((Condition.CluesDisagree) c).level())
+                .findFirst()
+                .orElse(Level.PROVINCE);
+        return ConditionCheck.isStrong(clue)
+                && ConditionCheck.placeAt(clue, level, places).isPresent()
+                && ConditionCheck.strongPlaces(found, level, places).size() >= 2;
+    }
+
+    private static void addContribution(Clue clue, GuessMap map, PlaceTree places, List<String> warnings) {
+        if (clue.place().isEmpty() || clue.strength() == 0.0) {
+            return;
+        }
+        String place = clue.place().get();
+        Level level = clue.level().orElseThrow(); // Clue guarantees place and level come together
+        String which = "clue \"" + clue.value() + "\" (" + clue.type() + ")";
+        if (level == Level.ROUTE) {
+            warnings.add(which + " skipped: routes are not scored on the guess map");
+        } else if (!places.exists(place)) {
+            warnings.add(which + " skipped: " + place + " is not a known place");
+        } else {
+            map.boost(level, place, Math.min(clue.strength(), MAX_STRENGTH));
+        }
+    }
+
+    private static void applyBoost(Rule rule, Action.Boost boost, GuessMap map, PlaceTree places,
+                                   List<FiredRule> fired, List<String> warnings) {
+        if (boost.level() == Level.ROUTE) {
+            warnings.add(Explain.rule(rule) + " skipped: routes can only be restricted, not boosted");
+        } else if (!places.exists(boost.place())) {
+            warnings.add(Explain.rule(rule) + " skipped: " + boost.place() + " is not a known place");
+        } else {
+            map.boost(boost.level(), boost.place(), boost.strength());
+            fired.add(new FiredRule(rule, Explain.rule(rule)));
+        }
+    }
+
+    private static void applyRestrict(Rule rule, Action.Restrict restrict, GuessMap map, PlaceTree places,
+                                      Set<String> routes, List<FiredRule> fired, List<String> warnings) {
+        if (restrict.level() == Level.ROUTE) {
+            routes.addAll(restrict.places()); // routes live outside the tree, so no existence check
+            fired.add(new FiredRule(rule, Explain.rule(rule)));
+            return;
+        }
+        List<String> unknown = restrict.places().stream().filter(p -> !places.exists(p)).toList();
+        if (!unknown.isEmpty()) {
+            warnings.add(Explain.rule(rule) + " skipped: " + String.join(", ", unknown)
+                    + (unknown.size() == 1 ? " is not a known place" : " are not known places"));
+            return;
+        }
+        map.restrict(restrict.level(), restrict.places());
+        fired.add(new FiredRule(rule, Explain.rule(rule)));
+    }
+
+    private static boolean allHold(Rule rule, List<Clue> clues, PlaceTree places) {
+        for (Condition c : rule.conditions()) {
+            if (!ConditionCheck.holds(c, clues, places)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static <T> List<T> copyWithoutNulls(List<T> list, String name) {
+        Objects.requireNonNull(list, name + " must not be null");
+        for (T item : list) {
+            Objects.requireNonNull(item, name + " must not contain null");
+        }
+        return List.copyOf(list);
     }
 }
