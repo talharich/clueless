@@ -1,0 +1,9 @@
+{"name": "Gourmet Bakers", "name_ur": "گورمے بیکرز", "brand": null, "category": "shop=bakery", "lat": 31.511, "lon": 74.341, "timestamp": "2021-01-01T00:00:00Z", "city": "Lahore", "area": "Gulberg"}
+{"name": "Gourmet Bakery", "name_ur": null, "brand": null, "category": "shop=bakery", "lat": 31.47, "lon": 74.41, "timestamp": null, "city": "Lahore", "area": "DHA"}
+{"name": "Al-Fatah Store (Pvt.) Ltd", "name_ur": null, "brand": null, "category": "shop=supermarket", "lat": 31.52, "lon": 74.35, "timestamp": "2024-06-15T00:00:00Z", "city": "Lahore", "area": "Gulberg"}
+{"name": "HBL", "name_ur": null, "brand": "HBL", "category": "amenity=bank", "lat": 31.53, "lon": 74.37, "timestamp": null, "city": "Lahore", "area": null}
+{"name": "HBL", "name_ur": null, "brand": "HBL", "category": "amenity=bank", "lat": 33.59, "lon": 73.05, "timestamp": null, "city": "Rawalpindi", "area": "Saddar, Rawalpindi"}
+{"name": "HBL", "name_ur": null, "brand": "HBL", "category": "amenity=bank", "lat": 24.81, "lon": 67.03, "timestamp": null, "city": "Karachi", "area": "Clifton"}
+{"name": "Jazz Franchise", "name_ur": null, "brand": "Jazz", "category": "shop=mobile_phone", "lat": 24.82, "lon": 67.02, "timestamp": null, "city": "Karachi", "area": "Clifton"}
+
+{"name": "Faisal Mosque", "name_ur": "فیصل مسجد", "brand": null, "category": "amenity=place_of_worship", "lat": 33.73, "lon": 73.04, "timestamp": "2016-03-01T00:00:00Z", "city": "Islamabad", "area": null}
