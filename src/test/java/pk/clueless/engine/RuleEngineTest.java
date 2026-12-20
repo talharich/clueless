@@ -24,6 +24,8 @@ import pk.clueless.dsl.ast.Rule;
 import pk.clueless.dto.Clue;
 import pk.clueless.dto.ClueKind;
 import pk.clueless.dto.EvidenceType;
+import pk.clueless.geo.ScoredGuessMap;
+import pk.clueless.geo.ScoredPlace;
 
 /**
  * Tests for the rule engine, grouped by input partition.
@@ -756,6 +758,40 @@ class RuleEngineTest {
             assertEquals(1, out.warnings().size());
             assertTrue(out.warnings().get(0).contains("Narnia"));
         }
+
+        @Test
+        void boostOfPlaceAtTheWrongLevelIsSkippedWithWarning() {
+            EngineOutcome out = run("when sign shows \"LESCO\" then boost city Punjab by 0.9", List.of(sign("LESCO")));
+            assertTrue(map.calls().isEmpty());
+            assertTrue(out.fired().isEmpty());
+            assertEquals(1, out.warnings().size());
+            assertTrue(out.warnings().get(0).contains("Punjab"));
+        }
+
+        @Test
+        void restrictWithAPlaceAtTheWrongLevelIsSkippedWithWarning() {
+            EngineOutcome out = run("when sign shows \"SSGC\" then restrict city to Karachi, Sindh",
+                    List.of(sign("SSGC")));
+            assertTrue(map.calls().isEmpty());
+            assertEquals(1, out.warnings().size());
+            assertTrue(out.warnings().get(0).contains("Sindh"));
+        }
+
+        @Test
+        void clueWithPlaceAtTheWrongLevelGivesWarning() {
+            EngineOutcome out = run("", List.of(placeClue(EvidenceType.LOOK, "Lahore", Level.PROVINCE, 0.7)));
+            assertTrue(map.calls().isEmpty());
+            assertEquals(1, out.warnings().size());
+        }
+
+        @Test
+        void realMapNeverSeesAWrongLevelPlace() {
+            // ScoredGuessMap throws for a wrong-level place; the engine must catch it first
+            ScoredGuessMap real = new ScoredGuessMap(places);
+            EngineOutcome out = engine.apply(rules("when sign shows \"LESCO\" then boost province Lahore by 0.9"),
+                    List.of(sign("LESCO"), placeClue(EvidenceType.TEXT, "Punjab", Level.CITY, 0.8)), real, places);
+            assertEquals(2, out.warnings().size());
+        }
     }
 
     @Nested
@@ -852,6 +888,27 @@ class RuleEngineTest {
             assertEquals(Optional.of(Level.PROVINCE), out.stopAt());
             assertTrue(out.fired().stream().anyMatch(f -> f.explanation().contains("sign shows LESCO")));
             assertTrue(out.fired().stream().anyMatch(f -> f.explanation().contains("sign has code 042")));
+        }
+
+        @Test
+        void withTheRealGuessMapTheTopPathGoesPunjabThenLahore() throws IOException {
+            ParseResult parsed = RuleFileParser.parse(Path.of("rules", "core.rules"));
+            assertFalse(parsed.hasErrors());
+            ScoredGuessMap real = new ScoredGuessMap(places);
+            List<Clue> clues = List.of(
+                    clue(EvidenceType.TEXT, ClueKind.SIGN_TEXT, "LESCO", 0.9),
+                    clue(EvidenceType.TEXT, ClueKind.PHONE_CODE, "042", 0.8));
+
+            EngineOutcome out = engine.apply(parsed.rules(), clues, real, places);
+
+            assertTrue(out.warnings().isEmpty(), () -> "warnings: " + out.warnings());
+            List<ScoredPlace> path = real.topPath();
+            assertEquals("Punjab", path.get(0).place());
+            assertEquals(Level.PROVINCE, path.get(0).level());
+            assertEquals(50.0 / 53, path.get(0).share(), EPS); // four provinces: x10 then x5 on Punjab
+            assertEquals("Lahore", path.get(1).place());
+            assertEquals(Level.CITY, path.get(1).level());
+            assertEquals(50.0 / 51, path.get(1).share(), EPS);
         }
     }
 }
