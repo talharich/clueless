@@ -15,7 +15,7 @@ All requests and replies are JSON. Images are sent base64-encoded in the `image`
 
 - `/private-house` is zero-shot CLIP with a fixed set of prompts (private home inside or outside, against public street, shop, market, road, monument). The score is the total share of the private-home prompts.
 - `/looks-like` is zero-shot CLIP: no training, it just scores each label against the image.
-- `/read-signs` asks Gemini for strict JSON. On a bad reply it retries once, then answers `502`. Without a `GEMINI_API_KEY` it answers `503`.
+- `/read-signs` asks Gemini for strict JSON. On a bad reply it retries once, then answers `502`. If Google refuses the call (for example `403` because the project needs billing, or `429` for quota), it answers `502` straight away with Google's reason in `detail`. Without a `GEMINI_API_KEY` it answers `503`.
 
 ### Privacy rules for `/read-signs`
 

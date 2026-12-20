@@ -209,6 +209,27 @@ def test_bad_json_twice_is_502():
     assert gemini.models.calls == 2
 
 
+class FailingGeminiModels:
+    """Acts like the SDK when Google refuses the call (for example 403 billing, or 429 quota)."""
+
+    def __init__(self):
+        self.calls = 0
+
+    def generate_content(self, model, contents, config=None):
+        self.calls += 1
+        raise RuntimeError("403 PERMISSION_DENIED. The Gemini API free tier is not available for this project.")
+
+
+def test_gemini_api_error_is_502_with_the_reason_and_not_retried():
+    gemini = FakeGeminiClient([])
+    gemini.models = FailingGeminiModels()
+    client = TestClient(create_app(clip=FakeClip(), sign_reader=SignReader(gemini, model="test-model")))
+    r = client.post("/read-signs", json={"image": tiny_png()})
+    assert r.status_code == 502
+    assert "403 PERMISSION_DENIED" in r.json()["detail"]
+    assert gemini.models.calls == 1  # a refusal won't change on retry; only bad JSON is retried
+
+
 def test_read_signs_without_a_key_is_503():
     client = TestClient(create_app(clip=FakeClip(), sign_reader=None, load_models=False))
     assert client.post("/read-signs", json={"image": tiny_png()}).status_code == 503
