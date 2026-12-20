@@ -1,36 +1,16 @@
-"""Tests for the model server. CLIP and Gemini are replaced by fakes: no key, no download, no photos."""
+"""Tests for the model server with the Gemini reader. CLIP and Gemini are replaced by fakes:
+no key, no download, no photos."""
 
 import base64
-import io
-import json
 import logging
 
 import pytest
 from fastapi.testclient import TestClient
-from PIL import Image
 
+from app.gemini_reader import GeminiReader
 from app.images import MAX_IMAGE_BYTES
 from app.main import create_app
-from app.sign_reader import SignReader
-
-
-def tiny_png() -> str:
-    """A 4x4 grey PNG made in memory, base64 encoded. Not a photo of anything."""
-    buf = io.BytesIO()
-    Image.new("RGB", (4, 4), (128, 128, 128)).save(buf, format="PNG")
-    return base64.b64encode(buf.getvalue()).decode()
-
-
-class FakeClip:
-    """Gives fixed raw similarities per label; the server applies softmax."""
-
-    def __init__(self, logits=None):
-        self.logits = logits or {}
-        self.calls = []
-
-    def logits_for(self, image, labels):
-        self.calls.append(list(labels))
-        return [self.logits.get(label, 0.0) for label in labels]
+from tests.fakes import FakeClip, fast_limiter, reply, tiny_png
 
 
 class FakeGeminiResponse:
@@ -53,16 +33,11 @@ class FakeGeminiClient:
         self.models = FakeGeminiModels(replies)
 
 
-def reply(signs=(), phone_codes=(), landmarks=(), plate_cities=(), **extra):
-    body = {"signs": list(signs), "phone_codes": list(phone_codes), "landmarks": list(landmarks),
-            "plate_cities": list(plate_cities)}
-    body.update(extra)
-    return json.dumps(body)
-
-
 def client_with(gemini_replies=(), clip=None):
     gemini = FakeGeminiClient(gemini_replies)
-    app = create_app(clip=clip or FakeClip(), sign_reader=SignReader(gemini, model="test-model"))
+    limiter = fast_limiter()
+    reader = GeminiReader(gemini, model="test-model", limiter=limiter)
+    app = create_app(clip=clip or FakeClip(), sign_reader=reader, limiter=limiter)
     return TestClient(app), gemini
 
 
@@ -72,12 +47,13 @@ def test_health_reports_models():
     client, _ = client_with()
     r = client.get("/health")
     assert r.status_code == 200
-    assert r.json() == {"status": "ok", "models": {"clip": True, "gemini": True}}
+    assert r.json() == {"status": "ok", "models": {"clip": True, "sign_reader": True},
+                        "sign_reader": {"name": "gemini", "requests_today": 0}}
 
 
 def test_health_without_models_says_so():
     client = TestClient(create_app(clip=None, sign_reader=None, load_models=False))
-    assert client.get("/health").json()["models"] == {"clip": False, "gemini": False}
+    assert client.get("/health").json()["models"] == {"clip": False, "sign_reader": False}
 
 
 # ---------- image checks ----------
@@ -223,7 +199,8 @@ class FailingGeminiModels:
 def test_gemini_api_error_is_502_with_the_reason_and_not_retried():
     gemini = FakeGeminiClient([])
     gemini.models = FailingGeminiModels()
-    client = TestClient(create_app(clip=FakeClip(), sign_reader=SignReader(gemini, model="test-model")))
+    client = TestClient(create_app(clip=FakeClip(), sign_reader=GeminiReader(gemini, model="test-model",
+                                                                                limiter=fast_limiter())))
     r = client.post("/read-signs", json={"image": tiny_png()})
     assert r.status_code == 502
     assert "403 PERMISSION_DENIED" in r.json()["detail"]

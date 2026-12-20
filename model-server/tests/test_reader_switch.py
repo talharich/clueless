@@ -1,0 +1,93 @@
+"""Choosing the sign reader with SIGN_READER, and reading its settings. No real calls are made."""
+
+import pytest
+
+from app.config import load_settings
+from app.gemini_reader import GeminiReader
+from app.openrouter_reader import OpenRouterReader
+from app.reader_factory import build_sign_reader
+from tests.fakes import fast_limiter
+
+ALL_VARS = ["SIGN_READER", "OPENROUTER_API_KEY", "OPENROUTER_MODELS", "GEMINI_API_KEY", "GEMINI_MODEL",
+            "SIGN_CACHE_DIR", "CLIP_MODEL", "PORT"]
+
+
+@pytest.fixture
+def env(monkeypatch, tmp_path):
+    """Clears every setting and points load_settings at a .env that does not exist, so the
+    developer's own model-server/.env can't leak into a test. Returns a function to set values."""
+    for name in ALL_VARS:
+        monkeypatch.delenv(name, raising=False)
+
+    def settings(**values):
+        for name, value in values.items():
+            monkeypatch.setenv(name, value)
+        return load_settings(env_file=tmp_path / "missing.env")
+
+    return settings
+
+
+class TestWhichReader:
+    def test_openrouter_is_the_default(self, env):
+        s = env(OPENROUTER_API_KEY="k", OPENROUTER_MODELS="a/b:free")
+        assert s.sign_reader == "openrouter"
+        reader, _ = build_sign_reader(s, fast_limiter())
+        assert isinstance(reader, OpenRouterReader)
+
+    def test_sign_reader_gemini_gives_the_gemini_reader(self, env):
+        reader, _ = build_sign_reader(env(SIGN_READER="gemini", GEMINI_API_KEY="k"), fast_limiter())
+        assert isinstance(reader, GeminiReader)
+        assert reader.name == "gemini"
+
+    def test_sign_reader_openrouter_gives_the_openrouter_reader(self, env):
+        reader, _ = build_sign_reader(env(SIGN_READER="openrouter", OPENROUTER_API_KEY="k",
+                                          OPENROUTER_MODELS="a/b:free"), fast_limiter())
+        assert isinstance(reader, OpenRouterReader)
+        assert reader.name == "openrouter"
+
+    def test_the_value_is_not_case_or_space_sensitive(self, env):
+        assert env(SIGN_READER="  Gemini ").sign_reader == "gemini"
+
+    def test_an_unknown_reader_is_refused_at_startup(self, env):
+        with pytest.raises(ValueError, match="SIGN_READER"):
+            env(SIGN_READER="tesseract")
+
+
+class TestMissingSettings:
+    def test_openrouter_without_a_key_gives_no_reader_and_says_why(self, env):
+        reader, reason = build_sign_reader(env(OPENROUTER_MODELS="a/b:free"), fast_limiter())
+        assert reader is None
+        assert "OPENROUTER_API_KEY" in reason
+
+    def test_openrouter_without_models_gives_no_reader_and_says_why(self, env):
+        reader, reason = build_sign_reader(env(OPENROUTER_API_KEY="k"), fast_limiter())
+        assert reader is None
+        assert "OPENROUTER_MODELS" in reason
+
+    def test_gemini_without_a_key_gives_no_reader_and_says_why(self, env):
+        reader, reason = build_sign_reader(env(SIGN_READER="gemini"), fast_limiter())
+        assert reader is None
+        assert "GEMINI_API_KEY" in reason
+
+
+class TestModelList:
+    def test_comma_separated_in_order_with_spaces_and_blanks_ignored(self, env):
+        s = env(OPENROUTER_MODELS=" a/one:free, b/two:free ,,c/three:free, ")
+        assert s.openrouter_models == ("a/one:free", "b/two:free", "c/three:free")
+
+    def test_empty_is_an_empty_tuple(self, env):
+        assert env().openrouter_models == ()
+
+    def test_a_model_that_is_not_free_is_refused(self, env):
+        with pytest.raises(ValueError, match=":free"):
+            env(OPENROUTER_MODELS="a/one:free,b/paid-model")
+
+
+class TestCacheFolder:
+    def test_defaults_to_data_cache_signs_at_the_repo_root(self, env):
+        s = env()
+        assert s.sign_cache_dir.parts[-3:] == ("data", "cache", "signs")
+        assert (s.sign_cache_dir.parent.parent.parent / "model-server").is_dir()
+
+    def test_can_be_moved_with_sign_cache_dir(self, env, tmp_path):
+        assert env(SIGN_CACHE_DIR=str(tmp_path)).sign_cache_dir == tmp_path
