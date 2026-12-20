@@ -1,0 +1,222 @@
+"""Tests for the model server. CLIP and Gemini are replaced by fakes: no key, no download, no photos."""
+
+import base64
+import io
+import json
+import logging
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from app.images import MAX_IMAGE_BYTES
+from app.main import create_app
+from app.sign_reader import SignReader
+
+
+def tiny_png() -> str:
+    """A 4x4 grey PNG made in memory, base64 encoded. Not a photo of anything."""
+    buf = io.BytesIO()
+    Image.new("RGB", (4, 4), (128, 128, 128)).save(buf, format="PNG")
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+class FakeClip:
+    """Gives fixed raw similarities per label; the server applies softmax."""
+
+    def __init__(self, logits=None):
+        self.logits = logits or {}
+        self.calls = []
+
+    def logits_for(self, image, labels):
+        self.calls.append(list(labels))
+        return [self.logits.get(label, 0.0) for label in labels]
+
+
+class FakeGeminiResponse:
+    def __init__(self, text):
+        self.text = text
+
+
+class FakeGeminiModels:
+    def __init__(self, replies):
+        self.replies = list(replies)
+        self.calls = 0
+
+    def generate_content(self, model, contents, config=None):
+        self.calls += 1
+        return FakeGeminiResponse(self.replies.pop(0))
+
+
+class FakeGeminiClient:
+    def __init__(self, replies):
+        self.models = FakeGeminiModels(replies)
+
+
+def reply(signs=(), phone_codes=(), landmarks=(), plate_cities=(), **extra):
+    body = {"signs": list(signs), "phone_codes": list(phone_codes), "landmarks": list(landmarks),
+            "plate_cities": list(plate_cities)}
+    body.update(extra)
+    return json.dumps(body)
+
+
+def client_with(gemini_replies=(), clip=None):
+    gemini = FakeGeminiClient(gemini_replies)
+    app = create_app(clip=clip or FakeClip(), sign_reader=SignReader(gemini, model="test-model"))
+    return TestClient(app), gemini
+
+
+# ---------- health ----------
+
+def test_health_reports_models():
+    client, _ = client_with()
+    r = client.get("/health")
+    assert r.status_code == 200
+    assert r.json() == {"status": "ok", "models": {"clip": True, "gemini": True}}
+
+
+def test_health_without_models_says_so():
+    client = TestClient(create_app(clip=None, sign_reader=None, load_models=False))
+    assert client.get("/health").json()["models"] == {"clip": False, "gemini": False}
+
+
+# ---------- image checks ----------
+
+@pytest.mark.parametrize("path,extra", [("/private-house", {}), ("/read-signs", {}),
+                                        ("/looks-like", {"labels": ["a street"]})])
+def test_image_over_ten_megabytes_is_413(path, extra):
+    client, _ = client_with()
+    too_big = base64.b64encode(b"\0" * (MAX_IMAGE_BYTES + 1)).decode()
+    assert client.post(path, json={"image": too_big, **extra}).status_code == 413
+
+
+def test_image_of_exactly_ten_megabytes_is_not_413():
+    client, _ = client_with()
+    exactly = base64.b64encode(b"\0" * MAX_IMAGE_BYTES).decode()
+    # not a real image, so 400, but the size itself is allowed
+    assert client.post("/private-house", json={"image": exactly}).status_code == 400
+
+
+def test_bad_base64_is_400():
+    client, _ = client_with()
+    assert client.post("/private-house", json={"image": "not base64 !!!"}).status_code == 400
+
+
+def test_bytes_that_are_not_an_image_are_400():
+    client, _ = client_with()
+    junk = base64.b64encode(b"definitely not an image").decode()
+    assert client.post("/read-signs", json={"image": junk}).status_code == 400
+
+
+def test_missing_image_field_is_422():
+    client, _ = client_with()
+    assert client.post("/private-house", json={}).status_code == 422
+
+
+# ---------- private house ----------
+
+def test_private_house_returns_a_score_between_0_and_1():
+    from app.main import PRIVATE_PROMPTS
+    clip = FakeClip({PRIVATE_PROMPTS[0]: 5.0})
+    client, _ = client_with(clip=clip)
+    r = client.post("/private-house", json={"image": tiny_png()})
+    assert r.status_code == 200
+    score = r.json()["private_house_score"]
+    assert 0.5 < score <= 1.0
+
+
+def test_private_house_uses_the_fixed_prompts():
+    from app.main import PRIVATE_PROMPTS, PUBLIC_PROMPTS
+    clip = FakeClip()
+    client, _ = client_with(clip=clip)
+    client.post("/private-house", json={"image": tiny_png()})
+    assert clip.calls == [PRIVATE_PROMPTS + PUBLIC_PROMPTS]
+
+
+# ---------- looks like ----------
+
+def test_looks_like_returns_one_softmax_score_per_label():
+    clip = FakeClip({"canal": 2.0, "desert": 1.0})
+    client, _ = client_with(clip=clip)
+    labels = ["canal", "desert", "mountains"]
+    r = client.post("/looks-like", json={"image": tiny_png(), "labels": labels})
+    assert r.status_code == 200
+    body = r.json()
+    assert [s["label"] for s in body] == labels
+    assert sum(s["score"] for s in body) == pytest.approx(1.0)
+    assert body[0]["score"] > body[1]["score"] > body[2]["score"]
+
+
+def test_looks_like_needs_at_least_one_label():
+    client, _ = client_with()
+    assert client.post("/looks-like", json={"image": tiny_png(), "labels": []}).status_code == 422
+
+
+# ---------- read signs ----------
+
+def test_read_signs_returns_the_parsed_reply():
+    client, _ = client_with([reply(signs=[{"text_original": "لیسکو", "text_latin": "LESCO", "script": "Urdu"}],
+                                   phone_codes=["042"], landmarks=["Minar-e-Pakistan"])])
+    r = client.post("/read-signs", json={"image": tiny_png()})
+    assert r.status_code == 200
+    assert r.json() == {"signs": [{"text_original": "لیسکو", "text_latin": "LESCO", "script": "Urdu"}],
+                        "phone_codes": ["042"], "landmarks": ["Minar-e-Pakistan"], "plate_cities": []}
+
+
+def test_plate_numbers_are_stripped_leaving_only_the_city():
+    client, _ = client_with([reply(plate_cities=["Lahore LEA-1234", "ICT 5678", "Karachi"])])
+    r = client.post("/read-signs", json={"image": tiny_png()})
+    assert r.json()["plate_cities"] == ["Lahore", "Karachi"]
+
+
+def test_a_sign_that_is_only_a_plate_number_is_dropped():
+    client, _ = client_with([reply(signs=[{"text_original": "LEB 4521", "text_latin": "LEB 4521", "script": "English"},
+                                          {"text_original": "G-9 Markaz", "text_latin": "G-9 Markaz", "script": "English"}])])
+    texts = [s["text_latin"] for s in client.post("/read-signs", json={"image": tiny_png()}).json()["signs"]]
+    assert texts == ["G-9 Markaz"]
+
+
+def test_long_digit_runs_like_phone_numbers_are_removed_from_sign_text():
+    client, _ = client_with([reply(signs=[{"text_original": "Ali Traders 0300-1234567",
+                                           "text_latin": "Ali Traders 0300-1234567", "script": "English"}])])
+    sign = client.post("/read-signs", json={"image": tiny_png()}).json()["signs"][0]
+    assert "1234567" not in sign["text_latin"]
+    assert "Ali Traders" in sign["text_latin"]
+
+
+def test_phone_codes_keep_only_area_codes():
+    client, _ = client_with([reply(phone_codes=["042", "021", "0300-1234567", "abc"])])
+    assert client.post("/read-signs", json={"image": tiny_png()}).json()["phone_codes"] == ["042", "021"]
+
+
+def test_extra_fields_about_people_are_dropped():
+    client, _ = client_with([reply(people=["a man in a red shirt"], faces=1)])
+    body = client.post("/read-signs", json={"image": tiny_png()}).json()
+    assert set(body) == {"signs", "phone_codes", "landmarks", "plate_cities"}
+
+
+def test_bad_json_is_retried_once_then_succeeds():
+    client, gemini = client_with(["not json at all", reply(landmarks=["Badshahi Mosque"])])
+    r = client.post("/read-signs", json={"image": tiny_png()})
+    assert r.status_code == 200
+    assert r.json()["landmarks"] == ["Badshahi Mosque"]
+    assert gemini.models.calls == 2
+
+
+def test_bad_json_twice_is_502():
+    client, gemini = client_with(["not json", '{"signs": "wrong shape"}'])
+    assert client.post("/read-signs", json={"image": tiny_png()}).status_code == 502
+    assert gemini.models.calls == 2
+
+
+def test_read_signs_without_a_key_is_503():
+    client = TestClient(create_app(clip=FakeClip(), sign_reader=None, load_models=False))
+    assert client.post("/read-signs", json={"image": tiny_png()}).status_code == 503
+
+
+def test_sign_text_is_not_logged_at_info_level(caplog):
+    client, _ = client_with([reply(signs=[{"text_original": "SECRET SHOP NAME", "text_latin": "SECRET SHOP NAME",
+                                           "script": "English"}])])
+    with caplog.at_level(logging.INFO):
+        client.post("/read-signs", json={"image": tiny_png()})
+    assert "SECRET SHOP NAME" not in caplog.text
