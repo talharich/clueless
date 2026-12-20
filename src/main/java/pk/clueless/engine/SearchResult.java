@@ -3,6 +3,7 @@ package pk.clueless.engine;
 import java.util.List;
 import java.util.Objects;
 
+import pk.clueless.dto.Clue;
 import pk.clueless.geo.ScoredPlace;
 
 /**
@@ -18,9 +19,12 @@ import pk.clueless.geo.ScoredPlace;
  * @param checkerCalls how many times the checker was called, 0 or more; equals steps.size()
  * @param warnings     problems the search itself skipped over, such as a checker that threw;
  *                     not null
+ * @param allClues     every clue the last rebuild used: the photo's clues first, then the
+ *                     checker's clues in the order they were found; not null
  */
 public record SearchResult(boolean refused, EngineOutcome outcome, List<ScoredPlace> topPath,
-                           List<SearchStep> steps, int checkerCalls, List<String> warnings) {
+                           List<SearchStep> steps, int checkerCalls, List<String> warnings,
+                           List<Clue> allClues) {
 
     /**
      * Makes a search result, copying the lists.
@@ -34,6 +38,7 @@ public record SearchResult(boolean refused, EngineOutcome outcome, List<ScoredPl
         Objects.requireNonNull(outcome, "outcome must not be null");
         topPath = List.copyOf(Objects.requireNonNull(topPath, "topPath must not be null"));
         steps = List.copyOf(Objects.requireNonNull(steps, "steps must not be null"));
+        allClues = List.copyOf(Objects.requireNonNull(allClues, "allClues must not be null"));
         warnings = List.copyOf(Objects.requireNonNull(warnings, "warnings must not be null"));
         if (refused != outcome.refused()) {
             throw new IllegalArgumentException("refused must match the outcome");

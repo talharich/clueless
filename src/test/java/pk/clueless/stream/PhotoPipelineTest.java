@@ -1,0 +1,240 @@
+package pk.clueless.stream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static pk.clueless.testsupport.Clues.at;
+
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+import java.util.function.Supplier;
+import java.util.stream.IntStream;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+
+import pk.clueless.agents.Agent;
+import pk.clueless.dsl.RuleFileParser;
+import pk.clueless.dsl.ast.Level;
+import pk.clueless.dsl.ast.Rule;
+import pk.clueless.dto.Clue;
+import pk.clueless.dto.EvidenceType;
+import pk.clueless.dto.Photo;
+import pk.clueless.engine.CandidateChecker;
+import pk.clueless.engine.RuleEngine;
+import pk.clueless.engine.ZoomSearch;
+import pk.clueless.geo.GuessMap;
+import pk.clueless.geo.ScoredGuessMap;
+import pk.clueless.testsupport.Clues;
+import pk.clueless.testsupport.SmallTree;
+import pk.clueless.verdict.Verdict;
+import pk.clueless.verdict.Voter;
+
+/**
+ * Tests for the photo pipeline, with the real engine, map, search and voter, and fake agents.
+ *
+ * Partitions: no photos | one photo | many photos and workers | slow agent | failing agent
+ * | refused photo among others | threads cleaned up | bad arguments
+ */
+class PhotoPipelineTest {
+
+    private static final List<Rule> RULES = RuleFileParser.parse("when scene is private_house then refuse").rules();
+    private static final CandidateChecker NO_CLUES = (place, level) -> List.of();
+
+    private final SmallTree tree = new SmallTree();
+    private final Supplier<GuessMap> maps = () -> new ScoredGuessMap(tree);
+    private final RuleEngine engine = new RuleEngine();
+
+    /** Returns canned clues per photo id; can sleep per photo id or throw for some ids. */
+    private static final class FakeAgent implements Agent {
+        private final EvidenceType type;
+        private final Map<String, List<Clue>> clues;
+        private final Map<String, Long> sleepMs;
+        private final Set<String> throwFor;
+
+        FakeAgent(EvidenceType type, Map<String, List<Clue>> clues, Map<String, Long> sleepMs, Set<String> throwFor) {
+            this.type = type;
+            this.clues = clues;
+            this.sleepMs = sleepMs;
+            this.throwFor = throwFor;
+        }
+
+        @Override
+        public EvidenceType type() {
+            return type;
+        }
+
+        @Override
+        public List<Clue> read(Photo photo) throws Exception {
+            Thread.sleep(sleepMs.getOrDefault(photo.id(), 0L));
+            if (throwFor.contains(photo.id())) {
+                throw new IllegalStateException("model server is down");
+            }
+            return clues.getOrDefault(photo.id(), List.of());
+        }
+    }
+
+    private static List<Photo> photos(int n) {
+        return IntStream.range(0, n).mapToObj(i -> new Photo(String.format("p%03d", i), Path.of("p" + i + ".jpg")))
+                .toList();
+    }
+
+    /** Even photos point to Lahore, odd photos to Karachi, from this evidence type. */
+    private static Map<String, List<Clue>> canned(EvidenceType type, List<Photo> photos) {
+        Map<String, List<Clue>> m = new HashMap<>();
+        for (int i = 0; i < photos.size(); i++) {
+            String city = i % 2 == 0 ? "Lahore" : "Karachi";
+            m.put(photos.get(i).id(), List.of(at(type, city, Level.CITY, 0.9)));
+        }
+        return m;
+    }
+
+    private static FakeAgent agent(EvidenceType type, List<Photo> photos) {
+        return new FakeAgent(type, canned(type, photos), Map.of(), Set.of());
+    }
+
+    private PhotoPipeline pipeline(List<Agent> agents, int workers, Duration timeout) {
+        ZoomSearch search = new ZoomSearch(engine, tree, maps);
+        return new PhotoPipeline(agents, RULES, search, new Voter(engine, tree), NO_CLUES, maps, workers, timeout);
+    }
+
+    private static Set<String> livePipelineThreads() {
+        Set<String> names = new HashSet<>();
+        for (Thread t : Thread.getAllStackTraces().keySet()) {
+            if (t.isAlive() && t.getName().startsWith(PhotoPipeline.THREAD_PREFIX)) {
+                names.add(t.getName());
+            }
+        }
+        return names;
+    }
+
+    @AfterEach
+    @Timeout(5)
+    void noPipelineThreadIsLeftRunning() throws InterruptedException {
+        // a thread can still be finishing its last line just after awaitTermination; give it a moment
+        for (int i = 0; i < 100 && !livePipelineThreads().isEmpty(); i++) {
+            Thread.sleep(10);
+        }
+        assertEquals(Set.of(), livePipelineThreads());
+    }
+
+    @Nested
+    class Sizes {
+        @Test
+        @Timeout(10)
+        void noPhotosGivesNoResults() {
+            assertEquals(List.of(), pipeline(List.of(), 2, Duration.ofSeconds(5)).run(List.of()));
+        }
+
+        @Test
+        @Timeout(10)
+        void onePhotoIsLockedWhenThreeAgentsAgree() {
+            List<Photo> one = photos(1);
+            PhotoResult r = pipeline(List.of(agent(EvidenceType.TEXT, one), agent(EvidenceType.LOOK, one),
+                    agent(EvidenceType.MAP, one)), 2, Duration.ofSeconds(5)).run(one).get(0);
+            assertEquals("p000", r.photoId());
+            assertEquals(Verdict.Status.LOCKED, r.verdict().status());
+            assertEquals("Lahore", r.verdict().lockedPath().get(1).place());
+            assertEquals(List.of(), r.warnings());
+        }
+
+        @Test
+        @Timeout(60)
+        void fiftyPhotosOnFourWorkersMatchOneWorker() {
+            List<Photo> fifty = photos(50);
+            Random random = new Random(42);
+            List<Agent> agents = List.of(EvidenceType.values()).stream().<Agent>map(type -> {
+                Map<String, Long> sleeps = new HashMap<>();
+                fifty.forEach(p -> sleeps.put(p.id(), (long) random.nextInt(8)));
+                return new FakeAgent(type, canned(type, fifty), sleeps, Set.of());
+            }).toList();
+
+            List<PhotoResult> parallel = pipeline(agents, 4, Duration.ofSeconds(5)).run(fifty);
+            List<PhotoResult> serial = pipeline(agents, 1, Duration.ofSeconds(5)).run(fifty);
+
+            assertEquals(50, parallel.size());
+            assertEquals(fifty.stream().map(Photo::id).toList(), parallel.stream().map(PhotoResult::photoId).toList());
+            assertEquals(serial, parallel);
+            assertEquals("Karachi", parallel.get(1).verdict().lockedPath().get(1).place());
+        }
+    }
+
+    @Nested
+    class AgentProblems {
+        @Test
+        @Timeout(10)
+        void slowAgentTimesOutAndTheOtherTwoStillLock() {
+            List<Photo> one = photos(1);
+            FakeAgent slow = new FakeAgent(EvidenceType.LOOK, canned(EvidenceType.LOOK, one),
+                    Map.of("p000", 5_000L), Set.of());
+            PhotoResult r = pipeline(List.of(agent(EvidenceType.TEXT, one), slow, agent(EvidenceType.MAP, one)), 1,
+                    Duration.ofMillis(200)).run(one).get(0);
+            assertEquals(Verdict.Status.LOCKED, r.verdict().status());
+            assertEquals(Set.of(EvidenceType.TEXT, EvidenceType.MAP), r.verdict().agreeing());
+            assertTrue(r.warnings().stream().anyMatch(w -> w.contains("LOOK") && w.contains("timed out")),
+                    r.warnings().toString());
+        }
+
+        @Test
+        @Timeout(10)
+        void failingAgentAddsAWarning() {
+            List<Photo> one = photos(1);
+            FakeAgent broken = new FakeAgent(EvidenceType.MAP, Map.of(), Map.of(), Set.of("p000"));
+            PhotoResult r = pipeline(List.of(agent(EvidenceType.TEXT, one), agent(EvidenceType.LOOK, one), broken), 1,
+                    Duration.ofSeconds(5)).run(one).get(0);
+            assertEquals(Verdict.Status.LOCKED, r.verdict().status());
+            assertTrue(r.warnings().stream().anyMatch(w -> w.contains("MAP") && w.contains("model server is down")),
+                    r.warnings().toString());
+        }
+
+        @Test
+        @Timeout(10)
+        void refusedPhotoDoesNotStopTheOthers() {
+            List<Photo> three = photos(3);
+            Map<String, List<Clue>> look = new HashMap<>(canned(EvidenceType.LOOK, three));
+            look.put("p001", List.of(Clues.privateHouse()));
+            List<Agent> agents = List.of(agent(EvidenceType.TEXT, three),
+                    new FakeAgent(EvidenceType.LOOK, look, Map.of(), Set.of()), agent(EvidenceType.MAP, three));
+            List<PhotoResult> results = pipeline(agents, 2, Duration.ofSeconds(5)).run(three);
+            assertEquals(List.of(Verdict.Status.LOCKED, Verdict.Status.REFUSED, Verdict.Status.LOCKED),
+                    results.stream().map(r -> r.verdict().status()).toList());
+            assertTrue(results.get(1).firedRules().get(0).contains("refuse"));
+        }
+    }
+
+    @Nested
+    class Setup {
+        @Test
+        void defaultsAreTheDocumentedConstants() {
+            assertEquals(Duration.ofSeconds(20), PhotoPipeline.DEFAULT_AGENT_TIMEOUT);
+            assertEquals(2, PhotoPipeline.DEFAULT_WORKERS);
+        }
+
+        @Test
+        void badArgumentsAreRejected() {
+            assertThrows(IllegalArgumentException.class, () -> pipeline(List.of(), 0, Duration.ofSeconds(1)));
+            assertThrows(IllegalArgumentException.class, () -> pipeline(List.of(), 1, Duration.ZERO));
+            assertThrows(NullPointerException.class, () -> pipeline(null, 1, Duration.ofSeconds(1)));
+            assertThrows(NullPointerException.class, () -> pipeline(List.of(), 1, Duration.ofSeconds(1)).run(null));
+        }
+
+        @Test
+        @Timeout(10)
+        void inputListIsNotModifiedAndDuplicateIdsAreRejected() {
+            List<Photo> one = photos(1);
+            List<Photo> twice = List.of(one.get(0), one.get(0));
+            assertThrows(IllegalArgumentException.class,
+                    () -> pipeline(List.of(), 1, Duration.ofSeconds(1)).run(twice));
+            assertFalse(pipeline(List.of(), 1, Duration.ofSeconds(1)).run(one).isEmpty());
+        }
+    }
+}
