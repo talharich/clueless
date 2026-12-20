@@ -11,14 +11,19 @@ class ClipScorer:
     def __init__(self, model_name: str):
         # imported here so the tests (which use a fake) don't need torch
         import torch
+        from huggingface_hub import snapshot_download
         from huggingface_hub.utils import enable_progress_bars
         from transformers import CLIPModel, CLIPProcessor
 
-        enable_progress_bars()  # the first run downloads ~600 MB; show it so it doesn't look stuck
-        log.info("loading CLIP model %s (downloads on first run, with a progress bar)", model_name)
+        enable_progress_bars()
+        log.info("loading CLIP model %s; the first run downloads about 600 MB, progress bars follow", model_name)
+        # Download explicitly so there is an overall "Fetching N files" bar as well as one per
+        # file (tqdm shows them when the server runs in a terminal). Only the PyTorch weights and
+        # config files are fetched, not the TensorFlow or Flax copies.
+        local = snapshot_download(model_name, allow_patterns=["*.json", "*.txt", "*.safetensors", "pytorch_model.bin"])
         self._torch = torch
-        self._model = CLIPModel.from_pretrained(model_name)
-        self._processor = CLIPProcessor.from_pretrained(model_name)
+        self._model = CLIPModel.from_pretrained(local)
+        self._processor = CLIPProcessor.from_pretrained(local)
         self._model.eval()
         log.info("CLIP model ready")
 
