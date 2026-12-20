@@ -128,7 +128,12 @@ class ZoomSearchTest {
             assertTrue(r.refused());
             assertEquals(List.of("Punjab"), checker.checkedPlaces()); // Lahore is never checked
             assertEquals(1, r.checkerCalls());
-            assertEquals(List.of(new SearchStep("Punjab", Level.PROVINCE, 10.0 / 13, 1)), r.steps());
+            assertEquals(1, r.steps().size());
+            SearchStep step = r.steps().get(0);
+            assertEquals("Punjab", step.place());
+            assertEquals(Level.PROVINCE, step.level());
+            assertEquals(10.0 / 13, step.share(), EPS);
+            assertEquals(1, step.clueCount());
             assertEquals(List.of(), r.topPath());
         }
     }
@@ -214,7 +219,11 @@ class ZoomSearchTest {
             FakeCandidateChecker checker = new FakeCandidateChecker(
                     Map.of("Punjab", List.of(mapMatch("Punjab", Level.PROVINCE, 0.5), mapMatch("Lahore", Level.CITY, 0.5))));
             SearchResult r = search.search(List.of(), List.of(look("Punjab", Level.PROVINCE, 0.8)), checker);
-            assertEquals(new SearchStep("Punjab", Level.PROVINCE, 5.0 / 8, 2), r.steps().get(0));
+            SearchStep first = r.steps().get(0);
+            assertEquals("Punjab", first.place());
+            assertEquals(Level.PROVINCE, first.level());
+            assertEquals(5.0 / 8, first.share(), EPS);
+            assertEquals(2, first.clueCount());
             assertEquals(Level.CITY, r.steps().get(1).level());
             assertEquals(r.steps().size(), r.checkerCalls());
         }
