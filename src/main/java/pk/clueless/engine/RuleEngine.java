@@ -14,6 +14,7 @@ import pk.clueless.dsl.ast.Level;
 import pk.clueless.dsl.ast.Rule;
 import pk.clueless.dto.Clue;
 import pk.clueless.dto.ClueKind;
+import pk.clueless.geo.GuessMap;
 import pk.clueless.geo.PlaceTree;
 
 /**
