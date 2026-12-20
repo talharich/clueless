@@ -1,4 +1,9 @@
-"""Reading signs with Gemini, plus the privacy clean-up applied to every reply.
+"""What every sign reader shares: the SignReader interface, the prompt, parsing a reply, and
+the privacy clean-up applied to every reply whichever reader produced it.
+
+The readers themselves are GeminiReader (gemini_reader.py) and OpenRouterReader
+(openrouter_reader.py). A reader only turns an image into a parsed SignsReply; /read-signs then
+runs clean() on it, so the same rules hold for both.
 
 Ethics rules, asked for in the prompt and enforced again in code on the reply:
 - nothing about people: the reply schema has no field for people or faces, and any extra
@@ -12,12 +17,10 @@ by the prompt only. Signs are expected to be public business and place names.
 """
 
 import json
-import logging
 import re
+from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict, ValidationError
-
-log = logging.getLogger(__name__)
 
 PROMPT = """You read public signs in a photo taken somewhere in Pakistan, to help work out the place.
 Return ONLY JSON matching the schema:
@@ -67,42 +70,59 @@ class SignsReply(BaseModel):
 
 
 class BadModelReply(Exception):
-    """Gemini's reply was not valid JSON in the expected shape, even after one retry."""
+    """The sign reader could not be used: the service refused the call (for example 401 or 403),
+    or no usable JSON came back even after the allowed retry. /read-signs answers 502."""
 
 
-class SignReader:
-    """Calls Gemini through a google-genai client (or a fake with the same shape)."""
+class FreeLimitReached(Exception):
+    """Every model is out for now: rate-limited (the daily free limit) or failing on the
+    service's side. /read-signs answers 503 with the reason."""
 
-    def __init__(self, client, model: str):
-        self._client = client
-        self._model = model
 
-    def read(self, image_bytes: bytes, mime_type: str) -> dict:
-        """Reads the signs in one image. Raises BadModelReply after two unusable replies."""
-        for attempt in (1, 2):
-            text = self._ask(image_bytes, mime_type)
-            try:
-                parsed = SignsReply.model_validate(json.loads(text))
-            except (json.JSONDecodeError, ValidationError, TypeError):
-                log.warning("Gemini reply was not valid JSON in the expected shape (attempt %d of 2)", attempt)
-                continue
-            cleaned = clean(parsed)
-            log.info("read %d signs, %d phone codes, %d landmarks, %d plate cities",
-                     len(cleaned["signs"]), len(cleaned["phone_codes"]), len(cleaned["landmarks"]),
-                     len(cleaned["plate_cities"]))
-            return cleaned
-        raise BadModelReply("Gemini did not return valid JSON after a retry")
+class UnusableReply(Exception):
+    """A reply that is not JSON in the expected shape. Readers decide whether to retry."""
 
-    def _ask(self, image_bytes: bytes, mime_type: str) -> str:
-        from google.genai import types  # imported here so tests with a fake client stay light
 
-        response = self._client.models.generate_content(
-            model=self._model,
-            contents=[types.Part.from_bytes(data=image_bytes, mime_type=mime_type), PROMPT],
-            config=types.GenerateContentConfig(response_mime_type="application/json",
-                                               response_json_schema=RESPONSE_SCHEMA, temperature=0.0),
-        )
-        return response.text or ""
+class SignReader(Protocol):
+    """The interface every sign reader implements."""
+
+    name: str  # short name shown by /health, for example "openrouter"
+
+    def read(self, image_bytes: bytes, mime_type: str) -> "SignsReply":
+        """Reads the signs in one image (raw file bytes, with their MIME type).
+
+        Returns the model's reply parsed but NOT cleaned; the caller runs clean() on it.
+        Raises BadModelReply (answered as 502) or FreeLimitReached (answered as 503).
+        """
+        ...
+
+
+_FENCE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.S)
+
+
+def parse_reply(text: str | None) -> SignsReply:
+    """Parses a model's reply text into a SignsReply.
+
+    Accepts plain JSON, JSON inside a markdown code fence, or JSON with a little text around it
+    (the first "{" to the last "}" is tried). Fields the schema doesn't know are dropped.
+    Raises UnusableReply if no JSON object in the expected shape can be found.
+    """
+    if not text:
+        raise UnusableReply("empty reply")
+    body = text.strip()
+    fenced = _FENCE.match(body)
+    if fenced:
+        body = fenced.group(1)
+    candidates = [body]
+    first, last = body.find("{"), body.rfind("}")
+    if 0 <= first < last and (first, last) != (0, len(body) - 1):
+        candidates.append(body[first:last + 1])
+    for candidate in candidates:
+        try:
+            return SignsReply.model_validate(json.loads(candidate))
+        except (json.JSONDecodeError, ValidationError, TypeError):
+            continue
+    raise UnusableReply("reply was not valid JSON in the expected shape")
 
 
 def clean(reply: SignsReply) -> dict:

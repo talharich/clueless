@@ -4,12 +4,15 @@ import logging
 import math
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from .config import load_settings
 from .images import decode_image
-from .sign_reader import BadModelReply, SignReader
+from .rate_limiter import RateLimiter
+from .reader_factory import build_sign_reader
+from .sign_cache import SignCache
+from .sign_reader import BadModelReply, FreeLimitReached, SignReader, clean
 
 log = logging.getLogger(__name__)
 
@@ -44,22 +47,29 @@ def softmax(xs: list[float]) -> list[float]:
     return [e / total for e in exps]
 
 
-def create_app(clip=None, sign_reader=None, load_models: bool = True) -> FastAPI:
-    """Builds the app. Tests pass fakes for clip and sign_reader; the real server loads them at startup."""
-    state = {"clip": clip, "reader": sign_reader}
+def create_app(clip=None, sign_reader: SignReader | None = None, load_models: bool = True,
+               limiter: RateLimiter | None = None, cache: SignCache | None = None) -> FastAPI:
+    """Builds the app. Tests pass fakes (and, if they want them, a limiter and a cache); the real
+    server reads its settings and loads everything at startup. With no cache, nothing is cached."""
+    state = {"clip": clip, "reader": sign_reader, "limiter": limiter, "cache": cache,
+             "reader_name": sign_reader.name if sign_reader else None, "reader_problem": None}
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         if load_models and state["clip"] is None and state["reader"] is None:
             settings = load_settings()
+            state["limiter"] = RateLimiter()
+            state["cache"] = SignCache(settings.sign_cache_dir)
+            reader, description = build_sign_reader(settings, state["limiter"])
+            state["reader"], state["reader_name"] = reader, settings.sign_reader
+            if reader is None:
+                state["reader_problem"] = description
+                log.warning("%s: /read-signs will answer 503 except for photos already cached", description)
+            else:
+                log.info("sign reader: %s", description)
+            log.info("sign reading cache: %s", settings.sign_cache_dir)
             from .clip_scorer import ClipScorer
             state["clip"] = ClipScorer(settings.clip_model)  # loaded once, at startup
-            if settings.gemini_api_key:
-                from google import genai
-                state["reader"] = SignReader(genai.Client(api_key=settings.gemini_api_key), settings.gemini_model)
-                log.info("Gemini model: %s", settings.gemini_model)
-            else:
-                log.warning("GEMINI_API_KEY is not set: /read-signs will answer 503")
         yield
 
     app = FastAPI(title="Clueless model server", lifespan=lifespan)
@@ -71,7 +81,11 @@ def create_app(clip=None, sign_reader=None, load_models: bool = True) -> FastAPI
 
     @app.get("/health")
     def health():
-        return {"status": "ok", "models": {"clip": state["clip"] is not None, "gemini": state["reader"] is not None}}
+        limiter = state["limiter"]
+        return {"status": "ok",
+                "models": {"clip": state["clip"] is not None, "sign_reader": state["reader"] is not None},
+                "sign_reader": {"name": state["reader_name"],
+                                "requests_today": limiter.requests_today() if limiter else 0}}
 
     @app.post("/private-house")
     def private_house(req: ImageRequest):
@@ -86,14 +100,31 @@ def create_app(clip=None, sign_reader=None, load_models: bool = True) -> FastAPI
         return [{"label": label, "score": score} for label, score in zip(req.labels, scores)]
 
     @app.post("/read-signs")
-    def read_signs(req: ImageRequest):
+    def read_signs(req: ImageRequest, response: Response):
         _, raw, mime = decode_image(req.image)
+        cache = state["cache"]
+        if cache is not None:
+            cached = cache.get(raw)
+            if cached is not None:
+                log.info("read-signs served from cache, no request made")
+                response.headers["X-Sign-Cache"] = "hit"
+                return cached
         if state["reader"] is None:
-            raise HTTPException(status_code=503, detail="GEMINI_API_KEY is not set")
+            raise HTTPException(status_code=503, detail=state["reader_problem"] or "no sign reader is configured")
         try:
-            return state["reader"].read(raw, mime)
+            parsed = state["reader"].read(raw, mime)
+        except FreeLimitReached as e:
+            raise HTTPException(status_code=503, detail=str(e)) from None
         except BadModelReply as e:
             raise HTTPException(status_code=502, detail=str(e)) from None
+        cleaned = clean(parsed)  # the privacy rules, whichever reader ran
+        log.info("read %d signs, %d phone codes, %d landmarks, %d plate cities",
+                 len(cleaned["signs"]), len(cleaned["phone_codes"]), len(cleaned["landmarks"]),
+                 len(cleaned["plate_cities"]))
+        if cache is not None:
+            cache.put(raw, cleaned)
+            response.headers["X-Sign-Cache"] = "miss"
+        return cleaned
 
     return app
 
