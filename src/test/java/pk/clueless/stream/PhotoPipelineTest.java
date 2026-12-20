@@ -34,6 +34,8 @@ import pk.clueless.engine.RuleEngine;
 import pk.clueless.engine.ZoomSearch;
 import pk.clueless.geo.GuessMap;
 import pk.clueless.geo.ScoredGuessMap;
+import pk.clueless.safety.GateResult;
+import pk.clueless.safety.PrivacyGate;
 import pk.clueless.testsupport.Clues;
 import pk.clueless.testsupport.SmallTree;
 import pk.clueless.verdict.Verdict;
@@ -102,9 +104,82 @@ class PhotoPipelineTest {
         return new FakeAgent(type, canned(type, photos), Map.of(), Set.of());
     }
 
+    /** The existing tests are about everything after the gate, so they let every photo through. */
+    private static final PrivacyGate ALLOW_ALL = photo -> GateResult.allow();
+
     private PhotoPipeline pipeline(List<Agent> agents, int workers, Duration timeout) {
+        return pipeline(ALLOW_ALL, agents, workers, timeout);
+    }
+
+    private PhotoPipeline pipeline(PrivacyGate gate, List<Agent> agents, int workers, Duration timeout) {
         ZoomSearch search = new ZoomSearch(engine, tree, maps);
-        return new PhotoPipeline(agents, RULES, search, new Voter(engine, tree), NO_CLUES, maps, workers, timeout);
+        return new PhotoPipeline(gate, agents, RULES, search, new Voter(engine, tree), NO_CLUES, maps, workers, timeout);
+    }
+
+    /** Wraps an agent and records which photo ids it was asked about. */
+    private static final class Counting implements Agent {
+        private final Agent inner;
+        private final List<String> seen = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+        Counting(Agent inner) {
+            this.inner = inner;
+        }
+
+        @Override
+        public EvidenceType type() {
+            return inner.type();
+        }
+
+        @Override
+        public List<Clue> read(Photo photo) throws Exception {
+            seen.add(photo.id());
+            return inner.read(photo);
+        }
+    }
+
+    @Nested
+    class PrivacyGateFirst {
+        @Test
+        @Timeout(10)
+        void blockedPhotoIsRefusedAndNoAgentSeesIt() {
+            List<Photo> three = photos(3);
+            List<Counting> agents = List.of(new Counting(agent(EvidenceType.TEXT, three)),
+                    new Counting(agent(EvidenceType.LOOK, three)), new Counting(agent(EvidenceType.MAP, three)));
+            PrivacyGate gate = photo -> photo.id().equals("p001")
+                    ? new GateResult(false, "looks like a private home") : GateResult.allow();
+
+            List<PhotoResult> results = pipeline(gate, List.copyOf(agents), 2, Duration.ofSeconds(5)).run(three);
+
+            PhotoResult blocked = results.get(1);
+            assertEquals(Verdict.Status.REFUSED, blocked.verdict().status());
+            assertTrue(blocked.verdict().explanation().stream().anyMatch(l -> l.contains("looks like a private home")),
+                    blocked.verdict().explanation().toString());
+            assertEquals(List.of(), blocked.firedRules());
+            for (Counting a : agents) {
+                assertFalse(a.seen.contains("p001"), a.type() + " saw the blocked photo");
+                assertEquals(Set.of("p000", "p002"), Set.copyOf(a.seen));
+            }
+            assertEquals(Verdict.Status.LOCKED, results.get(0).verdict().status());
+            assertEquals(Verdict.Status.LOCKED, results.get(2).verdict().status());
+        }
+
+        @Test
+        @Timeout(10)
+        void gateThatThrowsBlocksThePhoto() {
+            List<Photo> one = photos(1);
+            Counting text = new Counting(agent(EvidenceType.TEXT, one));
+            PrivacyGate broken = photo -> {
+                throw new IllegalStateException("gate crashed");
+            };
+            PhotoResult r = pipeline(broken, List.of(text), 1, Duration.ofSeconds(5)).run(one).get(0);
+            assertEquals(Verdict.Status.REFUSED, r.verdict().status());
+            assertEquals(List.of(), text.seen);
+        }
+
+        @Test
+        void nullGateIsRejected() {
+            assertThrows(NullPointerException.class, () -> pipeline(null, List.of(), 1, Duration.ofSeconds(1)));
+        }
     }
 
     private static Set<String> livePipelineThreads() {

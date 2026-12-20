@@ -33,6 +33,7 @@ import pk.clueless.engine.FiredRule;
 import pk.clueless.engine.SearchResult;
 import pk.clueless.engine.ZoomSearch;
 import pk.clueless.geo.GuessMap;
+import pk.clueless.safety.PrivacyGate;
 import pk.clueless.verdict.Verdict;
 import pk.clueless.verdict.VerdictLock;
 import pk.clueless.verdict.Voter;
@@ -75,6 +76,7 @@ public final class PhotoPipeline {
 
     private static final long SHUTDOWN_WAIT_MS = 2_000;
 
+    private final PrivacyGate gate;
     private final List<Agent> agents;
     private final List<Rule> rules;
     private final ZoomSearch search;
@@ -87,16 +89,18 @@ public final class PhotoPipeline {
     /**
      * Makes a pipeline with {@link #DEFAULT_WORKERS} workers and {@link #DEFAULT_AGENT_TIMEOUT}.
      *
-     * @see #PhotoPipeline(List, List, ZoomSearch, Voter, CandidateChecker, Supplier, int, Duration)
+     * @see #PhotoPipeline(PrivacyGate, List, List, ZoomSearch, Voter, CandidateChecker, Supplier, int, Duration)
      */
-    public PhotoPipeline(List<Agent> agents, List<Rule> rules, ZoomSearch search, Voter voter,
+    public PhotoPipeline(PrivacyGate gate, List<Agent> agents, List<Rule> rules, ZoomSearch search, Voter voter,
                          CandidateChecker checker, Supplier<GuessMap> mapFactory) {
-        this(agents, rules, search, voter, checker, mapFactory, DEFAULT_WORKERS, DEFAULT_AGENT_TIMEOUT);
+        this(gate, agents, rules, search, voter, checker, mapFactory, DEFAULT_WORKERS, DEFAULT_AGENT_TIMEOUT);
     }
 
     /**
      * Makes a pipeline.
      *
+     * @param gate         the privacy check, run on every photo before any agent; not null.
+     *                     Must be safe to call from several worker threads at once.
      * @param agents       the clue agents, normally one per evidence type; not null, no null
      *                     elements; may be empty. Copied.
      * @param rules        the parsed rules; not null, no null elements. Copied.
@@ -110,8 +114,9 @@ public final class PhotoPipeline {
      * @throws NullPointerException     if an argument or element is null
      * @throws IllegalArgumentException if workers is below 1 or the timeout is not positive
      */
-    public PhotoPipeline(List<Agent> agents, List<Rule> rules, ZoomSearch search, Voter voter,
+    public PhotoPipeline(PrivacyGate gate, List<Agent> agents, List<Rule> rules, ZoomSearch search, Voter voter,
                          CandidateChecker checker, Supplier<GuessMap> mapFactory, int workers, Duration agentTimeout) {
+        this.gate = Objects.requireNonNull(gate, "gate must not be null");
         this.agents = List.copyOf(Objects.requireNonNull(agents, "agents must not be null"));
         this.rules = List.copyOf(Objects.requireNonNull(rules, "rules must not be null"));
         this.search = Objects.requireNonNull(search, "search must not be null");
