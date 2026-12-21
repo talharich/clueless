@@ -58,7 +58,7 @@ def create_app(clip=None, sign_reader: SignReader | None = None, load_models: bo
     async def lifespan(_app: FastAPI):
         if load_models and state["clip"] is None and state["reader"] is None:
             settings = load_settings()
-            state["limiter"] = RateLimiter()
+            state["limiter"] = RateLimiter(min_interval_s=settings.sign_min_interval_s)
             state["cache"] = SignCache(settings.sign_cache_dir)
             reader, description = build_sign_reader(settings, state["limiter"])
             state["reader"], state["reader_name"] = reader, settings.sign_reader

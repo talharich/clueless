@@ -4,12 +4,13 @@ import pytest
 
 from app.config import load_settings
 from app.gemini_reader import GeminiReader
+from app.groq_reader import GroqReader
 from app.openrouter_reader import OpenRouterReader
 from app.reader_factory import build_sign_reader
 from tests.fakes import fast_limiter
 
 ALL_VARS = ["SIGN_READER", "OPENROUTER_API_KEY", "OPENROUTER_MODELS", "GEMINI_API_KEY", "GEMINI_MODEL",
-            "SIGN_CACHE_DIR", "CLIP_MODEL", "PORT"]
+            "GROQ_API_KEY", "GROQ_MODELS", "SIGN_MIN_INTERVAL_S", "SIGN_CACHE_DIR", "CLIP_MODEL", "PORT"]
 
 
 @pytest.fixture
@@ -91,3 +92,38 @@ class TestCacheFolder:
 
     def test_can_be_moved_with_sign_cache_dir(self, env, tmp_path):
         assert env(SIGN_CACHE_DIR=str(tmp_path)).sign_cache_dir == tmp_path
+
+
+class TestGroq:
+    def test_sign_reader_groq_gives_the_groq_reader_with_the_default_model(self, env):
+        reader, description = build_sign_reader(env(SIGN_READER="groq", GROQ_API_KEY="k"), fast_limiter())
+        assert isinstance(reader, GroqReader)
+        assert reader.name == "groq"
+        assert reader.models == ("qwen/qwen3.8-27b",)
+        assert "groq" in description
+
+    def test_groq_models_in_order(self, env):
+        s = env(SIGN_READER="groq", GROQ_API_KEY="k", GROQ_MODELS=" a/one , b/two ")
+        assert s.groq_models == ("a/one", "b/two")
+
+    def test_groq_without_a_key_gives_no_reader_and_says_why(self, env):
+        reader, reason = build_sign_reader(env(SIGN_READER="groq"), fast_limiter())
+        assert reader is None
+        assert "GROQ_API_KEY" in reason
+
+
+class TestSpacing:
+    def test_groq_waits_twenty_seconds_between_calls_by_default(self, env):
+        assert env(SIGN_READER="groq").sign_min_interval_s == 20.0
+
+    def test_openrouter_and_gemini_wait_three_seconds(self, env):
+        assert env().sign_min_interval_s == 3.0
+        assert env(SIGN_READER="gemini").sign_min_interval_s == 3.0
+
+    def test_the_spacing_can_be_set(self, env):
+        assert env(SIGN_READER="groq", SIGN_MIN_INTERVAL_S="12.5").sign_min_interval_s == 12.5
+
+    @pytest.mark.parametrize("value", ["-1", "soon"])
+    def test_a_bad_spacing_is_refused_at_startup(self, env, value):
+        with pytest.raises(ValueError, match="SIGN_MIN_INTERVAL_S"):
+            env(SIGN_MIN_INTERVAL_S=value)
