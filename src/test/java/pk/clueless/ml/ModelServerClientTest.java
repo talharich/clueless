@@ -54,6 +54,14 @@ class ModelServerClientTest {
     @Nested
     class Endpoints {
         @Test
+        void provinceScoresAreParsed() throws Exception {
+            server.on("/province-scores", Reply.ok("[{\"label\":\"Sindh\",\"score\":0.8},{\"label\":\"Punjab\",\"score\":0.2}]"));
+            List<LabelScore> s = client.provinceScores(photo);
+            assertEquals(List.of(new LabelScore("Sindh", 0.8), new LabelScore("Punjab", 0.2)), s);
+            assertTrue(server.requests().get(0).startsWith("POST /province-scores "));
+        }
+
+        @Test
         void healthIsParsed() throws Exception {
             server.on("/health", Reply.ok("{\"status\":\"ok\",\"models\":{\"clip\":true,\"gemini\":false}}"));
             assertEquals(new ServerHealth("ok", Map.of("clip", true, "gemini", false)), client.health());
@@ -92,6 +100,22 @@ class ModelServerClientTest {
 
     @Nested
     class Failures {
+        @Test
+        void theHttpStatusIsKept() {
+            server.on("/province-scores", new Reply(503, "{\"detail\":\"no province classifier\"}", 0));
+            ModelServerException e = assertThrows(ModelServerException.class, () -> client.provinceScores(photo));
+            assertEquals(503, e.status());
+        }
+
+        @Test
+        void noHttpAnswerHasStatusZero() {
+            URI gone = server.uri();
+            server.close();
+            ModelServerException e = assertThrows(ModelServerException.class,
+                    () -> new ModelServerClient(gone, Duration.ofSeconds(2)).provinceScores(photo));
+            assertEquals(0, e.status());
+        }
+
         @Test
         void serverErrorBecomesModelServerException() {
             server.on("/private-house", new Reply(500, "{\"detail\":\"boom\"}", 0));
