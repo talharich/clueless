@@ -30,9 +30,13 @@ import pk.clueless.ml.ModelServerClient;
  *       {@value #SCENE_MIN_SCORE} becomes a SCENE_TAG ("scene shows") or SCENE_KIND ("scene is")
  *       clue with the rule's own value and strength = score. Skipped if the rules have no such
  *       conditions.</li>
- *   <li><b>Province:</b> one label per province ("a street in Punjab, Pakistan"). The best one
- *       becomes a PLACE_GUESS clue at PROVINCE level with strength = score, but only if it scores
- *       at least {@value #PROVINCE_MIN_SCORE}.</li>
+ *   <li><b>Province:</b> if the server has a trained province classifier ({@code /province-scores},
+ *       trained on the training photos), its best province becomes a PLACE_GUESS clue at PROVINCE
+ *       level with strength = probability, but only if it is at least {@value #CLASSIFIER_MIN_SCORE}.
+ *       Without one (503 or 404), the old zero-shot way: one label per province ("a street in
+ *       Punjab, Pakistan"), and the best becomes a clue if it scores at least
+ *       {@value #PROVINCE_MIN_SCORE}. On the training photos the zero-shot way was right 29% of the
+ *       time, below the 47% of always answering the most common province; the classifier 62%.</li>
  * </ol>
  * The thresholds are first guesses and need tuning on the training photos (never the test set).
  *
@@ -47,6 +51,13 @@ public final class LooksLikeAgent implements Agent {
 
     /** The best province label needs at least this score to become a clue. */
     public static final double PROVINCE_MIN_SCORE = 0.4;
+
+    /**
+     * With the server's trained province classifier, the best province needs at least this
+     * probability to become a clue. On held-back training photos the classifier was right 93% of
+     * the time at or above it (62% overall).
+     */
+    public static final double CLASSIFIER_MIN_SCORE = 0.7;
 
     /** Labels sent with the scene labels as a baseline; they never become clues. */
     public static final List<String> NEUTRAL_LABELS = List.of(
@@ -88,6 +99,21 @@ public final class LooksLikeAgent implements Agent {
             provinces.put("a street in " + p + ", Pakistan", p);
         }
         this.provinceLabels = java.util.Collections.unmodifiableMap(provinces);
+    }
+
+    /**
+     * The trained classifier's province scores, or empty if the server has none (503) or is too
+     * old to have it (404); then the zero-shot labels are used instead.
+     */
+    private Optional<List<LabelScore>> trainedScores(Photo photo) throws pk.clueless.ml.ModelServerException {
+        try {
+            return Optional.of(client.provinceScores(photo.file()));
+        } catch (pk.clueless.ml.ModelServerException e) {
+            if (e.status() == 503 || e.status() == 404) {
+                return Optional.empty();
+            }
+            throw e;
+        }
     }
 
     private static void addScene(Map<String, List<Map.Entry<String, ClueKind>>> scene, String value, ClueKind kind) {
@@ -139,7 +165,19 @@ public final class LooksLikeAgent implements Agent {
                 }
             }
         }
-        if (!provinceLabels.isEmpty()) {
+        Optional<List<LabelScore>> trained = trainedScores(photo);
+        if (trained.isPresent()) {
+            LabelScore best = null;
+            for (LabelScore s : trained.get()) {
+                if (provinceLabels.containsValue(s.label()) && (best == null || s.score() > best.score())) {
+                    best = s;
+                }
+            }
+            if (best != null && best.score() >= CLASSIFIER_MIN_SCORE) {
+                out.add(new Clue(EvidenceType.LOOK, ClueKind.PLACE_GUESS, "trained classifier: " + best.label(),
+                        Optional.of(best.label()), Optional.of(Level.PROVINCE), best.score(), OptionalDouble.empty()));
+            }
+        } else if (!provinceLabels.isEmpty()) {
             LabelScore best = null;
             for (LabelScore s : client.looksLike(photo.file(), List.copyOf(provinceLabels.keySet()))) {
                 if (provinceLabels.containsKey(s.label()) && (best == null || s.score() > best.score())) {
