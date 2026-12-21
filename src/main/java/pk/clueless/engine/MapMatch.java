@@ -50,19 +50,41 @@ final class MapMatch {
 
     /**
      * The SIGN_TEXT and LANDMARK clues, one per normalised text (the first one wins), skipping
-     * texts that normalise to nothing.
+     * texts that normalise to nothing, texts with no letters (house numbers, prices) and texts
+     * that name a nationwide brand, which says nothing about where the photo was taken.
      */
-    static List<Sign> signs(List<Clue> clues) {
+    static List<Sign> signs(List<Clue> clues, List<List<String>> brands) {
         Map<String, Sign> byKey = new LinkedHashMap<>();
         for (Clue c : clues) {
             if (c.kind() == ClueKind.SIGN_TEXT || c.kind() == ClueKind.LANDMARK) {
                 Sign s = new Sign(c.kind(), c.value(), TextMatch.tokens(c.value()));
-                if (!s.tokens().isEmpty()) {
+                if (!s.tokens().isEmpty() && hasLetter(s.key()) && !namesBrand(s.tokens(), brands)) {
                     byKey.putIfAbsent(s.key(), s);
                 }
             }
         }
         return List.copyOf(byKey.values());
+    }
+
+    /** The normalised token lists of brand names, for {@link #signs}. */
+    static List<List<String>> brandTokens(java.util.Set<String> brands) {
+        return brands.stream().map(TextMatch::tokens).filter(t -> !t.isEmpty()).toList();
+    }
+
+    private static boolean hasLetter(String s) {
+        return s.codePoints().anyMatch(Character::isLetter);
+    }
+
+    /** True if the brand's words appear one after another in the sign: "jazz" in "jazz franchise". */
+    private static boolean namesBrand(List<String> sign, List<List<String>> brands) {
+        for (List<String> b : brands) {
+            for (int i = 0; i + b.size() <= sign.size(); i++) {
+                if (sign.subList(i, i + b.size()).equals(b)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**

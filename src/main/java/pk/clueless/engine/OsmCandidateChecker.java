@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 import pk.clueless.dsl.ast.Level;
 import pk.clueless.dto.Clue;
@@ -37,6 +38,7 @@ public final class OsmCandidateChecker implements CandidateChecker {
 
     private final FeatureIndex index;
     private final Clock clock;
+    private final List<List<String>> brands;
 
     /**
      * Makes a checker.
@@ -46,8 +48,23 @@ public final class OsmCandidateChecker implements CandidateChecker {
      * @throws NullPointerException if an argument is null
      */
     public OsmCandidateChecker(FeatureIndex index, Clock clock) {
+        this(index, clock, Set.of());
+    }
+
+    /**
+     * Makes a checker that ignores signs naming a nationwide brand.
+     *
+     * @param index  the map features; not null
+     * @param clock  gives "now", for the age of map entries; not null
+     * @param brands names of brands found all over Pakistan ("Jazz", "HBL"); a sign naming one is
+     *               not matched, since it says nothing about where the photo was taken. Not null,
+     *               no null elements; compared after normalising (see {@link TextMatch}). Copied.
+     * @throws NullPointerException if an argument or brand is null
+     */
+    public OsmCandidateChecker(FeatureIndex index, Clock clock, Set<String> brands) {
         this.index = Objects.requireNonNull(index, "index must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
+        this.brands = MapMatch.brandTokens(Set.copyOf(Objects.requireNonNull(brands, "brands must not be null")));
     }
 
     /**
@@ -69,7 +86,7 @@ public final class OsmCandidateChecker implements CandidateChecker {
         Objects.requireNonNull(photoClues, "photoClues must not be null");
         photoClues.forEach(c -> Objects.requireNonNull(c, "photoClues must not contain null"));
 
-        List<MapMatch.Sign> signs = MapMatch.signs(photoClues);
+        List<MapMatch.Sign> signs = MapMatch.signs(photoClues, brands);
         if (signs.isEmpty()) {
             return List.of();
         }
