@@ -158,6 +158,70 @@ class VoterTest {
         }
     }
 
+    /**
+     * A tree with five provinces, P1 to P5, each with one city (C1 to C5), as on the real map where
+     * one clue can never give a province half the share among seven.
+     */
+    @Nested
+    class StandsOut {
+        private final pk.clueless.geo.FilePlaceTree wide;
+        private final Voter wideVoter;
+
+        StandsOut() throws java.io.IOException {
+            StringBuilder json = new StringBuilder("[{\"name\":\"Pakistan\",\"level\":\"COUNTRY\",\"parent\":null,"
+                    + "\"lat\":30,\"lon\":70,\"aliases\":[]}");
+            for (int i = 1; i <= 5; i++) {
+                json.append(",{\"name\":\"P").append(i).append("\",\"level\":\"PROVINCE\",\"parent\":\"Pakistan\","
+                        + "\"lat\":30,\"lon\":70,\"aliases\":[]}");
+                json.append(",{\"name\":\"C").append(i).append("\",\"level\":\"CITY\",\"parent\":\"P").append(i)
+                        .append("\",\"lat\":30,\"lon\":70,\"aliases\":[]}");
+            }
+            java.nio.file.Path file = java.nio.file.Files.createTempFile("wide-places", ".json");
+            java.nio.file.Files.writeString(file, json.append("]"));
+            wide = pk.clueless.geo.FilePlaceTree.load(file);
+            java.nio.file.Files.delete(file);
+            wideVoter = new Voter(new RuleEngine(), wide);
+        }
+
+        private Verdict wideVote(Clue... clues) {
+            EngineOutcome outcome = new EngineOutcome(false, Optional.empty(), Set.of(), List.of(), List.of());
+            SearchResult result = new SearchResult(false, outcome, List.of(), List.of(), 0, List.of(), List.of(clues));
+            return wideVoter.vote(result, List.of(), () -> new ScoredGuessMap(wide));
+        }
+
+        @Test
+        void oneClueAmongFiveProvincesStandsOutAndVotes() {
+            // C1 x2.5: P1 has 2.5 / 6.5 = 0.38, under half, but 2.5 times every other province
+            Verdict v = wideVote(at(TEXT, "C1", Level.CITY, 0.6), at(MAP, "C1", Level.CITY, 0.6));
+            assertTrue(v.votes().get(TEXT).get(0).share() < Voter.VOTE_SHARE);
+            assertEquals(List.of("P1", "C1"), places(v.votes().get(TEXT)));
+            assertEquals(Verdict.Status.LOCKED, v.status());
+        }
+
+        @Test
+        void exactlyTwiceTheNextBestVotes() {
+            Verdict v = wideVote(at(TEXT, "C1", Level.CITY, 0.5));
+            assertEquals(List.of("P1", "C1"), places(v.votes().get(TEXT)));
+        }
+
+        @Test
+        void justUnderTwiceDoesNotVote() {
+            Verdict v = wideVote(at(TEXT, "C1", Level.CITY, 1 - 1 / 1.9));
+            assertEquals(List.of(), v.votes().get(TEXT));
+        }
+
+        @Test
+        void twoPlacesEquallyBoostedDoNotStandOut() {
+            Verdict v = wideVote(at(TEXT, "C1", Level.CITY, 0.6), at(TEXT, "C2", Level.CITY, 0.6));
+            assertEquals(List.of(), v.votes().get(TEXT));
+        }
+
+        @Test
+        void leadConstant() {
+            assertEquals(2.0, Voter.VOTE_LEAD);
+        }
+    }
+
     @Nested
     class Explanation {
         @Test
