@@ -43,11 +43,11 @@ Free use allows 20 requests a minute and 50 a day, and failed attempts count. So
 
 `SIGN_READER=groq` uses Groq's vision models through the same OpenAI-compatible API as OpenRouter. It uses the same order, fallbacks and single bad-JSON retry. Set `GROQ_API_KEY`. `GROQ_MODELS` lists the vision models to try, in order; the default is `qwen/qwen3.8-27b`.
 
-On the free tier a vision model allows about 100 requests a day and 8,000 tokens a minute, and one photo uses about 2,300 tokens. So:
+On the free tier a vision model allows about 100 requests a day and 7,000 input tokens a minute, and one photo uses about 2,360 tokens. So:
 
-- calls start 20 seconds apart (`SIGN_MIN_INTERVAL_S`), so the per-minute limit is rarely hit;
+- calls start 25 seconds apart (`SIGN_MIN_INTERVAL_S`), so the per-minute limit is rarely hit;
 - a 429 for **requests per day** answers `503` and sends no more requests until the next UTC day;
-- a 429 for tokens per minute answers `503` for that photo only;
+- a 429 for tokens per minute is waited out once if Groq says it clears within 5 seconds, else answers `503` for that photo only;
 - a photo over 2.8 MB is sent as a smaller JPEG, because Groq takes base64 images up to 4 MB.
 
 With the reading cache, each photo costs one request once, so about 100 new photos can be read a day.
@@ -96,7 +96,7 @@ Open `.env` and set `OPENROUTER_API_KEY=...`. `OPENROUTER_MODELS` comes filled i
 | `GEMINI_MODEL` | `gemini-3.8-flash` |
 | `GROQ_API_KEY` | none: required for Groq |
 | `GROQ_MODELS` | `qwen/qwen3.8-27b` |
-| `SIGN_MIN_INTERVAL_S` | `20` for Groq, `3` for the others: seconds between sign-reading calls |
+| `SIGN_MIN_INTERVAL_S` | `25` for Groq, `3` for the others: seconds between sign-reading calls |
 | `SIGN_CACHE_DIR` | `data/cache/signs` at the repo root |
 | `CLIP_MODEL` | `openai/clip-vit-base-patch32` |
 | `PORT` | `8765` |

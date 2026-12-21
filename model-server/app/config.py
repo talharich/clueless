@@ -10,9 +10,9 @@ SIGN_READERS = ("openrouter", "gemini", "groq")
 DEFAULT_SIGN_READER = "openrouter"
 DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
 DEFAULT_GROQ_MODELS = ("qwen/qwen3.8-27b",)
-# seconds between sign-reading calls: Groq's free tier allows 8,000 tokens a minute and a photo
-# is about 2,300, so 3 a minute at most; the others allow 20 requests a minute
-DEFAULT_MIN_INTERVAL_S = {"groq": 20.0}
+# seconds between sign-reading calls: Groq's free tier allows 7,000 input tokens a minute and a
+# photo is about 2,360, so fewer than 3 a minute; the others allow 20 requests a minute
+DEFAULT_MIN_INTERVAL_S = {"groq": 25.0}
 OTHER_MIN_INTERVAL_S = 3.0
 DEFAULT_CLIP_MODEL = "openai/clip-vit-base-patch32"
 DEFAULT_PORT = 8765

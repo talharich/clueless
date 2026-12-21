@@ -22,6 +22,7 @@ import datetime
 import json
 import logging
 import threading
+import time
 from collections.abc import Callable, Sequence
 
 import httpx
@@ -71,12 +72,17 @@ class ChatCompletionsReader:
     limited_lead = "every model is rate-limited or unavailable"
     all_out_tail = "try again later"
 
+    def _short_wait(self, message: str) -> float | None:
+        """Seconds to wait before asking the same model once more after a 429 that is not the daily
+        limit, or None to move on to the next model straight away. Subclasses may override."""
+        return None
+
     def _image_payload(self, image_bytes: bytes, mime_type: str) -> tuple[bytes, str]:
         """The image as it is sent; subclasses may shrink it. Returns (bytes, MIME type)."""
         return image_bytes, mime_type
 
     def __init__(self, http: httpx.Client, models: Sequence[str], limiter: RateLimiter,
-                 today: Callable[[], datetime.date] = utc_today):
+                 today: Callable[[], datetime.date] = utc_today, sleep: Callable[[float], None] = time.sleep):
         """Needs an httpx client whose base URL is the service's API and that sends the key,
         a non-empty list of model ids (copied), and the shared limiter. Raises ValueError if the
         model list is empty."""
@@ -86,6 +92,7 @@ class ChatCompletionsReader:
         self._http = http
         self._limiter = limiter
         self._today = today
+        self._sleep = sleep
         self._lock = threading.Lock()
         self._out_on: datetime.date | None = None
         self._check_rep()
@@ -108,8 +115,17 @@ class ChatCompletionsReader:
         any_limited = False
         bad_json_seen = False
         for model in self._models:
-            self._limiter.acquire()
-            status, message, content = self._ask(model, data_url)
+            waited = False
+            while True:
+                self._limiter.acquire()
+                status, message, content = self._ask(model, data_url)
+                daily = bool(self.daily_limit_mark) and self.daily_limit_mark in message
+                wait = self._short_wait(message) if status == 429 and not daily and not waited else None
+                if wait is None:
+                    break
+                log.info("%s model %s is limited for %.1f s; waiting once", self.service, model, wait)
+                waited = True
+                self._sleep(wait)
             if status == 200:
                 try:
                     parsed = parse_reply(content)
