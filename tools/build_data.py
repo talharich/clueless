@@ -8,6 +8,7 @@ Reads, from the data folder (found by pattern, never by exact name):
 Writes, into the output folder (the data folder unless told otherwise):
   places.json         [{name, level, parent, lat, lon, aliases}]  root, provinces, districts, areas
   features.jsonl      one named shop, amenity, landmark, office, brand or building per line
+  towns.json          [{name, place, district, lat, lon, aliases}]  OSM cities and towns, by district
   places-report.txt   districts found in only one of geoBoundaries ADM2 and OpenStreetMap
 
 Everything stays local: nothing is downloaded and nothing is sent anywhere.
@@ -42,6 +43,7 @@ LEVEL_ORDER = [COUNTRY, PROVINCE, CITY, AREA]
 ROOT_NAME = "Pakistan"
 
 AREA_PLACES = {"suburb", "quarter", "neighbourhood"}
+TOWN_PLACES = {"city", "town"}
 # the first of these an object has decides its category, e.g. "shop=bakery"
 CATEGORY_KEYS = ("shop", "amenity", "tourism", "historic", "office", "building")
 FEATURE_KEYS = ("shop", "amenity", "tourism", "historic", "office", "brand")
@@ -101,11 +103,22 @@ class AdminArea:
 
 
 @dataclass
+class TownNode:
+    osm_id: int
+    name: str
+    place: str
+    lat: float
+    lon: float
+    aliases: list
+
+
+@dataclass
 class Scan:
     areas: list
     features: list
     admin_areas: list
     has_timestamps: bool
+    towns: list = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -126,6 +139,7 @@ class Summary:
     features_outside: int
     features_with_area: int
     has_timestamps: bool
+    towns: int
     district_level: str | None
     seconds: float
 
@@ -360,8 +374,8 @@ def _is_feature(tags) -> bool:
 
 
 def scan_osm(path: Path, progress: bool = True) -> Scan:
-    """One pass over an OSM file: area nodes, named features, and administrative boundary areas."""
-    areas, features, admin = [], [], []
+    """One pass over an OSM file: area nodes, town nodes, named features, and administrative boundary areas."""
+    areas, features, admin, towns = [], [], [], []
     wkb = osmium.geom.WKBFactory()
     processor = (osmium.FileProcessor(str(path))
                  .with_locations()
@@ -390,6 +404,8 @@ def scan_osm(path: Path, progress: bool = True) -> Scan:
                 continue
             if tags.get("place") in AREA_PLACES:
                 areas.append(AreaNode(obj.id, name, obj.location.lat, obj.location.lon, aliases))
+            if tags.get("place") in TOWN_PLACES:
+                towns.append(TownNode(obj.id, name, tags["place"], obj.location.lat, obj.location.lon, aliases))
             if _is_feature(tags):
                 features.append(RawFeature(name, tags.get("name:ur"), tags.get("brand"), _category(tags),
                                            obj.location.lat, obj.location.lon, _timestamp(obj)))
@@ -405,7 +421,7 @@ def scan_osm(path: Path, progress: bool = True) -> Scan:
     bar.update(seen % PROGRESS_EVERY)
     bar.close()
     has_ts = any(f.timestamp for f in features)
-    return Scan(areas, features, admin, has_ts)
+    return Scan(areas, features, admin, has_ts, towns)
 
 
 # ---------- stale data report ----------
@@ -595,11 +611,20 @@ def build(data_dir: Path, out_dir: Path, progress: bool = True, osm_pattern: str
                                 "city": name_of[f"adm2:{d}"], "area": area}, ensure_ascii=False))
             f.write("\n")
 
+    town_district = assign_to_regions([shapely.Point(t.lon, t.lat) for t in scan.towns], districts)
+    towns = [{"name": t.name, "place": t.place, "district": name_of[f"adm2:{d}"], "lat": round(t.lat, 6),
+              "lon": round(t.lon, 6), "aliases": t.aliases}
+             for t, d in zip(scan.towns, town_district) if d is not None]
+    with open(out_dir / "towns.json", "w", encoding="utf-8") as f:
+        f.write("[\n")
+        f.write(",\n".join(json.dumps(t, ensure_ascii=False) for t in towns))
+        f.write("\n]\n")
+
     (out_dir / "places-report.txt").write_text(report, encoding="utf-8")
     return Summary(provinces=len(provinces), districts=len(districts), areas=len(merged_areas),
                    features=len(kept), areas_outside=sum(d is None for d in area_district),
                    features_outside=len(scan.features) - len(kept), features_with_area=with_area,
-                   has_timestamps=scan.has_timestamps, district_level=district_level,
+                   has_timestamps=scan.has_timestamps, towns=len(towns), district_level=district_level,
                    seconds=time.perf_counter() - started)
 
 
@@ -624,9 +649,10 @@ def main(argv=None) -> int:
     print(f"areas:      {s.areas}   (outside every district, dropped: {s.areas_outside})")
     print(f"features:   {s.features}   (with an area: {s.features_with_area}; "
           f"outside every district, dropped: {s.features_outside})")
+    print(f"towns:      {s.towns}   (OSM place=city or town, with the district holding them)")
     print(f"OSM edit timestamps in the file: {'yes' if s.has_timestamps else 'no'}")
     print(f"OSM district admin_level: {s.district_level}")
-    for name in ("places.json", "features.jsonl", "places-report.txt"):
+    for name in ("places.json", "features.jsonl", "towns.json", "places-report.txt"):
         size = (out_dir / name).stat().st_size
         print(f"wrote {out_dir / name} ({size / 1_000_000:.1f} MB)")
     print(f"took {s.seconds:.0f} s")
