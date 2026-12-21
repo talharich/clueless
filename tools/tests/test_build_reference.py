@@ -183,6 +183,7 @@ ELECTRICITY_CSV = """# transcribed by hand
 company,sign_text,territory,source,page
 LESCO,LESCO,Lahore Northern;Lahore Southern;Muridke,https://example.org/lesco.pdf,Schedule-I page 4
 IESCO,IESCO,Islamabad;Rawalpindi,https://example.org/iesco.pdf,Schedule-I page 4
+QESCO,QESCO,Punjab,https://example.org/index,Area Served
 NOWHERE,NESCO,Lahore;Atlantis,https://example.org/n.pdf,Schedule-I page 4
 """
 
@@ -192,11 +193,15 @@ class TestElectricity:
         path = tmp_path / "electricity-companies.csv"
         path.write_text(ELECTRICITY_CSV, encoding="utf-8")
         rows = br.read_electricity(path)
-        assert [r.company for r in rows] == ["LESCO", "IESCO", "NOWHERE"]
+        assert [r.company for r in rows] == ["LESCO", "IESCO", "QESCO", "NOWHERE"]
         assert rows[0].territory == ["Lahore Northern", "Lahore Southern", "Muridke"]
-        assert br.match_territory(rows[0], matcher) == (["Lahore"], "")
-        assert br.match_territory(rows[1], matcher) == (["Islamabad", "Rawalpindi"], "")
-        assert br.match_territory(rows[2], matcher) == ([], "Atlantis")
+        assert br.match_territory(rows[0], matcher) == ([("city", "Lahore")], "")
+        assert br.match_territory(rows[1], matcher) == ([("city", "Islamabad"), ("city", "Rawalpindi")], "")
+        assert br.match_territory(rows[3], matcher) == ([], "Atlantis")
+
+    def test_a_whole_province_is_one_province_place(self, matcher):
+        whole = br.Company("QESCO", "QESCO", ["Punjab"], "https://example.org", "Area Served")
+        assert br.match_territory(whole, matcher) == ([("province", "Punjab")], "")
 
     def test_missing_column_is_an_error(self, tmp_path):
         path = tmp_path / "electricity-companies.csv"
@@ -219,6 +224,7 @@ class TestElectricity:
         assert 'when sign shows "LESCO" then boost city Lahore by 0.6' in rules
         assert rules.count('when sign shows "LESCO"') == 1
         assert 'when sign shows "IESCO" then boost city Rawalpindi by 0.6' in rules
+        assert 'when sign shows "QESCO" then boost province Punjab by 0.6' in rules
         assert "NESCO" not in rules
         assert summary.electricity_unmatched == ["NOWHERE: Atlantis"]
         assert "https://example.org/lesco.pdf" in rules
