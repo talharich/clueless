@@ -1,0 +1,27 @@
+# Districts for names in the official tables that build_reference.py cannot match by itself,
+# reviewed by hand. Names are compared without case, spaces and punctuation, so one row covers
+# "T.T Singh GPO" and "T T SINGH GPO". Districts are place tree names, separated by ";".
+# Every row says why; nothing here is a guess about where a code is used.
+published_name,districts,why
+Abottabad,Abbottabad,PTCL spelling of Abbottabad
+Bannu / N. Waziristan Agency (including F.R. Bannu),Bannu;North Waziristan,PTCL abbreviates North Waziristan
+Bolan,Kachhi,Bolan District was renamed Kachhi; the tree uses the new name
+"Dir, Lower",Lower Dir,PTCL writes the word order the other way round
+"Dir, Upper",Upper Dir,PTCL writes the word order the other way round
+Jaffarabad/Nasirabad,Jafarabad;Nasirabad,PTCL spelling of Jafarabad
+K.Abdullah / Pishin,Qilla Abdullah;Pishin,PTCL abbreviates Qilla Abdullah
+Killa Saifullah,Qilla Saifullah,PTCL spelling of Qilla Saifullah
+Mansehra / Batagram,Mansehra;Battagram,PTCL spelling of Battagram
+Naushero Feroze,Naushehro Feroze,PTCL spelling of Naushehro Feroze
+LAHROE GPO,Lahore,typo in Pakistan Post's table; its offices (Badami Bagh and others) are in Lahore
+MIANWLAI GPO,Mianwali,typo in Pakistan Post's table
+Saqnghar GPO,Sanghar,typo in Pakistan Post's table
+KHARIPUR GPO,Khairpur,typo in Pakistan Post's table; the row's province is Sindh
+KORANG GPO,Karachi,typo for Korangi GPO; its office is Jinnah Terminal (Karachi airport)
+New Town GPO,Karachi,same account office as KARACHI NEW TOWN GPO; its offices are in Karachi (Federal B Area)
+Saidu Shairf GPO,Swat,typo for Saidu Sharif GPO (Swat)
+T.T Singh GPO,Toba Tek Singh,abbreviation of Toba Tek Singh
+Qila Sheikhupura GPO,Sheikhpura,Qila Sheikhupura is Sheikhupura; the tree uses the ADM2 spelling Sheikhpura
+Wah Cantt. GPO,Rawalpindi,Wah Cantt. is OSM's Wah Cantonment town (towns.json: Rawalpindi district)
+Nankana,Sheikhpura,Nankana Sahib District is inside ADM2 Sheikhpura (places-report.txt); the 2019 ADM2 data has no Nankana
+Torghar,Mansehra,Torghar District is inside ADM2 Mansehra (places-report.txt); the 2019 ADM2 data has no Torghar

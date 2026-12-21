@@ -1,0 +1,17 @@
+# Electricity distribution company territories, transcribed by hand from NEPRA distribution
+# licences, Schedule-I "Detail of Territory (Geographical Boundaries, Districts)". The schedules
+# are maps, so the names below are the labels printed on them; build_reference.py places each in
+# a district (see tools/reference_overrides.csv for the ones it cannot place by itself).
+#
+# Only companies whose licence could be downloaded are here (2026-12-21). GEPCO, FESCO, MEPCO,
+# PESCO, HESCO, SEPCO, QESCO and TESCO are missing: NEPRA's licence files for them were not found.
+#
+# IESCO: the map also shades an unlabelled area north-west of Rawalpindi and shows part of AJK as
+# "AJK 17 X G/Ss" (grid stations, not a district). Neither is listed, since neither is named as a district.
+# K-Electric: the map shows Karachi's clusters (Baldia, Bin Qasim, Defence, Gulshan, Johar, Korangi,
+# Orangi, Society, Surjani) and Uthal; the licence is K-Electric Limited, Karachi.
+company,sign_text,territory,source,page
+LESCO,LESCO,Lahore Northern;Lahore Central;Lahore Eastern;Lahore Southern;Kasur;Okara;Sheikhupura Circle;Nankana Circle,https://nepra.org.pk/licensing/Licences/Distribution/XW-DISCOs/2023/LAD-05%20DISTRIUTION%20LICENCE%20OF%20LESCO%2009-05-2023%2010458-78.PDF,Schedule-I page 4 of 4 (PDF page 40)
+IESCO,IESCO,Islamabad Capital Territory;Rawalpindi;Chakwal;Jhelum,https://nepra.org.pk/licensing/Licences/Distribution/LAD-02%20IESCO/Distribution%20Licence%20of%20IESCO%2006.04.2023.PDF,Schedule-I page 4 of 4 (PDF page 39)
+HAZECO,HAZECO,Kohistan (Upper);Kohistan (Lower);Kolai Palas Kohistan;Battagram;Mansehra;Torghar;Haripur;Abbottabad,https://nepra.org.pk/licensing/Licences/Distribution/HAZECO/LAD-58%20GRANT%20OF%20DISTRIBUTION%20LICENCE%20HAZECO%2023-05-2025%207039-61.PDF,Schedule-I page 4 of 4 (PDF page 30)
+K-Electric,K-Electric,Karachi;Uthal,https://nepra.org.pk/licensing/Licences/Distribution/K-Electric/LAD-01%20KE%20DISTRIBUTION%20LICENCE%2019-01-2024%201004-24.PDF,Schedule-I page 4 of 4 (PDF page 47)

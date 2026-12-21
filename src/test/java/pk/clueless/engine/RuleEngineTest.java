@@ -863,52 +863,49 @@ class RuleEngineTest {
     @Nested
     class CoreRulesFile {
         @Test
-        void lescoSignAndLahorePhoneCodePointToLahoreAndPunjab() throws IOException {
+        void cdaSignAndSectorCodePointToIslamabad() throws IOException {
             ParseResult parsed = RuleFileParser.parse(Path.of("rules", "core.rules"));
             assertFalse(parsed.hasErrors());
-            double punjabBefore = map.score(Level.PROVINCE, "Punjab");
-            double lahoreBefore = map.score(Level.CITY, "Lahore");
+            double ictBefore = map.score(Level.PROVINCE, "Islamabad Capital Territory");
 
             List<Clue> clues = List.of(
-                    clue(EvidenceType.TEXT, ClueKind.SIGN_TEXT, "LESCO", 0.9),
-                    clue(EvidenceType.TEXT, ClueKind.PHONE_CODE, "042", 0.8),
+                    clue(EvidenceType.TEXT, ClueKind.SIGN_TEXT, "CDA", 0.9),
+                    clue(EvidenceType.TEXT, ClueKind.SIGN_TEXT, "F-7 Markaz", 0.9),
                     clue(EvidenceType.TEXT, ClueKind.SCRIPT, "Urdu", 0.9),
                     clue(EvidenceType.LOOK, ClueKind.SCENE_KIND, "street", 0.7));
             EngineOutcome out = engine.apply(parsed.rules(), clues, map, places);
 
             assertFalse(out.refused());
             assertTrue(out.warnings().isEmpty(), () -> "warnings: " + out.warnings());
+            // rules fire in file order: the sector pattern, then CDA
             assertEquals(List.of(
-                    new FakeGuessMap.Call("boost", Level.CITY, "Lahore", 0.9, List.of()),
-                    new FakeGuessMap.Call("boost", Level.CITY, "Lahore", 0.8, List.of())), map.calls());
-            assertTrue(map.score(Level.CITY, "Lahore") > lahoreBefore);
-            assertTrue(map.score(Level.PROVINCE, "Punjab") > punjabBefore);
-            assertTrue(map.score(Level.PROVINCE, "Punjab") > 0.9);
+                    new FakeGuessMap.Call("boost", Level.CITY, "Islamabad", 0.9, List.of()),
+                    new FakeGuessMap.Call("boost", Level.CITY, "Islamabad", 0.8, List.of())), map.calls());
+            assertTrue(map.score(Level.PROVINCE, "Islamabad Capital Territory") > ictBefore);
             // only text evidence so far, so the city can't be named yet
             assertEquals(Optional.of(Level.PROVINCE), out.stopAt());
-            assertTrue(out.fired().stream().anyMatch(f -> f.explanation().contains("sign shows LESCO")));
-            assertTrue(out.fired().stream().anyMatch(f -> f.explanation().contains("sign has code 042")));
+            assertTrue(out.fired().stream().anyMatch(f -> f.explanation().contains("sign shows CDA")));
         }
 
         @Test
-        void withTheRealGuessMapTheTopPathGoesPunjabThenLahore() throws IOException {
+        void withTheRealGuessMapTheTopPathGoesThroughIslamabad() throws IOException {
             ParseResult parsed = RuleFileParser.parse(Path.of("rules", "core.rules"));
             assertFalse(parsed.hasErrors());
             ScoredGuessMap real = new ScoredGuessMap(places);
             List<Clue> clues = List.of(
-                    clue(EvidenceType.TEXT, ClueKind.SIGN_TEXT, "LESCO", 0.9),
-                    clue(EvidenceType.TEXT, ClueKind.PHONE_CODE, "042", 0.8));
+                    clue(EvidenceType.TEXT, ClueKind.SIGN_TEXT, "CDA", 0.9),
+                    clue(EvidenceType.TEXT, ClueKind.SIGN_TEXT, "F-7 Markaz", 0.8));
 
             EngineOutcome out = engine.apply(parsed.rules(), clues, real, places);
 
             assertTrue(out.warnings().isEmpty(), () -> "warnings: " + out.warnings());
             List<ScoredPlace> path = real.topPath();
-            assertEquals("Punjab", path.get(0).place());
+            assertEquals("Islamabad Capital Territory", path.get(0).place());
             assertEquals(Level.PROVINCE, path.get(0).level());
-            assertEquals(50.0 / 53, path.get(0).share(), EPS); // four provinces: x10 then x5 on Punjab
-            assertEquals("Lahore", path.get(1).place());
+            assertEquals(50.0 / 53, path.get(0).share(), EPS); // four provinces: x10 then x5 on ICT
+            assertEquals("Islamabad", path.get(1).place());
             assertEquals(Level.CITY, path.get(1).level());
-            assertEquals(50.0 / 51, path.get(1).share(), EPS);
+            assertEquals(1.0, path.get(1).share(), EPS); // ICT has one city
         }
     }
 }

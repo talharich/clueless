@@ -179,6 +179,11 @@ def osm_file(tmp_path):
         node(4, 74.31, 31.51, {"place": "suburb", "name": "Gulberg"}),          # same name, same district
         node(5, 10.00, 10.00, {"place": "suburb", "name": "Nowhere"}),          # outside every district
         node(6, 74.40, 31.40, {"place": "suburb"}),                             # no name
+        # towns
+        node(7, 74.25, 31.82, {"place": "town", "name": "Muridke", "name:ur": "مریدکے"}),
+        node(8, 67.10, 24.90, {"place": "city", "name": "Karachi"}),
+        node(9, 10.00, 10.00, {"place": "town", "name": "Faraway"}),            # outside every district
+        node(15, 74.70, 31.70, {"place": "village", "name": "Small Pind"}),     # villages are not towns
         # features
         node(10, 74.301, 31.501, {"shop": "bakery", "name": "Gourmet Bakers", "name:ur": "گورمے",
                                   "brand": "Gourmet"}, ts=LAHORE_TS),
@@ -198,6 +203,12 @@ def osm_file(tmp_path):
 
 
 class TestScan:
+    def test_towns_are_named_city_and_town_nodes(self, osm_file):
+        scan = bd.scan_osm(osm_file, progress=False)
+        assert sorted(t.name for t in scan.towns) == ["Faraway", "Karachi", "Muridke"]
+        muridke = next(t for t in scan.towns if t.name == "Muridke")
+        assert "مریدکے" in muridke.aliases and muridke.place == "town"
+
     def test_area_nodes_need_a_place_tag_and_a_name(self, osm_file):
         scan = bd.scan_osm(osm_file, progress=False)
         assert sorted(a.name for a in scan.areas) == ["Gulberg", "Gulberg", "Nowhere", "Saddar", "Saddar"]
@@ -268,6 +279,15 @@ class TestBuild:
         assert features["Tea House"]["area"] == "Saddar, Lahore"
         assert features["HBL"]["city"] == "Lahore"
         assert features["HBL"]["area"] is None  # nearest area is far more than 2 km away
+
+    def test_towns_file_gives_each_town_its_district(self, tmp_path, built):
+        towns = json.loads((tmp_path / "out" / "towns.json").read_text(encoding="utf-8"))
+        by_name = {t["name"]: t for t in towns}
+        assert set(by_name) == {"Muridke", "Karachi"}  # Faraway is outside every district
+        assert by_name["Muridke"]["district"] == "Lahore"
+        assert by_name["Muridke"]["place"] == "town"
+        assert "مریدکے" in by_name["Muridke"]["aliases"]
+        assert built[0].towns == 2
 
     def test_feature_lines_have_every_field(self, built):
         _, _, features = built
