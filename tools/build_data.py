@@ -13,7 +13,7 @@ Writes, into the output folder (the data folder unless told otherwise):
 Everything stays local: nothing is downloaded and nothing is sent anywhere.
 OpenStreetMap data is (c) OpenStreetMap contributors, under the ODbL.
 
-Run:  python build_data.py [--data-dir DIR] [--out-dir DIR] [--no-progress]
+Run:  python build_data.py [--data-dir DIR] [--out-dir DIR] [--aliases CSV] [--no-progress]
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import datetime
-import difflib
+import csv
 import json
 import math
 import re
@@ -151,6 +151,36 @@ def load_regions(path: Path) -> list[Region]:
             geom = geom.buffer(0)
         regions.append(Region(name=f["properties"]["shapeName"].strip(), geom=geom))
     return regions
+
+
+# ---------- reviewed district aliases ----------
+
+DEFAULT_ALIASES = Path(__file__).resolve().parent / "district_aliases.csv"
+
+
+def load_district_aliases(path: Path) -> dict[str, list[str]]:
+    """Reads the hand-reviewed district aliases: CSV with adm2_name,alias,why; # lines are comments.
+
+    Returns {ADM2 district name: [aliases]}; an empty dict if the file does not exist.
+    Exits with a message naming the line if a row has no district name or no alias.
+    """
+    path = Path(path)
+    if not path.exists():
+        return {}
+    out: dict[str, list[str]] = {}
+    with open(path, encoding="utf-8", newline="") as f:
+        rows = [(n, row) for n, row in enumerate(csv.reader(f), start=1)
+                if row and not row[0].lstrip().startswith("#") and any(c.strip() for c in row)]
+    for n, row in rows:
+        if [c.strip() for c in row[:2]] == ["adm2_name", "alias"]:
+            continue  # header
+        name = row[0].strip()
+        alias = row[1].strip() if len(row) > 1 else ""
+        if not name or not alias:
+            raise SystemExit(f"{path.name} line {n}: needs an ADM2 district name and an alias")
+        if alias not in out.setdefault(name, []):
+            out[name].append(alias)
+    return out
 
 
 # ---------- names ----------
@@ -378,22 +408,34 @@ def stale_report(districts: list[Region], provinces: list[Region], admin_areas: 
         return "\n".join(lines) + "\n", None
 
     osm = {admin_key(a.name): a.name for a in by_level[level]}
+    osm_point = {admin_key(a.name): a.point for a in by_level[level]}
+    adm2_geom = {admin_key(d.name): d.geom for d in districts}
+
+    def same_place(source: str, key: str) -> list[str]:
+        """Districts of the other source at this place: OSM points inside an ADM2 polygon, or the reverse."""
+        if source == "adm2":
+            geom = adm2_geom[key]
+            return sorted(osm[k] for k, pt in osm_point.items() if geom.contains(pt))
+        pt = osm_point[key]
+        return sorted(adm2[k] for k, g in adm2_geom.items() if g.contains(pt))
     lines += ["",
               f"Pakistan's districts are admin_level={level} in OSM: that level shares the most names with ADM2.",
               "Names are compared without case, spaces, punctuation and the words district/agency/tribal.",
+              "A hint names the districts of the other source at the same place: for an ADM2 district, the OSM",
+              "districts whose label point lies inside it; for an OSM district, the ADM2 district holding its point.",
               f"ADM2 districts: {len(adm2)}   OSM districts: {len(osm)}   in both: {len(adm2.keys() & osm.keys())}"]
 
-    def section(title, mine, other):
+    def section(title, source, mine, other):
         missing = sorted(mine.keys() - other.keys(), key=lambda k: mine[k])
         out = ["", f"{title} ({len(missing)}):"]
         for k in missing:
-            close = difflib.get_close_matches(k, list(other.keys()), n=1, cutoff=0.75)
-            hint = f"   (closest in the other source: {other[close[0]]})" if close else ""
+            there = same_place(source, k)
+            hint = f"   (at the same place in the other source: {', '.join(there)})" if there else ""
             out.append(f"  {mine[k]}{hint}")
         return out
 
-    lines += section("Only in geoBoundaries ADM2", adm2, osm)
-    lines += section("Only in OpenStreetMap", osm, adm2)
+    lines += section("Only in geoBoundaries ADM2", "adm2", adm2, osm)
+    lines += section("Only in OpenStreetMap", "osm", osm, adm2)
     lines += ["", "Nothing was changed automatically: the place tree uses the ADM2 districts as they are.",
               "Review these by hand; a name in one source only may be a spelling difference, a district",
               "split or merged since the ADM2 data was made, or a gap in OSM."]
@@ -443,8 +485,14 @@ def _province_parents(districts, provinces):
     return parents
 
 
-def build(data_dir: Path, out_dir: Path, progress: bool = True, osm_pattern: str = "*.osm.pbf") -> Summary:
-    """Reads the downloads in data_dir and writes places.json, features.jsonl and places-report.txt to out_dir."""
+def build(data_dir: Path, out_dir: Path, progress: bool = True, osm_pattern: str = "*.osm.pbf",
+          aliases_path: Path | None = None) -> Summary:
+    """Reads the downloads in data_dir and writes places.json, features.jsonl and places-report.txt to out_dir.
+
+    aliases_path: the reviewed district aliases CSV; None or a missing file means none (the command
+    line passes tools/district_aliases.csv). Exits with a message if it names a district that is not
+    in the ADM2 file.
+    """
     started = time.perf_counter()
     data_dir, out_dir = Path(data_dir), Path(out_dir)
     adm1_path = find_input(data_dir, "*ADM1*.geojson")
@@ -453,6 +501,10 @@ def build(data_dir: Path, out_dir: Path, progress: bool = True, osm_pattern: str
     out_dir.mkdir(parents=True, exist_ok=True)
 
     provinces, districts = load_regions(adm1_path), load_regions(adm2_path)
+    reviewed = load_district_aliases(aliases_path) if aliases_path is not None else {}
+    unknown = sorted(set(reviewed) - {d.name for d in districts})
+    if unknown:
+        raise SystemExit(f"district aliases file names districts not in {adm2_path.name}: {', '.join(unknown)}")
     district_province = _province_parents(districts, provinces)
     scan = scan_osm(osm_path, progress=progress)
 
@@ -471,8 +523,9 @@ def build(data_dir: Path, out_dir: Path, progress: bool = True, osm_pattern: str
         places.append(Place(f"adm1:{i}", p.name, PROVINCE, "root", c.y, c.x, _osm_aliases(p.name, inside, "4")))
     for i, d in enumerate(districts):
         c = d.geom.centroid
-        places.append(Place(f"adm2:{i}", d.name, CITY, f"adm1:{district_province[i]}", c.y, c.x,
-                            _osm_aliases(d.name, inside, district_level)))
+        aliases = _osm_aliases(d.name, inside, district_level)
+        aliases += [a for a in reviewed.get(d.name, []) if a not in aliases and a != d.name]
+        places.append(Place(f"adm2:{i}", d.name, CITY, f"adm1:{district_province[i]}", c.y, c.x, aliases))
     for d, a in merged_areas:
         places.append(Place(f"osm:n{a.osm_id}", a.name, AREA, f"adm2:{d}", a.lat, a.lon, a.aliases))
     places = unique_names(places)
@@ -520,9 +573,11 @@ def main(argv=None) -> int:
     parser.add_argument("--data-dir", type=Path, default=default_data, help="folder with the downloads")
     parser.add_argument("--out-dir", type=Path, default=None, help="where to write (default: the data folder)")
     parser.add_argument("--no-progress", action="store_true", help="hide progress bars")
+    parser.add_argument("--aliases", type=Path, default=DEFAULT_ALIASES,
+                        help="reviewed district aliases CSV (default: district_aliases.csv next to this script)")
     args = parser.parse_args(argv)
     out_dir = args.out_dir or args.data_dir
-    s = build(args.data_dir, out_dir, progress=not args.no_progress)
+    s = build(args.data_dir, out_dir, progress=not args.no_progress, aliases_path=args.aliases)
     print()
     print(f"provinces:  {s.provinces}")
     print(f"districts:  {s.districts}")

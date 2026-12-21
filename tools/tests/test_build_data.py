@@ -309,6 +309,75 @@ class TestReport:
         assert "Karachi" in only_adm2 and "Lahore" not in only_adm2
         assert "Bahawalpur" in only_osm and "Jaisalmer" not in only_osm
 
+    @pytest.fixture
+    def located(self, tmp_path):
+        """ADM2 has Kalat and South Waziristan; OSM has Qalat (inside Kalat) and North Waziristan (elsewhere)."""
+        adm2 = [("Kalat", square(70, 28, 71, 29)), ("South Waziristan", square(72, 30, 73, 31)),
+                ("Rawalpindi", square(73, 33, 74, 34))]
+        write_geojson(tmp_path / "geoBoundaries-PAK-ADM1.geojson", PROVINCES)
+        write_geojson(tmp_path / "geoBoundaries-PAK-ADM2.geojson", adm2)
+        provinces = bd.load_regions(tmp_path / "geoBoundaries-PAK-ADM1.geojson")
+        districts = bd.load_regions(tmp_path / "geoBoundaries-PAK-ADM2.geojson")
+        parts = [boundary(1, 1, 1000, 70.2, 28.2, 70.8, 28.8, {"admin_level": "6", "name": "Qalat District"}),
+                 boundary(2, 2, 1010, 74.2, 32.2, 74.8, 32.8, {"admin_level": "6", "name": "North Waziristan District"}),
+                 boundary(3, 3, 1020, 73.0, 33.0, 74.0, 34.0, {"admin_level": "6", "name": "Rawalpindi District"}),
+                 boundary(4, 4, 1030, 73.1, 33.6, 73.5, 34.0, {"admin_level": "6", "name": "Murree District"})]
+        path = tmp_path / "admin.osm"
+        write_osm(path, sum((p[0] for p in parts), []), [p[1] for p in parts], [p[2] for p in parts])
+        scan = bd.scan_osm(path, progress=False)
+        text, _ = bd.stale_report(districts, provinces, scan.admin_areas, "adm2.geojson", "admin.osm")
+        lines = {line.strip().split("   ")[0]: line for line in text.splitlines() if line.startswith("  ")}
+        return lines
+
+    def test_hint_names_the_district_at_the_same_place(self, located):
+        assert "Qalat District" in located["Kalat"]
+        assert "Kalat" in located["Qalat District"]
+
+    def test_similar_name_somewhere_else_gives_no_hint(self, located):
+        assert "North Waziristan" not in located["South Waziristan"]
+        assert "Waziristan" not in located["North Waziristan District"].split("North Waziristan District")[1]
+
+    def test_new_district_inside_an_old_one_names_the_old_one(self, located):
+        assert "Rawalpindi" in located["Murree District"]
+
+
+# ---------- reviewed district aliases ----------
+
+class TestDistrictAliases:
+    def write(self, tmp_path, text):
+        path = tmp_path / "district_aliases.csv"
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def test_file_is_read_with_comments_and_blank_lines_skipped(self, tmp_path):
+        path = self.write(tmp_path, "# checked by hand\nadm2_name,alias,why\nKalat,Qalat,OSM spelling\n\n"
+                                    "Lahore, Lahore City ,common name\n")
+        assert bd.load_district_aliases(path) == {"Kalat": ["Qalat"], "Lahore": ["Lahore City"]}
+
+    def test_missing_file_means_no_aliases(self, tmp_path):
+        assert bd.load_district_aliases(tmp_path / "nope.csv") == {}
+
+    def test_row_without_an_alias_is_an_error(self, tmp_path):
+        with pytest.raises(SystemExit, match="line 2"):
+            bd.load_district_aliases(self.write(tmp_path, "adm2_name,alias,why\nKalat,,\n"))
+
+    def test_build_adds_the_aliases(self, tmp_path, osm_file):
+        write_geojson(tmp_path / "geoBoundaries-PAK-ADM1.geojson", PROVINCES)
+        write_geojson(tmp_path / "geoBoundaries-PAK-ADM2.geojson", DISTRICTS)
+        osm_file.rename(tmp_path / "pakistan-latest.osm")
+        aliases = self.write(tmp_path, "adm2_name,alias,why\nRahim Yar Khan,RYK,short form\n")
+        bd.build(tmp_path, tmp_path / "out", progress=False, osm_pattern="*.osm", aliases_path=aliases)
+        places = {p["name"]: p for p in json.loads((tmp_path / "out" / "places.json").read_text(encoding="utf-8"))}
+        assert "RYK" in places["Rahim Yar Khan"]["aliases"]
+
+    def test_alias_for_an_unknown_district_stops_the_build(self, tmp_path, osm_file):
+        write_geojson(tmp_path / "geoBoundaries-PAK-ADM1.geojson", PROVINCES)
+        write_geojson(tmp_path / "geoBoundaries-PAK-ADM2.geojson", DISTRICTS)
+        osm_file.rename(tmp_path / "pakistan-latest.osm")
+        aliases = self.write(tmp_path, "adm2_name,alias,why\nAtlantis,Lost City,typo\n")
+        with pytest.raises(SystemExit, match="Atlantis"):
+            bd.build(tmp_path, tmp_path / "out", progress=False, osm_pattern="*.osm", aliases_path=aliases)
+
 
 # ---------- finding inputs ----------
 

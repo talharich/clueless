@@ -46,7 +46,19 @@ cd tools
 ```
 
 Options: `--data-dir DIR` (where the downloads are, default `../data`), `--out-dir DIR` (where to
-write, default the data folder), `--no-progress` (hide the progress bars).
+write, default the data folder), `--aliases CSV` (the reviewed district aliases, default
+`district_aliases.csv` here), `--no-progress` (hide the progress bars).
+
+## Reviewing the stale data report
+
+`places-report.txt` lists the districts found in only one source. Each one has a hint naming the
+districts of the other source at the same place, worked out from location, not spelling. That tells
+apart a spelling difference (Vihari / Vehari), a rename (Nawabshah / Shaheed Benazirabad) and a
+new district carved out of an old one (Murree inside Rawalpindi).
+
+When a pair is the same district under another name, add it to [district_aliases.csv](district_aliases.csv)
+(the rules are at the top of the file) and run the builder again. The district keeps its ADM2 name
+and gains the other as an alias. Nothing in the report is ever applied automatically.
 
 The OSM file is read once (areas, district boundaries and features together), then areas and
 features are placed in districts; every long step shows a progress bar. On the full Pakistan
