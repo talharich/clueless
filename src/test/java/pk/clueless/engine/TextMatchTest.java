@@ -77,6 +77,18 @@ class TextMatchTest {
         }
 
         @Test
+        void aShortWordMustMatchExactly() {
+            // one letter in a five-letter word makes another name
+            assertFalse(TextMatch.isMatch(TextMatch.similarity("KIRAN MOTORS", "Miran Motors")));
+            assertEquals(0.5, TextMatch.similarity("kiran motors", "miran motors"));
+        }
+
+        @Test
+        void aSixLetterWordMayHaveOneTypo() {
+            assertTrue(TextMatch.isMatch(TextMatch.similarity("Gourmet Bakerz", "Gourmet Bakers")));
+        }
+
+        @Test
         void shortDifferentNamesDoNotMatch() {
             assertFalse(TextMatch.isMatch(TextMatch.similarity("HBL", "UBL")));
         }

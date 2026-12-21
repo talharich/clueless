@@ -8,6 +8,7 @@ import static pk.clueless.engine.OsmCandidateCheckerTest.sign;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.OptionalDouble;
 import java.util.stream.Collectors;
 
@@ -109,6 +110,29 @@ class NationwideLookupTest {
         @Test
         void sameSignTwiceCountsOnce() {
             assertEquals(1, lookup.lookup(List.of(sign("Gourmet Bakers"), sign("GOURMET BAKERS"))).size());
+        }
+    }
+
+    @Nested
+    class NotLookedUp {
+        @Test
+        void aSignWithNoLettersIsNotLookedUp() {
+            FeatureIndex index = new FeatureIndex(List.of(SmallData.feature("232", "Lahore")), SmallData.tree());
+            assertEquals(List.of(), new NationwideLookup(index, SmallData.CLOCK).lookup(List.of(sign("232"))));
+        }
+
+        @Test
+        void aNationwideBrandIsNotLookedUp() {
+            NationwideLookup withBrands = new NationwideLookup(SmallData.index(), SmallData.CLOCK, Set.of("jazz"));
+            assertEquals(List.of(), withBrands.lookup(List.of(sign("Jazz"))));
+            assertEquals(List.of(), withBrands.lookup(List.of(sign("JAZZ Franchise"))));
+            assertEquals(1, withBrands.lookup(List.of(sign("Gourmet Bakers"))).size());
+        }
+
+        @Test
+        void brandsAreComparedAfterNormalising() {
+            NationwideLookup withBrands = new NationwideLookup(SmallData.index(), SmallData.CLOCK, Set.of("H.B.L."));
+            assertEquals(List.of(), withBrands.lookup(List.of(sign("hbl"))));
         }
     }
 

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.OptionalDouble;
 
 import org.junit.jupiter.api.Nested;
@@ -204,6 +205,12 @@ class OsmCandidateCheckerTest {
             // a different place is a different match
             assertEquals(1, checker.check("DHA", Level.AREA, withEarly).size());
         }
+    }
+
+    @Test
+    void aNationwideBrandIsNotCheckedEither() {
+        OsmCandidateChecker withBrands = new OsmCandidateChecker(SmallData.index(), SmallData.CLOCK, Set.of("jazz"));
+        assertEquals(List.of(), withBrands.check("Karachi", Level.CITY, List.of(sign("Jazz"))));
     }
 
     @Test
