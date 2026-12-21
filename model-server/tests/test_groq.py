@@ -58,7 +58,8 @@ class TestAnswers:
 class TestLimits:
     def test_tokens_per_minute_429_is_503_but_not_for_the_whole_day(self):
         day = datetime.date(2026, 12, 21)
-        client, router = app_with({A: [error(429, TPM), ok(GOOD)]}, today=lambda: day)
+        long_wait = TPM.replace("4.5s", "40s")   # too long to wait out inside one request
+        client, router = app_with({A: [error(429, long_wait), ok(GOOD)]}, today=lambda: day)
         r = read(client)
         assert r.status_code == 503
         assert "rate-limited" in r.json()["detail"]
@@ -78,7 +79,7 @@ class TestLimits:
         assert router.models_called == [A, A]
 
     def test_a_limited_model_moves_to_the_next(self):
-        client, router = app_with({A: [error(429, TPM)], B: [ok(GOOD)]}, models=(A, B))
+        client, router = app_with({A: [error(429, TPM.replace("4.5s", "40s"))], B: [ok(GOOD)]}, models=(A, B))
         assert read(client).status_code == 200
         assert router.models_called == [A, B]
 
