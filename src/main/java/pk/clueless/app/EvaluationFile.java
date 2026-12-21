@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import pk.clueless.dto.EvidenceType;
 import pk.clueless.eval.Evaluation;
 import pk.clueless.eval.PhotoSet;
 
@@ -16,7 +17,8 @@ import pk.clueless.eval.PhotoSet;
 final class EvaluationFile {
 
     static final List<String> COLUMNS = List.of("id", "source", "status", "answer", "level", "province_right",
-            "city_right", "distance_km", "true_province", "true_district", "warnings", "headline");
+            "city_right", "distance_km", "true_province", "true_district", "text_vote", "look_vote", "map_vote",
+            "look_guess", "warnings", "headline");
 
     private EvaluationFile() {
     }
@@ -36,7 +38,9 @@ final class EvaluationFile {
                     o.answer().orElse(""), o.answerLevel().map(Enum::name).orElse(""),
                     o.provinceRight().map(String::valueOf).orElse(""), o.cityRight().map(String::valueOf).orElse(""),
                     o.distanceKm().isPresent() ? String.format(java.util.Locale.ROOT, "%.1f", o.distanceKm().getAsDouble()) : "",
-                    o.truth().province(), o.truth().district(), String.valueOf(o.warnings()), o.headline());
+                    o.truth().province(), o.truth().district(), o.votes().get(EvidenceType.TEXT),
+                    o.votes().get(EvidenceType.LOOK), o.votes().get(EvidenceType.MAP), o.lookGuess().orElse(""),
+                    String.valueOf(o.warnings()), o.headline());
             sb.append(String.join(",", row.stream().map(EvaluationFile::field).toList())).append('\n');
         }
         Files.createDirectories(file.toAbsolutePath().getParent());

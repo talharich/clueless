@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.OptionalDouble;
 
 import pk.clueless.dsl.ast.Level;
+import pk.clueless.dto.EvidenceType;
 import pk.clueless.verdict.Verdict;
 
 /**
@@ -45,10 +46,13 @@ public record Evaluation(List<Outcome> outcomes) {
      * @param truth         the ground truth
      * @param headline      the evidence report's headline
      * @param warnings      how many warnings the photo had
+     * @param votes         for every evidence type, the deepest place it voted for, or "" if none
+     * @param lookGuess     the place of the looks-like agent's strongest place guess, voted or not
      */
     public record Outcome(String id, Verdict.Status status, Optional<String> answer, Optional<Level> answerLevel,
                           Optional<Boolean> provinceRight, Optional<Boolean> cityRight, OptionalDouble distanceKm,
-                          GroundTruth truth, String headline, int warnings) {
+                          GroundTruth truth, String headline, int warnings, Map<EvidenceType, String> votes,
+                          Optional<String> lookGuess) {
         /** @throws NullPointerException if an argument is null */
         public Outcome {
             Objects.requireNonNull(id);
@@ -60,6 +64,8 @@ public record Evaluation(List<Outcome> outcomes) {
             Objects.requireNonNull(distanceKm);
             Objects.requireNonNull(truth);
             Objects.requireNonNull(headline);
+            Objects.requireNonNull(lookGuess);
+            votes = Map.copyOf(Objects.requireNonNull(votes));
         }
     }
 

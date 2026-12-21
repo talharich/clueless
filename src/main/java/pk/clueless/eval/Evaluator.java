@@ -1,6 +1,8 @@
 package pk.clueless.eval;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -8,6 +10,9 @@ import java.util.Optional;
 import java.util.OptionalDouble;
 
 import pk.clueless.dsl.ast.Level;
+import pk.clueless.dto.Clue;
+import pk.clueless.dto.ClueKind;
+import pk.clueless.dto.EvidenceType;
 import pk.clueless.geo.FilePlaceTree;
 import pk.clueless.geo.ScoredPlace;
 import pk.clueless.stream.PhotoResult;
@@ -61,9 +66,17 @@ public final class Evaluator {
         Verdict v = r.verdict();
         List<ScoredPlace> path = v.lockedPath();
         String headline = EvidenceReport.of(r).headline();
+        Map<EvidenceType, String> votes = new EnumMap<>(EvidenceType.class);
+        for (EvidenceType type : EvidenceType.values()) {
+            List<ScoredPlace> mine = v.votes().getOrDefault(type, List.of());
+            votes.put(type, mine.isEmpty() ? "" : mine.get(mine.size() - 1).place());
+        }
+        Optional<String> lookGuess = r.clues().stream()
+                .filter(c -> c.type() == EvidenceType.LOOK && c.kind() == ClueKind.PLACE_GUESS && c.place().isPresent())
+                .max(Comparator.comparingDouble(Clue::strength)).flatMap(Clue::place);
         if (path.isEmpty()) {
             return new Evaluation.Outcome(r.photoId(), v.status(), Optional.empty(), Optional.empty(), Optional.empty(),
-                    Optional.empty(), OptionalDouble.empty(), t, headline, r.warnings().size());
+                    Optional.empty(), OptionalDouble.empty(), t, headline, r.warnings().size(), votes, lookGuess);
         }
         ScoredPlace deepest = path.get(path.size() - 1);
         Optional<Boolean> provinceRight = Optional.of(path.get(0).place().equals(t.province()));
@@ -72,7 +85,8 @@ public final class Evaluator {
         OptionalDouble km = places.centroid(deepest.place())
                 .map(c -> OptionalDouble.of(distanceKm(c[0], c[1], t.lat(), t.lon()))).orElse(OptionalDouble.empty());
         return new Evaluation.Outcome(r.photoId(), v.status(), Optional.of(deepest.place()),
-                Optional.of(deepest.level()), provinceRight, cityRight, km, t, headline, r.warnings().size());
+                Optional.of(deepest.level()), provinceRight, cityRight, km, t, headline, r.warnings().size(), votes,
+                lookGuess);
     }
 
     /**

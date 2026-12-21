@@ -61,8 +61,8 @@ class PhotoSetTest {
         List<String> first = set.photos("all", 2).stream().map(Photo::id).toList();
         assertEquals(first, set.photos("all", 2).stream().map(Photo::id).toList());
         assertEquals(List.copyOf(new java.util.TreeSet<>(first)), first);   // still sorted by id
-        List<String> order = set.entries().stream().map(PhotoSet.Entry::id)
-                .sorted(java.util.Comparator.comparing(PhotoSet::spreadKey)).limit(2).sorted().toList();
+        List<String> order = set.entries().stream().sorted(java.util.Comparator.comparing(PhotoSet::spreadKey))
+                .limit(2).map(PhotoSet.Entry::id).sorted().toList();
         assertEquals(order, first);
     }
 
