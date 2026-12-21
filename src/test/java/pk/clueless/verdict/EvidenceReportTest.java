@@ -1,0 +1,145 @@
+package pk.clueless.verdict;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.Set;
+
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+import pk.clueless.dsl.ast.Level;
+import pk.clueless.dto.Clue;
+import pk.clueless.dto.ClueKind;
+import pk.clueless.dto.EvidenceType;
+import pk.clueless.geo.ScoredPlace;
+import pk.clueless.stream.PhotoResult;
+
+/**
+ * Tests for EvidenceReport.
+ *
+ * Partitions: status (locked at city, locked at area, partial, unknown, refused) | votes (some,
+ * none for a type) | clues (with place and age, without place) | optional sections (empty, not
+ * empty) | nulls
+ */
+class EvidenceReportTest {
+
+    private static final ScoredPlace PUNJAB = new ScoredPlace("Punjab", Level.PROVINCE, 0.95);
+    private static final ScoredPlace LAHORE = new ScoredPlace("Lahore", Level.CITY, 0.9);
+    private static final ScoredPlace GULBERG = new ScoredPlace("Gulberg", Level.AREA, 0.8);
+
+    private static Verdict locked(List<ScoredPlace> path) {
+        return new Verdict(Verdict.Status.LOCKED, path,
+                Map.of(EvidenceType.TEXT, List.of(PUNJAB, LAHORE), EvidenceType.MAP, path,
+                        EvidenceType.LOOK, List.of()),
+                Set.of(EvidenceType.TEXT, EvidenceType.MAP), List.of("TEXT and MAP agree on Lahore"));
+    }
+
+    private static PhotoResult result(Verdict v, List<Clue> clues, List<String> warnings, List<String> fired) {
+        return new PhotoResult("p1", v, warnings, fired, clues);
+    }
+
+    @Nested
+    class Headline {
+        @Test
+        void lockedAtCityNamesTheCityAndProvinceAndWhoAgreed() {
+            EvidenceReport r = EvidenceReport.of(result(locked(List.of(PUNJAB, LAHORE)), List.of(), List.of(), List.of()));
+            assertEquals("Lahore, Punjab (city), agreed by TEXT and MAP", r.headline());
+            assertEquals("p1", r.photoId());
+        }
+
+        @Test
+        void lockedAtArea() {
+            EvidenceReport r = EvidenceReport.of(result(locked(List.of(PUNJAB, LAHORE, GULBERG)), List.of(), List.of(),
+                    List.of()));
+            assertEquals("Gulberg, Lahore, Punjab (area), agreed by TEXT and MAP", r.headline());
+        }
+
+        @Test
+        void partial() {
+            Verdict v = new Verdict(Verdict.Status.PARTIAL, List.of(PUNJAB),
+                    Map.of(EvidenceType.TEXT, List.of(PUNJAB), EvidenceType.LOOK, List.of(PUNJAB)),
+                    Set.of(EvidenceType.LOOK, EvidenceType.TEXT), List.of());
+            assertEquals("Punjab, not sure which city, agreed by TEXT and LOOK",
+                    EvidenceReport.of(result(v, List.of(), List.of(), List.of())).headline());
+        }
+
+        @Test
+        void unknown() {
+            Verdict v = new Verdict(Verdict.Status.UNKNOWN, List.of(), Map.of(), Set.of(), List.of());
+            assertEquals("Can't tell: no two kinds of evidence agree",
+                    EvidenceReport.of(result(v, List.of(), List.of(), List.of())).headline());
+        }
+
+        @Test
+        void refusedGivesTheReason() {
+            Verdict v = new Verdict(Verdict.Status.REFUSED, List.of(), Map.of(), Set.of(),
+                    List.of("refused by the privacy check: looks like a private home"));
+            assertEquals("Refused: refused by the privacy check: looks like a private home",
+                    EvidenceReport.of(result(v, List.of(), List.of(), List.of())).headline());
+        }
+    }
+
+    @Nested
+    class Lines {
+        private final Clue sign = new Clue(EvidenceType.TEXT, ClueKind.SIGN_TEXT, "Gourmet Bakers", Optional.empty(),
+                Optional.empty(), 0.9, OptionalDouble.empty());
+        private final Clue match = new Clue(EvidenceType.MAP, ClueKind.MAP_MATCH,
+                "sign \"Gourmet Bakers\" matches Gourmet Bakers (shop=bakery)", Optional.of("Gulberg"),
+                Optional.of(Level.AREA), 0.95, OptionalDouble.of(5.0));
+
+        private final EvidenceReport report = EvidenceReport.of(result(locked(List.of(PUNJAB, LAHORE)),
+                List.of(sign, match), List.of("agent LOOK timed out"), List.of("when sign has code 042 ...")));
+
+        @Test
+        void votesPerTypeWithShares() {
+            assertTrue(report.lines().contains("  TEXT: Punjab 95% > Lahore 90%"), report.lines().toString());
+            assertTrue(report.lines().contains("  LOOK: no vote"), report.lines().toString());
+        }
+
+        @Test
+        void cluesWithAndWithoutPlace() {
+            assertTrue(report.lines().contains("  TEXT sign text: Gourmet Bakers (strength 0.90)"),
+                    report.lines().toString());
+            assertTrue(report.lines().contains("  MAP map match: sign \"Gourmet Bakers\" matches Gourmet Bakers "
+                    + "(shop=bakery) -> Gulberg (area) (strength 0.95, map data 5.0 years old)"),
+                    report.lines().toString());
+        }
+
+        @Test
+        void sectionsInOrder() {
+            List<String> l = report.lines();
+            assertTrue(l.indexOf("Votes:") < l.indexOf("Clues:"));
+            assertTrue(l.indexOf("Clues:") < l.indexOf("Rules fired:"));
+            assertTrue(l.indexOf("Rules fired:") < l.indexOf("Notes:"));
+            assertTrue(l.indexOf("Notes:") < l.indexOf("Warnings:"));
+            assertEquals(report.headline(), l.get(0));
+        }
+
+        @Test
+        void emptySectionsAreLeftOut() {
+            EvidenceReport bare = EvidenceReport.of(result(
+                    new Verdict(Verdict.Status.UNKNOWN, List.of(), Map.of(), Set.of(), List.of()), List.of(), List.of(),
+                    List.of()));
+            assertFalse(bare.lines().contains("Warnings:"));
+            assertFalse(bare.lines().contains("Rules fired:"));
+            assertFalse(bare.lines().contains("Clues:"));
+        }
+
+        @Test
+        void linesCannotBeChanged() {
+            assertThrows(UnsupportedOperationException.class, () -> report.lines().add("x"));
+        }
+    }
+
+    @Test
+    void nullIsRejected() {
+        assertThrows(NullPointerException.class, () -> EvidenceReport.of(null));
+    }
+}

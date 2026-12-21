@@ -403,13 +403,18 @@ class ZoomSearchTest {
     class CoreRulesFile {
         @Test
         void lescoAndLahoreCodeEndThroughPunjabAndLahore() throws IOException {
-            ParseResult parsed = RuleFileParser.parse(Path.of("rules", "core.rules"));
-            assertFalse(parsed.hasErrors());
+            // the rules the app ships: core.rules plus the generated reference.rules (LESCO, 042)
+            List<pk.clueless.dsl.ast.Rule> rules = new java.util.ArrayList<>();
+            for (String f : List.of("core.rules", "reference.rules")) {
+                ParseResult parsed = RuleFileParser.parse(Path.of("rules", f));
+                assertFalse(parsed.hasErrors());
+                rules.addAll(parsed.rules());
+            }
             FakeCandidateChecker checker = new FakeCandidateChecker(
                     Map.of("Punjab", List.of(mapMatch("Punjab", Level.PROVINCE, 0.7))));
             List<Clue> photo = List.of(textClue(ClueKind.SIGN_TEXT, "LESCO"), textClue(ClueKind.PHONE_CODE, "042"));
 
-            SearchResult r = search.search(parsed.rules(), photo, checker);
+            SearchResult r = search.search(rules, photo, checker);
 
             assertFalse(r.refused());
             assertEquals("Punjab", r.topPath().get(0).place());
@@ -419,6 +424,10 @@ class ZoomSearchTest {
             assertEquals(Optional.of(Level.PROVINCE), r.outcome().stopAt());
             assertEquals(List.of("Punjab"), checker.checkedPlaces());
             assertTrue(r.warnings().isEmpty(), () -> "warnings: " + r.warnings());
+            // LESCO also serves Kasur, Okara and Sheikhpura, which the small test tree lacks: the
+            // engine skips those boosts with a warning, and nothing else is wrong
+            assertTrue(r.outcome().warnings().stream().allMatch(w -> w.contains("is not a known city")),
+                    () -> "warnings: " + r.outcome().warnings());
         }
     }
 }

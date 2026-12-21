@@ -342,6 +342,15 @@ class PhotoPipelineTest {
 
         @Test
         @Timeout(10)
+        void resultCarriesEveryClueIncludingTheMapMatch() {
+            PhotoResult r = runWithSign("GOURMET BAKERS");
+            assertTrue(r.clues().stream().anyMatch(c -> c.kind() == ClueKind.SIGN_TEXT));
+            assertTrue(r.clues().stream().anyMatch(c -> c.kind() == ClueKind.MAP_MATCH
+                    && c.place().equals(Optional.of("Gulberg"))));
+        }
+
+        @Test
+        @Timeout(10)
         void unknownSignGivesNoMapVote() {
             PhotoResult r = runWithSign("Nowhere Mart");
             assertEquals(List.of(), r.verdict().votes().get(EvidenceType.MAP));

@@ -196,10 +196,31 @@ The models (sign reading, the looks-like model, the private-house detector) run 
 | Global comparison | IM2GPS3k, OSV-5M subsets | Same scoring as published papers |
 | Checking top candidates | Google Places API | A few lookups per photo, inside the agreed budget |
 
+## Decisions made while building (December 2026)
+
+- **Reference tables become rules.** Phone codes (PTCL), post codes (Pakistan Post) and electricity
+  company territories (NEPRA licences) are kept as sourced tables in `reference/`.
+  `tools/build_reference.py` turns them into `rules/reference.rules`, so they go through the same
+  rule language, engine and vote as everything else. Startup checks that every place a rule names
+  is in the tree (`RulePlaces`).
+- **The map agent is a step, not an agent.** MAP evidence comes from the nationwide map lookup, which
+  runs after the agents, and from go-fetch during the zoom. Both match the photo's sign texts against
+  OpenStreetMap features. Agents run in parallel and can't see each other's clues, so a separate map
+  agent would have nothing of the photo's to work with. A scene-to-map step (canals, power lines,
+  railways) is left out for now: those features are spread over most of the country, so the
+  evidence would be weak. Revisit it if evaluation shows MAP is the missing vote.
+- **`Photo` stays id plus file.** Source, licence, author and capture date live in `photos.csv`, read
+  only by the evaluator and for credits. A Wikimedia title or page URL often names the place, so
+  agents must never see it. `GroundTruth` is in `pk.clueless.eval` and is read only by the evaluator.
+- **Train and test are split by sample point,** never by photo, so photos of the same street can't
+  be on both sides. Tune thresholds on `train` only.
+- **The demo is a local web page** (`app.DemoServer`, the JDK HTTP server on 127.0.0.1) started with
+  `clueless serve`. Answers are scored with `clueless evaluate` (see `Evaluation` for the measures).
+
 ## Still to decide
 
 - [x] Agree the scoring maths above (Talha + Rafay)
-- [ ] Which vision AI model reads the signs: depends on Rafay's 20-photo test
+- [ ] Which vision AI model reads the signs: depends on Rafay's 20-photo test. As of 2026-12-21 the free OpenRouter models are rate-limited upstream, and the Gemini project needs billing; evaluation is blocked until one reader has quota
 - [ ] Which base image model the looks-like agent starts from (Talha)
 - [ ] Exact thresholds: the 0.5 vote cut-off, the 0.3 search cut-off, the top-2 search width. Start with these and tune on training photos only, never the test set
 - [ ] Whether to cap the total boost per photo, to stop overconfidence from clues that repeat each other

@@ -69,6 +69,63 @@ and gains the other as an alias. Nothing in the report is ever applied automatic
 a city name. Today that is only Islamabad Capital Territory, which ADM2 names the same as its
 province; the district is called Islamabad and keeps the ADM2 name as an alias.
 
+## Reference tables (phone codes, post codes, electricity companies)
+
+`build_reference.py` turns official tables into `reference/*.csv` and the rules in
+`rules/reference.rules`. Unlike `data/`, these small tables are committed: the rules are built from
+them, and each one records where it came from.
+
+1. Run `build_data.py` first: names are placed in districts with `data/places.json` and `data/towns.json`.
+2. Save the two official pages (Windows' own `curl.exe` works where some tools reject the sites' certificates):
+
+   ```
+   curl.exe -L -o ptcl.html https://ptcl.com.pk/Info/National-Dialing-Codes
+   curl.exe -L -o pakpost.html https://www.pakpost.gov.pk/postcodes.php
+   ```
+
+3. Build:
+
+   ```
+   .venv\Scripts\python build_reference.py --ptcl ptcl.html --pakpost pakpost.html --fetched YYYY-MM-DD
+   ```
+
+It prints every name it could not put in exactly one district. Those get no rule until a reviewed
+row is added to [reference_overrides.csv](reference_overrides.csv), with the reason.
+
+`reference/electricity-companies.csv` is typed by hand from NEPRA: the "Area Served" text on its
+distribution licensing page for GEPCO, FESCO, PESCO, HESCO, SEPCO, QESCO and TESCO, and the
+territory maps in the licences (Schedule-I) for LESCO, IESCO, HAZECO, K-Electric and MEPCO. Every
+row has its source and page; the notes at the top of the file say how each list was read.
+
+## Photos for training and testing
+
+`fetch_photos.py` downloads openly licensed, geotagged photos from all over Pakistan into
+`data/photos/` (never committed):
+
+- **Mapillary:** street-level photos, CC BY-SA 4.0, with faces and number plates already blurred by
+  Mapillary. It needs `MAPILLARY_ACCESS_TOKEN`, taken from the environment or `model-server/.env`.
+  Without it, only Wikimedia is used.
+- **Wikimedia Commons:** only CC BY, CC BY-SA, CC0 and public-domain JPEGs, at least 1000 px wide.
+
+It samples a few towns in every district (`data/towns.json`), or the district centre when there are
+none, and takes at most one Mapillary photo per capture sequence. Wikimedia's search is slow
+(about 10 s), so it is searched once per district, at the district's first point. It writes two files:
+
+- `photos.csv` holds what may be shown: id, file, source, licence, author, page, date and split. It
+  has **no location**.
+- `ground-truth.csv` holds where each photo was taken. Only the evaluator reads it.
+
+About one sample point in five is the test set, and all photos from one point share its split. That
+way two photos of the same street can't end up on both sides. Tune thresholds on `train` only; never
+look at `test` until the final run.
+
+```
+.venv\Scripts\python fetch_photos.py --points-per-district 3 --mapillary 2 --wikimedia 2
+```
+
+Run it again to add more: files already downloaded are kept. When sharing results, credit each
+photo's author and licence (both are in `photos.csv`).
+
 ## Tests
 
 ```

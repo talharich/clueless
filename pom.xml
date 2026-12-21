@@ -63,6 +63,15 @@
           <enableAssertions>true</enableAssertions>
         </configuration>
       </plugin>
+      <plugin>
+        <!-- mvn -q compile exec:java -Dexec.args="serve" (or "run data/photos") -->
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+        <version>3.5.0</version>
+        <configuration>
+          <mainClass>pk.clueless.app.Main</mainClass>
+        </configuration>
+      </plugin>
     </plugins>
   </build>
 </project>
