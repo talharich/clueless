@@ -17,8 +17,8 @@ import pk.clueless.dto.Clue;
  */
 final class FakeCandidateChecker implements CandidateChecker {
 
-    /** One recorded call. */
-    record Call(String place, Level level) {
+    /** One recorded call, with the photo clues it was given. */
+    record Call(String place, Level level, List<Clue> photoClues) {
     }
 
     private final BiFunction<String, Level, List<Clue>> answer;
@@ -55,8 +55,8 @@ final class FakeCandidateChecker implements CandidateChecker {
     }
 
     @Override
-    public List<Clue> check(String place, Level level) {
-        calls.add(new Call(place, level));
+    public List<Clue> check(String place, Level level, List<Clue> photoClues) {
+        calls.add(new Call(place, level, List.copyOf(photoClues)));
         if (throwFor.contains(place)) {
             throw new IllegalStateException("map service is down");
         }

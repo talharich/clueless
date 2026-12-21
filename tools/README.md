@@ -1,0 +1,63 @@
+# tools: building the place and map data
+
+`build_data.py` turns the raw downloads in `data/` into the three files the Java code reads:
+
+| File | What it holds |
+|---|---|
+| `data/places.json` | The place tree: Pakistan, provinces (geoBoundaries ADM1), districts as CITY (ADM2), and areas (OSM `place=suburb/quarter/neighbourhood`) |
+| `data/features.jsonl` | One named shop, amenity, tourist spot, historic site, office, brand or named building per line, with its district and nearest area |
+| `data/places-report.txt` | Stale data check: district names found in geoBoundaries ADM2 but not in OSM, or the other way round. Nothing is fixed automatically |
+
+## Data, licences and privacy
+
+- Everything stays on your machine. The script downloads nothing and sends nothing anywhere.
+- `data/` is gitignored. Never commit the downloads or the files the script writes.
+- OpenStreetMap data is © OpenStreetMap contributors, available under the
+  [Open Database Licence (ODbL)](https://opendatacommons.org/licenses/odbl/). `places.json` and
+  `features.jsonl` are derived from it, so they fall under the ODbL too: if you share them, credit
+  OpenStreetMap and share them under the same licence.
+- geoBoundaries data is CC BY 4.0: credit geoBoundaries if you share anything built from it.
+
+## Downloads needed
+
+Put these in `data/` (file names may differ, the script finds them by pattern):
+
+- `*ADM1*.geojson`: geoBoundaries Pakistan ADM1 (provinces and territories)
+- `*ADM2*.geojson`: geoBoundaries Pakistan ADM2 (districts)
+- `*.osm.pbf`: the Geofabrik extract of Pakistan (`pakistan-latest.osm.pbf`)
+
+## Setup (Windows, once)
+
+From the project root, in PowerShell or Git Bash:
+
+```
+cd tools
+py -3.11 -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+```
+
+(In Git Bash use `.venv/Scripts/python` with forward slashes.)
+
+## Run
+
+```
+cd tools
+.venv\Scripts\python build_data.py
+```
+
+Options: `--data-dir DIR` (where the downloads are, default `../data`), `--out-dir DIR` (where to
+write, default the data folder), `--no-progress` (hide the progress bars).
+
+The OSM file is read once (areas, district boundaries and features together), then areas and
+features are placed in districts; every long step shows a progress bar. On the full Pakistan
+extract this takes a few minutes. Counts are printed at the end.
+
+## Tests
+
+```
+cd tools
+.venv\Scripts\python -m pytest
+```
+
+The tests build tiny GeoJSON and OSM files by hand inside a temporary folder; they never read
+`data/`.

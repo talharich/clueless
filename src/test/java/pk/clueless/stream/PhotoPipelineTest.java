@@ -7,11 +7,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static pk.clueless.testsupport.Clues.at;
 
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.Random;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -29,11 +34,17 @@ import pk.clueless.dsl.ast.Rule;
 import pk.clueless.dto.Clue;
 import pk.clueless.dto.EvidenceType;
 import pk.clueless.dto.Photo;
+import pk.clueless.dto.ClueKind;
 import pk.clueless.engine.CandidateChecker;
+import pk.clueless.engine.FeatureIndex;
+import pk.clueless.engine.NationwideLookup;
+import pk.clueless.engine.OsmCandidateChecker;
 import pk.clueless.engine.RuleEngine;
 import pk.clueless.engine.ZoomSearch;
+import pk.clueless.geo.FilePlaceTree;
 import pk.clueless.geo.GuessMap;
 import pk.clueless.geo.ScoredGuessMap;
+import pk.clueless.geo.ScoredPlace;
 import pk.clueless.safety.GateResult;
 import pk.clueless.safety.PrivacyGate;
 import pk.clueless.testsupport.Clues;
@@ -50,7 +61,7 @@ import pk.clueless.verdict.Voter;
 class PhotoPipelineTest {
 
     private static final List<Rule> RULES = RuleFileParser.parse("when scene is private_house then refuse").rules();
-    private static final CandidateChecker NO_CLUES = (place, level) -> List.of();
+    private static final CandidateChecker NO_CLUES = (place, level, photoClues) -> List.of();
 
     private final SmallTree tree = new SmallTree();
     private final Supplier<GuessMap> maps = () -> new ScoredGuessMap(tree);
@@ -283,6 +294,64 @@ class PhotoPipelineTest {
             assertEquals(List.of(Verdict.Status.LOCKED, Verdict.Status.REFUSED, Verdict.Status.LOCKED),
                     results.stream().map(r -> r.verdict().status()).toList());
             assertTrue(results.get(1).firedRules().get(0).contains("refuse"));
+        }
+    }
+
+    @Nested
+    class MapLookup {
+        private final FilePlaceTree places = FilePlaceTree.load(resource("small-places.json"));
+        private final Supplier<GuessMap> placeMaps = () -> new ScoredGuessMap(places);
+        private final FeatureIndex features = FeatureIndex.load(resource("small-features.jsonl"), places);
+        private final Clock clock = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC);
+
+        private Path resource(String name) {
+            try {
+                return Path.of(PhotoPipelineTest.class.getResource("/places/" + name).toURI());
+            } catch (java.net.URISyntaxException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+
+        private PhotoResult runWithSign(String signText) {
+            List<Photo> one = photos(1);
+            Clue sign = new Clue(EvidenceType.TEXT, ClueKind.SIGN_TEXT, signText, Optional.empty(), Optional.empty(),
+                    0.6, OptionalDouble.empty());
+            Clue textGuess = at(EvidenceType.TEXT, "Lahore", Level.CITY, 0.6);
+            Agent text = new FakeAgent(EvidenceType.TEXT, Map.of("p000", List.of(sign, textGuess)), Map.of(), Set.of());
+            ZoomSearch search = new ZoomSearch(engine, places, placeMaps);
+            Voter voter = new Voter(engine, places);
+            OsmCandidateChecker checker = new OsmCandidateChecker(features, clock);
+            return new PhotoPipeline(ALLOW_ALL, List.of(text), RULES, search, voter, checker,
+                    new NationwideLookup(features, clock), placeMaps, 1, Duration.ofSeconds(5)).run(one).get(0);
+        }
+
+        private static List<String> placesOf(List<ScoredPlace> path) {
+            return path.stream().map(ScoredPlace::place).toList();
+        }
+
+        @Test
+        @Timeout(10)
+        void signMatchingAShopInLahoreEndsWithMapVotingForLahore() {
+            PhotoResult r = runWithSign("GOURMET BAKERS");
+            List<String> map = placesOf(r.verdict().votes().get(EvidenceType.MAP));
+            assertEquals(List.of("Punjab", "Lahore", "Gulberg"), map);
+            assertEquals(Verdict.Status.LOCKED, r.verdict().status());
+            assertEquals("Lahore", r.verdict().lockedPath().get(1).place());
+            assertEquals(Set.of(EvidenceType.TEXT, EvidenceType.MAP), r.verdict().agreeing());
+        }
+
+        @Test
+        @Timeout(10)
+        void unknownSignGivesNoMapVote() {
+            PhotoResult r = runWithSign("Nowhere Mart");
+            assertEquals(List.of(), r.verdict().votes().get(EvidenceType.MAP));
+        }
+
+        @Test
+        void nullLookupIsRejected() {
+            ZoomSearch search = new ZoomSearch(engine, places, placeMaps);
+            assertThrows(NullPointerException.class, () -> new PhotoPipeline(ALLOW_ALL, List.of(), RULES, search,
+                    new Voter(engine, places), NO_CLUES, null, placeMaps, 1, Duration.ofSeconds(1)));
         }
     }
 

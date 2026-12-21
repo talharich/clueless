@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Queue;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
@@ -27,9 +28,9 @@ import pk.clueless.agents.Agent;
 import pk.clueless.dsl.ast.Rule;
 import pk.clueless.dto.Clue;
 import pk.clueless.dto.Photo;
-import pk.clueless.engine.CachingCandidateChecker;
 import pk.clueless.engine.CandidateChecker;
 import pk.clueless.engine.FiredRule;
+import pk.clueless.engine.NationwideLookup;
 import pk.clueless.engine.SearchResult;
 import pk.clueless.engine.ZoomSearch;
 import pk.clueless.geo.GuessMap;
@@ -43,7 +44,9 @@ import pk.clueless.verdict.Voter;
  * Runs a batch of photos through the whole system: a feeder thread puts photos on a bounded
  * queue, worker threads take them off, and for each photo the privacy gate runs first (a blocked
  * photo is REFUSED and goes no further), then the clue agents run in parallel (with a timeout),
- * then the zoom search, then the 2-of-3 vote, then the verdict lock. Refuse rules still apply
+ * then the optional {@link NationwideLookup} (which adds map matches for the agents' sign texts,
+ * found anywhere in Pakistan, so the zoom has a direction), then the zoom search, then the 2-of-3
+ * vote, then the verdict lock. Refuse rules still apply
  * after the gate, as a second line of defence.
  *
  * <h2>Thread safety</h2>
@@ -52,8 +55,6 @@ import pk.clueless.verdict.Voter;
  *   <li><b>The input queue</b> (an ArrayBlockingQueue of {@value PhotoFeeder#QUEUE_CAPACITY}): the
  *       feeder puts and the workers take. Its own lock makes every put and take atomic, and the
  *       end marker is put back by each worker that sees it, so every worker stops.</li>
- *   <li><b>The checker cache</b> ({@link CachingCandidateChecker}): a ConcurrentHashMap filled with
- *       computeIfAbsent, so concurrent searches share one real lookup per place.</li>
  *   <li><b>The result collection</b>: a ConcurrentLinkedQueue that workers only add to. It is
  *       read after every worker has finished ({@code Future.get} gives a happens-before edge).</li>
  *   <li><b>The verdict locks</b>: one {@link VerdictLock} per photo, set with compareAndSet.</li>
@@ -62,7 +63,7 @@ import pk.clueless.verdict.Voter;
  * </ul>
  * Everything else a worker touches for a photo (clue lists, guess maps, search state) is made
  * by that worker for that photo and never shared. The pipeline's own fields are final, and the
- * agents, rules, search, voter and checker must be safe to share (the engine pieces are
+ * agents, rules, search, voter, checker and lookup must be safe to share (the engine pieces are
  * stateless). Every thread and executor started by run() is shut down before it returns, even if
  * something fails.
  */
@@ -85,6 +86,7 @@ public final class PhotoPipeline {
     private final ZoomSearch search;
     private final Voter voter;
     private final CandidateChecker checker;
+    private final Optional<NationwideLookup> lookup;
     private final Supplier<GuessMap> mapFactory;
     private final int workers;
     private final Duration agentTimeout;
@@ -100,7 +102,18 @@ public final class PhotoPipeline {
     }
 
     /**
-     * Makes a pipeline.
+     * Makes a pipeline with no nationwide lookup: the zoom starts from the agents' clues alone.
+     *
+     * @see #PhotoPipeline(PrivacyGate, List, List, ZoomSearch, Voter, CandidateChecker, NationwideLookup, Supplier,
+     *      int, Duration)
+     */
+    public PhotoPipeline(PrivacyGate gate, List<Agent> agents, List<Rule> rules, ZoomSearch search, Voter voter,
+                         CandidateChecker checker, Supplier<GuessMap> mapFactory, int workers, Duration agentTimeout) {
+        this(gate, agents, rules, search, voter, checker, Optional.empty(), mapFactory, workers, agentTimeout);
+    }
+
+    /**
+     * Makes a pipeline that runs a nationwide lookup between the agents and the zoom search.
      *
      * @param gate         the privacy check, run on every photo before any agent; not null.
      *                     Must be safe to call from several worker threads at once.
@@ -109,8 +122,12 @@ public final class PhotoPipeline {
      * @param rules        the parsed rules; not null, no null elements. Copied.
      * @param search       the zoom search; not null
      * @param voter        the 2-of-3 voter; not null
-     * @param checker      checks candidate places; not null. Wrapped in a cache shared by every
-     *                     photo this pipeline processes.
+     * @param checker      checks candidate places; not null. Shared by every worker, so it must
+     *                     be safe to call from several threads at once.
+     * @param lookup       searches the whole country for the agents' sign texts before the zoom;
+     *                     its clues are added to the agents' clues. Not null; shared by every
+     *                     worker (it is thread safe). If it throws, a warning is added and the
+     *                     zoom starts from the agents' clues alone.
      * @param mapFactory   makes a fresh guess map on every call, for the voter; not null
      * @param workers      how many photos to process at once, 1 or more
      * @param agentTimeout how long all agents together may take for one photo; positive
@@ -118,13 +135,23 @@ public final class PhotoPipeline {
      * @throws IllegalArgumentException if workers is below 1 or the timeout is not positive
      */
     public PhotoPipeline(PrivacyGate gate, List<Agent> agents, List<Rule> rules, ZoomSearch search, Voter voter,
-                         CandidateChecker checker, Supplier<GuessMap> mapFactory, int workers, Duration agentTimeout) {
+                         CandidateChecker checker, NationwideLookup lookup, Supplier<GuessMap> mapFactory, int workers,
+                         Duration agentTimeout) {
+        this(gate, agents, rules, search, voter, checker,
+                Optional.of(Objects.requireNonNull(lookup, "lookup must not be null")), mapFactory, workers,
+                agentTimeout);
+    }
+
+    private PhotoPipeline(PrivacyGate gate, List<Agent> agents, List<Rule> rules, ZoomSearch search, Voter voter,
+                          CandidateChecker checker, Optional<NationwideLookup> lookup, Supplier<GuessMap> mapFactory,
+                          int workers, Duration agentTimeout) {
+        this.lookup = lookup;
         this.gate = Objects.requireNonNull(gate, "gate must not be null");
         this.agents = List.copyOf(Objects.requireNonNull(agents, "agents must not be null"));
         this.rules = List.copyOf(Objects.requireNonNull(rules, "rules must not be null"));
         this.search = Objects.requireNonNull(search, "search must not be null");
         this.voter = Objects.requireNonNull(voter, "voter must not be null");
-        this.checker = new CachingCandidateChecker(Objects.requireNonNull(checker, "checker must not be null"));
+        this.checker = Objects.requireNonNull(checker, "checker must not be null");
         this.mapFactory = Objects.requireNonNull(mapFactory, "mapFactory must not be null");
         this.agentTimeout = Objects.requireNonNull(agentTimeout, "agentTimeout must not be null");
         if (workers < 1) {
@@ -212,6 +239,7 @@ public final class PhotoPipeline {
         List<String> warnings = new ArrayList<>();
         try {
             List<Clue> clues = readAll(photo, agentPool, warnings);
+            clues.addAll(lookUp(photo, clues, warnings));
             SearchResult found = search.search(rules, clues, checker);
             warnings.addAll(found.warnings());
             warnings.addAll(found.outcome().warnings());
@@ -226,6 +254,19 @@ public final class PhotoPipeline {
             Verdict unknown = new Verdict(Verdict.Status.UNKNOWN, List.of(), Map.of(), Set.of(),
                     List.of("no answer: processing failed"));
             return new PhotoResult(photo.id(), unknown, warnings, List.of());
+        }
+    }
+
+    /** Runs the nationwide lookup, if any; a lookup that fails adds a warning and no clues. */
+    private List<Clue> lookUp(Photo photo, List<Clue> clues, List<String> warnings) {
+        if (lookup.isEmpty()) {
+            return List.of();
+        }
+        try {
+            return lookup.get().lookup(List.copyOf(clues));
+        } catch (RuntimeException e) {
+            warnings.add("nationwide map lookup failed on " + photo.id() + ": " + e.getMessage());
+            return List.of();
         }
     }
 
