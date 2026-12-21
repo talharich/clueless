@@ -3,8 +3,19 @@
 # are maps, so the names below are the labels printed on them; build_reference.py places each in
 # a district (see tools/reference_overrides.csv for the ones it cannot place by itself).
 #
-# Only companies whose licence could be downloaded are here (2026-12-21). GEPCO, FESCO, MEPCO,
-# PESCO, HESCO, SEPCO, QESCO and TESCO are missing: NEPRA's licence files for them were not found.
+# GEPCO, FESCO, PESCO, SEPCO, QESCO and TESCO are copied from the "Area Served" text on NEPRA's
+# distribution licensing page, https://nepra.org.pk/licensing/Distribution%20XWDISCOs.php (2026-12-21);
+# MEPCO's page gives no list ("from Sahiwal to Sadiqabad ..."), so its districts are the legend of
+# its licence's Schedule-I map. Names are as NEPRA spells them.
+# SEPCO: "Sukkur, Ghotki, Khairpur, Kashmore/Kandhkot, Jacobabad, Shikarpur, Larkana,
+# Kambar/Shahdadkot, Dadu and Some Portions of Jamshoro, Naushehro Feroze, Shaheed Benazirabad and
+# Rahimyar Khan"; the four partly served districts are included.
+# HESCO: NEPRA says "All Province of Sindh except Karachi" and SEPCO's districts. The list below is
+# every Sindh district in the place tree minus Karachi and SEPCO's fully served districts; the three
+# Sindh districts SEPCO serves only in part are kept, since HESCO serves the rest of them.
+# QESCO: "the entire Balochistan Province", so one province rule.
+# TESCO: the seven former FATA agencies; the Frontier Regions (FR Peshawar and so on) are left out,
+# as they are not districts in the place tree.
 #
 # IESCO: the map also shades an unlabelled area north-west of Rawalpindi and shows part of AJK as
 # "AJK 17 X G/Ss" (grid stations, not a district). Neither is listed, since neither is named as a district.
@@ -15,3 +26,11 @@ LESCO,LESCO,Lahore Northern;Lahore Central;Lahore Eastern;Lahore Southern;Kasur;
 IESCO,IESCO,Islamabad Capital Territory;Rawalpindi;Chakwal;Jhelum,https://nepra.org.pk/licensing/Licences/Distribution/LAD-02%20IESCO/Distribution%20Licence%20of%20IESCO%2006.04.2023.PDF,Schedule-I page 4 of 4 (PDF page 39)
 HAZECO,HAZECO,Kohistan (Upper);Kohistan (Lower);Kolai Palas Kohistan;Battagram;Mansehra;Torghar;Haripur;Abbottabad,https://nepra.org.pk/licensing/Licences/Distribution/HAZECO/LAD-58%20GRANT%20OF%20DISTRIBUTION%20LICENCE%20HAZECO%2023-05-2025%207039-61.PDF,Schedule-I page 4 of 4 (PDF page 30)
 K-Electric,K-Electric,Karachi;Uthal,https://nepra.org.pk/licensing/Licences/Distribution/K-Electric/LAD-01%20KE%20DISTRIBUTION%20LICENCE%2019-01-2024%201004-24.PDF,Schedule-I page 4 of 4 (PDF page 47)
+GEPCO,GEPCO,Gujranwala;Hafizabad;Sialkot;Narowal;Gujrat;Mandi Bahauddin,https://nepra.org.pk/licensing/Distribution%20XWDISCOs.php,Area Served
+FESCO,FESCO,Faisalabad;Sargodha;Mianwali;Khushab;Jhang;Bhakker;T.T Singh,https://nepra.org.pk/licensing/Distribution%20XWDISCOs.php,Area Served
+MEPCO,MEPCO,Bahawalnagar;Bahawalpur;Dera Ghazi Khan;Khanewal;Layyah;Lodhran;Multan;Muzaffargarh;Pakpattan;Rahim Yar Khan;Rajanpur;Sahiwal;Vehari,https://nepra.org.pk/licensing/Licences/Distribution/XW-DISCOs/2023/LAD-06%20DISTRIUTION%20LICENCE%20OF%20MEPCO%2009-05-2023%2010502-22.PDF,Schedule-I page 4 of 4 (PDF page 41) map legend
+PESCO,PESCO,Khyber;Sawabi;Swat;Mardan;Bannu;Dl Khan;Peshawar;Charsadda;Nowshera;Tank;Karak;Lakki Marawat;Hangu;Kohat;Buner;Upper Dir;Lower Dir;Shangla;Upper Chitral;Lower Chitral;Malakand,https://nepra.org.pk/licensing/Distribution%20XWDISCOs.php,Area Served
+SEPCO,SEPCO,Sukkur;Ghotki;Khairpur;Kashmore/Kandhkot;Jacobabad;Shikarpur;Larkana;Kambar/Shahdadkot;Dadu;Jamshoro;Naushehro Feroze;Shaheed Benazirabad;Rahimyar Khan,https://nepra.org.pk/licensing/Distribution%20XWDISCOs.php,Area Served
+HESCO,HESCO,Badin;Hyderabad;Jamshoro;Matiari;Mirpurkhas;Naushehro Feroze;Nawabshah;Sanghar;Tando Allahyar;Tando Muhammad Khan;Tharparkar;Thatta;Umerkot,https://nepra.org.pk/licensing/Distribution%20XWDISCOs.php,Area Served (all Sindh except the districts listed there; see the note above)
+QESCO,QESCO,Balochistan,https://nepra.org.pk/licensing/Distribution%20XWDISCOs.php,Area Served
+TESCO,TESCO,Bajaur;Mohmand;Khyber;Ourakzai;Kurrum;North Wazirstan;South Wazirstan,https://nepra.org.pk/licensing/Distribution%20XWDISCOs.php,Area Served
