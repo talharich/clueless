@@ -114,6 +114,13 @@ class CluelessTest {
         }
 
         @Test
+        void nationwideBrandsAreReadFromTheRulesFolder() throws IOException {
+            Settings s = settings(RULES, URI.create("http://127.0.0.1:9"));
+            Files.writeString(s.rulesDir().resolve("national-brands.csv"), "# reviewed\nname,why\nJazz,telecom\n");
+            assertEquals(java.util.Set.of("jazz"), Clueless.start(s).nationalBrands());
+        }
+
+        @Test
         void noRuleFilesStopsStartup() throws IOException {
             Settings s = settings(RULES, URI.create("http://127.0.0.1:9"));
             Files.delete(s.rulesDir().resolve("test.rules"));

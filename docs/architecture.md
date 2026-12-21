@@ -217,6 +217,30 @@ The models (sign reading, the looks-like model, the private-house detector) run 
 - **The demo is a local web page** (`app.DemoServer`, the JDK HTTP server on 127.0.0.1) started with
   `clueless serve`. Answers are scored with `clueless evaluate` (see `Evaluation` for the measures).
 
+### After the first evaluation (22 December 2026)
+
+The first evaluation on 90 training photos answered none of them. Each fix below was measured
+on training photos only; the test photos were not looked at.
+
+- **A type also votes for a place that stands out** (`Voter.VOTE_LEAD` = 2): its share is at least
+  twice its best sibling's. The 0.5 cut-off was set on a 3-province test tree. Among 7 provinces,
+  one clue of strength 0.6 (×2.5) gives 29%, and among the 20-odd districts of a province 11%, so
+  real photos could never vote.
+- **Place names on signs are evidence.** `rules/place-names.rules` (3,301 rules, from
+  `tools/build_place_rules.py`) boosts a district when a sign names it or one of its towns. A
+  reviewed stoplist leaves out names that mean something else ("Tank", "Khyber").
+- **The looks-like agent's province guess comes from a trained classifier.** Asking zero-shot
+  CLIP "a street in Punjab, Pakistan" was right 29% of the time, below the 47% of always answering
+  the most common province. A linear classifier on CLIP image features, trained on the training
+  photos, is right 62% of the time on held-back photos, and 93% when at least 70% sure. Only those
+  sure guesses become clues (`LooksLikeAgent.CLASSIFIER_MIN_SCORE`).
+- **Map matching ignores nationwide brands** (`rules/national-brands.csv`, reviewed), number-only
+  signs, and one-letter differences in words under six letters. "Jazz" appears in one city in
+  OpenStreetMap but is on every second street, "232" matched a house number, and "Kiran Motors"
+  matched "Miran Motors".
+- **Tuning uses a validation set:** a third of the training sample points, held back from the
+  classifier (`data/photos/validation/`). The test set is for the final run only.
+
 ## Still to decide
 
 - [x] Agree the scoring maths above (Talha + Rafay)

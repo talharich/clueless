@@ -146,6 +146,67 @@ class LooksLikeAgentTest {
         }
     }
 
+    /** When the server has a trained province classifier, it replaces the zero-shot province labels. */
+    @Nested
+    class TrainedClassifier {
+        private void classifier(String json) {
+            server.on("/province-scores", Reply.ok(json));
+        }
+
+        private boolean provinceLabelsSent() {
+            return labelsSent.stream().flatMap(List::stream).anyMatch(l -> l.startsWith("a street in"));
+        }
+
+        private List<Clue> guesses(List<Clue> clues) {
+            return clues.stream().filter(c -> c.kind() == ClueKind.PLACE_GUESS).toList();
+        }
+
+        @Test
+        void sureEnoughGivesTheGuessAndNoLabelsAreSent() throws Exception {
+            classifier("[{\"label\":\"Sindh\",\"score\":0.8},{\"label\":\"Punjab\",\"score\":0.2}]");
+            List<Clue> g = guesses(agent(RULES).read(photo));
+            assertEquals(1, g.size());
+            assertEquals(Optional.of("Sindh"), g.get(0).place());
+            assertEquals(Optional.of(Level.PROVINCE), g.get(0).level());
+            assertEquals(0.8, g.get(0).strength(), 1e-12);
+            assertTrue(g.get(0).value().contains("Sindh"), g.get(0).value());
+            assertTrue(!provinceLabelsSent());
+        }
+
+        @Test
+        void exactlyTheMinimumCountsAndJustBelowDoesNot() throws Exception {
+            classifier("[{\"label\":\"Sindh\",\"score\":0.7},{\"label\":\"Punjab\",\"score\":0.3}]");
+            assertEquals(1, guesses(agent(RULES).read(photo)).size());
+            classifier("[{\"label\":\"Sindh\",\"score\":0.69},{\"label\":\"Punjab\",\"score\":0.31}]");
+            assertEquals(List.of(), guesses(agent(RULES).read(photo)));
+            assertTrue(!provinceLabelsSent());   // not sure is an answer too: no fallback
+        }
+
+        @Test
+        void aProvinceTheTreeDoesNotKnowIsIgnored() throws Exception {
+            classifier("[{\"label\":\"Atlantis\",\"score\":0.9},{\"label\":\"Sindh\",\"score\":0.1}]");
+            assertEquals(List.of(), guesses(agent(RULES).read(photo)));
+        }
+
+        @Test
+        void noClassifierOnTheServerFallsBackToTheLabels() throws Exception {
+            server.on("/province-scores", new Reply(503, "{\"detail\":\"no province classifier\"}", 0));
+            agent(RULES).read(photo);
+            assertTrue(provinceLabelsSent());
+        }
+
+        @Test
+        void anotherClassifierFailureIsAnAgentFailure() {
+            server.on("/province-scores", new Reply(500, "{\"detail\":\"boom\"}", 0));
+            assertThrows(pk.clueless.ml.ModelServerException.class, () -> agent(RULES).read(photo));
+        }
+
+        @Test
+        void minimumConstant() {
+            assertEquals(0.7, LooksLikeAgent.CLASSIFIER_MIN_SCORE);
+        }
+    }
+
     @Nested
     class ProvinceThreshold {
         @Test

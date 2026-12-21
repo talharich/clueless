@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 import pk.clueless.dsl.ast.Level;
 import pk.clueless.dto.Clue;
@@ -36,6 +37,7 @@ public final class NationwideLookup {
 
     private final FeatureIndex index;
     private final Clock clock;
+    private final List<List<String>> brands;
 
     /**
      * Makes a lookup.
@@ -45,8 +47,23 @@ public final class NationwideLookup {
      * @throws NullPointerException if an argument is null
      */
     public NationwideLookup(FeatureIndex index, Clock clock) {
+        this(index, clock, Set.of());
+    }
+
+    /**
+     * Makes a lookup that ignores signs naming a nationwide brand.
+     *
+     * @param index  the map features; not null
+     * @param clock  gives "now", for the age of map entries; not null
+     * @param brands names of brands found all over Pakistan ("Jazz", "HBL"); a sign naming one is
+     *               not matched, since it says nothing about where the photo was taken. Not null,
+     *               no null elements; compared after normalising (see {@link TextMatch}). Copied.
+     * @throws NullPointerException if an argument or brand is null
+     */
+    public NationwideLookup(FeatureIndex index, Clock clock, Set<String> brands) {
         this.index = Objects.requireNonNull(index, "index must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
+        this.brands = MapMatch.brandTokens(Set.copyOf(Objects.requireNonNull(brands, "brands must not be null")));
     }
 
     /**
@@ -65,7 +82,7 @@ public final class NationwideLookup {
         photoClues.forEach(c -> Objects.requireNonNull(c, "photoClues must not contain null"));
         PlaceTree places = index.places();
         List<Clue> out = new ArrayList<>();
-        for (MapMatch.Sign sign : MapMatch.signs(photoClues)) {
+        for (MapMatch.Sign sign : MapMatch.signs(photoClues, brands)) {
             Map<String, MapMatch.Match> bestByCity = new LinkedHashMap<>();
             for (FeatureIndex.Indexed f : index.all()) {
                 String city = f.feature().city();

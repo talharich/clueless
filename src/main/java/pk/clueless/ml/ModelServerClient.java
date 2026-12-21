@@ -126,6 +126,22 @@ public final class ModelServerClient {
                 new TypeReference<List<LabelScore>>() { }));
     }
 
+    /**
+     * Asks the server's trained province classifier how likely each province is.
+     *
+     * @param image the photo file; not null
+     * @return one score per province, adding up to 1, as an unmodifiable list
+     * @throws NullPointerException if image is null
+     * @throws ModelServerException as for {@link #privateHouse}; with {@link ModelServerException#status()}
+     *                              503 when the server has no trained classifier, and 404 when the
+     *                              server is too old to have the endpoint
+     */
+    public List<LabelScore> provinceScores(Path image) throws ModelServerException {
+        Objects.requireNonNull(image, "image must not be null");
+        return List.copyOf(post("/province-scores", Map.of("image", encode(image)),
+                new TypeReference<List<LabelScore>>() { }));
+    }
+
     private <T> T post(String path, Map<String, Object> body, TypeReference<T> type) throws ModelServerException {
         String json;
         try {
@@ -155,7 +171,7 @@ public final class ModelServerClient {
         }
         if (resp.statusCode() / 100 != 2) {
             throw new ModelServerException("model server answered " + resp.statusCode() + " on " + path + ": "
-                    + abbreviate(resp.body()));
+                    + abbreviate(resp.body()), resp.statusCode());
         }
         return resp.body();
     }

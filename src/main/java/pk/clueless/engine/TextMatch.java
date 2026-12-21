@@ -17,7 +17,8 @@ import java.util.regex.Pattern;
  *
  * <p><b>Similarity.</b> A soft version of the Dice coefficient over the two token lists A and B:
  * each token is paired with its most similar token on the other side, where two tokens score
- * {@code (longer length - edit distance) / longer length}, and the score is
+ * {@code (longer length - edit distance) / longer length}, except that two different tokens of
+ * fewer than {@link #MIN_FUZZY_LENGTH} letters score 0, and the score is
  * {@code (sum of best scores for A + sum of best scores for B) / (|A| + |B|)}. So identical token
  * lists score 1, word order does not matter, one typo in a long word costs little, and an
  * extra or missing word costs a lot. It is 0 if either side has no tokens.
@@ -28,6 +29,9 @@ public final class TextMatch {
 
     /** The lowest similarity that counts as a match. */
     public static final double MATCH_THRESHOLD = 0.85;
+
+    /** Words shorter than this must be equal to count at all; longer ones may differ a little. */
+    public static final int MIN_FUZZY_LENGTH = 6;
 
     /** Words shops add to their names that say nothing about which shop it is. */
     public static final Set<String> FILLER_WORDS = Set.of("pvt", "ltd", "private", "limited", "shop", "store", "co",
@@ -128,6 +132,9 @@ public final class TextMatch {
             return 1.0;
         }
         int longer = Math.max(x.length(), y.length());
+        if (longer < MIN_FUZZY_LENGTH) {
+            return 0.0; // one letter in a short word makes another word: "kiran" is not "miran"
+        }
         return (double) (longer - editDistance(x, y)) / longer;
     }
 

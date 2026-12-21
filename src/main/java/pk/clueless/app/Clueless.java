@@ -5,8 +5,11 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -23,6 +26,7 @@ import pk.clueless.engine.NationwideLookup;
 import pk.clueless.engine.OsmCandidateChecker;
 import pk.clueless.engine.RuleEngine;
 import pk.clueless.engine.RulePlaces;
+import pk.clueless.engine.TextMatch;
 import pk.clueless.engine.ZoomSearch;
 import pk.clueless.geo.FilePlaceTree;
 import pk.clueless.geo.GuessMap;
@@ -50,13 +54,19 @@ import pk.clueless.verdict.Voter;
  */
 public final class Clueless {
 
+    /** The reviewed list of nationwide brands, in the rules folder: CSV name,why; # lines are comments. */
+    public static final String BRANDS_FILE = "national-brands.csv";
+
     private final FilePlaceTree places;
     private final List<String> rulesLoaded;
+    private final Set<String> nationalBrands;
     private final PhotoPipeline pipeline;
 
-    private Clueless(FilePlaceTree places, List<String> rulesLoaded, PhotoPipeline pipeline) {
+    private Clueless(FilePlaceTree places, List<String> rulesLoaded, Set<String> nationalBrands,
+                     PhotoPipeline pipeline) {
         this.places = places;
         this.rulesLoaded = List.copyOf(rulesLoaded);
+        this.nationalBrands = Set.copyOf(nationalBrands);
         this.pipeline = pipeline;
     }
 
@@ -111,15 +121,36 @@ public final class Clueless {
         }
 
         // each call may take as long as all the agents together are allowed to
+        Set<String> brands = brands(settings.rulesDir().resolve(BRANDS_FILE));
         ModelServerClient client = new ModelServerClient(settings.modelServer(), settings.agentTimeout());
         List<Agent> agents = List.of(new TextAgent(client), new LooksLikeAgent(client, rules, places));
         RuleEngine engine = new RuleEngine();
         Supplier<GuessMap> maps = () -> new ScoredGuessMap(places);
         PhotoPipeline pipeline = new PhotoPipeline(new ModelPrivacyGate(client), agents, rules,
                 new ZoomSearch(engine, places, maps), new Voter(engine, places),
-                new OsmCandidateChecker(features, settings.clock()), new NationwideLookup(features, settings.clock()),
+                new OsmCandidateChecker(features, settings.clock(), brands),
+                new NationwideLookup(features, settings.clock(), brands),
                 maps, settings.workers(), settings.agentTimeout());
-        return new Clueless(places, loaded, pipeline);
+        return new Clueless(places, loaded, brands.stream().map(TextMatch::key).collect(Collectors.toSet()), pipeline);
+    }
+
+    /** The brand names in the reviewed list, or none if there is no list. */
+    private static Set<String> brands(Path file) {
+        if (!Files.isRegularFile(file)) {
+            return Set.of();
+        }
+        try {
+            Set<String> out = new HashSet<>();
+            for (String line : Files.readAllLines(file, java.nio.charset.StandardCharsets.UTF_8)) {
+                String name = line.split(",", 2)[0].strip();
+                if (!name.isEmpty() && !name.startsWith("#") && !name.equals("name")) {
+                    out.add(name);
+                }
+            }
+            return out;
+        } catch (IOException e) {
+            throw new IllegalStateException("cannot read " + file + ": " + e.getMessage(), e);
+        }
     }
 
     private static Path need(Path file) {
@@ -165,6 +196,15 @@ public final class Clueless {
      */
     public FilePlaceTree places() {
         return places;
+    }
+
+    /**
+     * The nationwide brands that map matching ignores, normalised (see {@link TextMatch#key}).
+     *
+     * @return an unmodifiable set; empty if the rules folder has no {@value #BRANDS_FILE}
+     */
+    public Set<String> nationalBrands() {
+        return nationalBrands;
     }
 
     /**
