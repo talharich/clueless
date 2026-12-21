@@ -177,3 +177,48 @@ class TestBuild:
         assert summary.phone_unmatched == ["Atlantis"]
         assert summary.post_unmatched == ["Atlantis GPO"]
         assert (summary.phone_rules, summary.post_rules) == (3, 2)
+
+
+ELECTRICITY_CSV = """# transcribed by hand
+company,sign_text,territory,source,page
+LESCO,LESCO,Lahore Northern;Lahore Southern;Muridke,https://example.org/lesco.pdf,Schedule-I page 4
+IESCO,IESCO,Islamabad;Rawalpindi,https://example.org/iesco.pdf,Schedule-I page 4
+NOWHERE,NESCO,Lahore;Atlantis,https://example.org/n.pdf,Schedule-I page 4
+"""
+
+
+class TestElectricity:
+    def test_read_and_match(self, tmp_path, matcher):
+        path = tmp_path / "electricity-companies.csv"
+        path.write_text(ELECTRICITY_CSV, encoding="utf-8")
+        rows = br.read_electricity(path)
+        assert [r.company for r in rows] == ["LESCO", "IESCO", "NOWHERE"]
+        assert rows[0].territory == ["Lahore Northern", "Lahore Southern", "Muridke"]
+        assert br.match_territory(rows[0], matcher) == (["Lahore"], "")
+        assert br.match_territory(rows[1], matcher) == (["Islamabad", "Rawalpindi"], "")
+        assert br.match_territory(rows[2], matcher) == ([], "Atlantis")
+
+    def test_missing_column_is_an_error(self, tmp_path):
+        path = tmp_path / "electricity-companies.csv"
+        path.write_text("company,sign_text,territory,source,page\nLESCO,LESCO,,x,y\n", encoding="utf-8")
+        with pytest.raises(SystemExit, match="line 2"):
+            br.read_electricity(path)
+
+    def test_rules(self, tmp_path):
+        (tmp_path / "ptcl.html").write_text(PTCL_HTML, encoding="utf-8")
+        (tmp_path / "pakpost.html").write_text(PAKPOST_HTML, encoding="utf-8")
+        data = tmp_path / "data"
+        data.mkdir()
+        (data / "places.json").write_text(json.dumps(PLACES), encoding="utf-8")
+        (data / "towns.json").write_text(json.dumps(TOWNS), encoding="utf-8")
+        (tmp_path / "electricity.csv").write_text(ELECTRICITY_CSV, encoding="utf-8")
+        out = tmp_path / "out"
+        summary = br.build(tmp_path / "ptcl.html", tmp_path / "pakpost.html", data, tmp_path / "none.csv", out,
+                           fetched="2026-12-21", electricity_path=tmp_path / "electricity.csv")
+        rules = (out / "rules" / "reference.rules").read_text(encoding="utf-8")
+        assert 'when sign shows "LESCO" then boost city Lahore by 0.6' in rules
+        assert rules.count('when sign shows "LESCO"') == 1
+        assert 'when sign shows "IESCO" then boost city Rawalpindi by 0.6' in rules
+        assert "NESCO" not in rules
+        assert summary.electricity_unmatched == ["NOWHERE: Atlantis"]
+        assert "https://example.org/lesco.pdf" in rules
