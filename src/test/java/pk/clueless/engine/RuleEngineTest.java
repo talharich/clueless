@@ -37,6 +37,7 @@ import pk.clueless.geo.ScoredPlace;
  *   | boost and restrict rules (province/city and route) | stop rules (none, one, several)
  *   | lower rules (by match age, every match, disagreeing clues, several at once)
  *   | unknown places | input lists unchanged | fired-rule explanations | the real core.rules file
+ *   | the real place-names.rules file (a place name on a sign, the same name as a plate city)
  */
 class RuleEngineTest {
 
@@ -75,7 +76,7 @@ class RuleEngineTest {
 
     private static Clue mapMatch(String place, double strength, OptionalDouble age) {
         return new Clue(EvidenceType.MAP, ClueKind.MAP_MATCH, "match in " + place, Optional.of(place),
-                Optional.of(Level.CITY), strength, age);
+                Optional.of(Level.CITY), strength, age, Optional.of("sign in " + place));
     }
 
     private EngineOutcome run(String ruleText, List<Clue> clues) {
@@ -857,6 +858,31 @@ class RuleEngineTest {
             for (FiredRule f : out.fired()) {
                 assertTrue(f.explanation().startsWith("line " + f.rule().line() + ": "), f.explanation());
             }
+        }
+    }
+
+    @Nested
+    class PlaceNamesFile {
+        private List<Rule> placeNames() throws IOException {
+            ParseResult parsed = RuleFileParser.parse(Path.of("rules", "place-names.rules"));
+            assertFalse(parsed.hasErrors());
+            return parsed.rules();
+        }
+
+        @Test
+        void lahorePlateCityFiresNoRule() throws IOException {
+            Clue plate = clue(EvidenceType.TEXT, ClueKind.PLATE_CITY, "Lahore", 0.3);
+            EngineOutcome out = engine.apply(placeNames(), List.of(plate), map, places);
+            assertEquals(List.of(), out.fired());
+            assertEquals(List.of(), out.warnings());
+            assertEquals(List.of(), map.calls());
+        }
+
+        @Test
+        void lahoreOnASignDoesFire() throws IOException {
+            EngineOutcome out = engine.apply(placeNames(), List.of(sign("Lahore")), map, places);
+            assertTrue(out.fired().stream().anyMatch(f -> f.explanation().contains("boost city Lahore")),
+                    () -> "fired: " + out.fired());
         }
     }
 
