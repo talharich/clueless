@@ -59,6 +59,13 @@ class MainTest {
     }
 
     @Test
+    void timeoutMustBeAWholeNumberOfSeconds() {
+        assertEquals(2, main("run", "--timeout", "soon", "x.jpg"));
+        assertTrue(err().contains("--timeout"), err());
+        assertEquals(2, main("run", "--timeout", "0", "x.jpg"));
+    }
+
+    @Test
     void evaluateNeedsAKnownSplit() {
         assertEquals(2, main("evaluate", "--split", "validation"));
         assertTrue(err().contains("--split"), err());

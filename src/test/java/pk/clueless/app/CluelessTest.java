@@ -170,6 +170,13 @@ class CluelessTest {
     }
 
     @Test
+    void timeoutCanBeChanged() {
+        Settings s = Settings.defaults().withTimeout(Duration.ofSeconds(90));
+        assertEquals(Duration.ofSeconds(90), s.agentTimeout());
+        assertThrows(IllegalArgumentException.class, () -> Settings.defaults().withTimeout(Duration.ZERO));
+    }
+
+    @Test
     void defaultsPointAtTheProjectFolders() {
         Settings d = Settings.defaults();
         assertEquals(Path.of("data"), d.dataDir());
