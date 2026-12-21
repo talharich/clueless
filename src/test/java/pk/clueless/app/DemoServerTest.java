@@ -1,0 +1,164 @@
+package pk.clueless.app;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import pk.clueless.dsl.ast.Level;
+import pk.clueless.dto.Clue;
+import pk.clueless.dto.ClueKind;
+import pk.clueless.dto.EvidenceType;
+import pk.clueless.geo.FilePlaceTree;
+import pk.clueless.geo.ScoredPlace;
+import pk.clueless.stream.PhotoResult;
+import pk.clueless.verdict.Verdict;
+
+/**
+ * Tests for the demo web server, with a fake locator.
+ *
+ * Partitions: page | locate (image, empty body, too big, wrong method, locator fails) | unknown path
+ * | uploaded file is deleted afterwards
+ */
+@Timeout(20)
+class DemoServerTest {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private final HttpClient http = HttpClient.newHttpClient();
+    private final List<Path> seen = new CopyOnWriteArrayList<>();
+    private DemoServer server;
+
+    private static FilePlaceTree tree() {
+        try {
+            return FilePlaceTree.load(Path.of(DemoServerTest.class.getResource("/places/small-places.json").toURI()));
+        } catch (URISyntaxException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static PhotoResult lahore(String id) {
+        ScoredPlace punjab = new ScoredPlace("Punjab", Level.PROVINCE, 0.95);
+        ScoredPlace lahore = new ScoredPlace("Lahore", Level.CITY, 0.9);
+        Verdict v = new Verdict(Verdict.Status.LOCKED, List.of(punjab, lahore),
+                Map.of(EvidenceType.TEXT, List.of(punjab, lahore), EvidenceType.MAP, List.of(punjab, lahore)),
+                Set.of(EvidenceType.TEXT, EvidenceType.MAP), List.of("TEXT and MAP agree"));
+        Clue sign = new Clue(EvidenceType.TEXT, ClueKind.SIGN_TEXT, "Gourmet Bakers", Optional.empty(),
+                Optional.empty(), 0.9, OptionalDouble.empty());
+        return new PhotoResult(id, v, List.of(), List.of("when sign has code 042"), List.of(sign));
+    }
+
+    private DemoServer start(DemoServer.Locator locator) throws IOException {
+        server = DemoServer.start(locator, tree(), 0, 1_000);
+        return server;
+    }
+
+    @AfterEach
+    void stop() {
+        if (server != null) {
+            server.close();
+        }
+    }
+
+    private HttpResponse<String> post(String path, byte[] body) throws IOException, InterruptedException {
+        return http.send(HttpRequest.newBuilder(server.uri().resolve(path)).header("Content-Type", "image/jpeg")
+                .POST(HttpRequest.BodyPublishers.ofByteArray(body)).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
+    void pageIsServed() throws Exception {
+        start(photo -> lahore(photo.id()));
+        HttpResponse<String> r = http.send(HttpRequest.newBuilder(server.uri()).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, r.statusCode());
+        assertTrue(r.headers().firstValue("Content-Type").orElse("").startsWith("text/html"));
+        assertTrue(r.body().contains("Clueless"));
+    }
+
+    @Test
+    void locateReturnsTheVerdictWithCoordinatesAndTheReport() throws Exception {
+        start(photo -> {
+            seen.add(photo.file());
+            assertTrue(Files.exists(photo.file()));
+            return lahore(photo.id());
+        });
+        HttpResponse<String> r = post("/api/locate", new byte[] {(byte) 0xff, (byte) 0xd8, 1});
+        assertEquals(200, r.statusCode(), r.body());
+        JsonNode j = JSON.readTree(r.body());
+        assertEquals("LOCKED", j.get("status").asText());
+        assertEquals("Lahore, Punjab (city), agreed by TEXT and MAP", j.get("headline").asText());
+        JsonNode city = j.get("path").get(1);
+        assertEquals("Lahore", city.get("place").asText());
+        assertEquals(31.52, city.get("lat").asDouble(), 1e-9);
+        assertEquals(74.36, city.get("lon").asDouble(), 1e-9);
+        assertEquals("Gourmet Bakers", j.get("clues").get(0).get("value").asText());
+        assertTrue(j.get("report").size() > 3);
+        assertFalse(Files.exists(seen.get(0)), "uploaded file was not deleted");
+    }
+
+    @Test
+    void emptyUploadIsABadRequest() throws Exception {
+        start(photo -> lahore(photo.id()));
+        assertEquals(400, post("/api/locate", new byte[0]).statusCode());
+    }
+
+    @Test
+    void tooBigUploadIsRefused() throws Exception {
+        start(photo -> lahore(photo.id()));
+        assertEquals(413, post("/api/locate", new byte[2_000]).statusCode());
+    }
+
+    @Test
+    void getOnLocateIsNotAllowed() throws Exception {
+        start(photo -> lahore(photo.id()));
+        HttpResponse<String> r = http.send(HttpRequest.newBuilder(server.uri().resolve("/api/locate")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(405, r.statusCode());
+    }
+
+    @Test
+    void locatorFailureIsAServerErrorWithAMessage() throws Exception {
+        start(photo -> {
+            throw new IllegalStateException("boom");
+        });
+        HttpResponse<String> r = post("/api/locate", new byte[] {1, 2});
+        assertEquals(500, r.statusCode());
+        assertTrue(JSON.readTree(r.body()).get("error").asText().contains("boom"));
+    }
+
+    @Test
+    void unknownPathIsNotFound() throws Exception {
+        start(photo -> lahore(photo.id()));
+        HttpResponse<String> r = http.send(HttpRequest.newBuilder(server.uri().resolve("/nope")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(404, r.statusCode());
+    }
+
+    @Test
+    void uriUsesTheChosenPort() throws Exception {
+        start(photo -> lahore(photo.id()));
+        URI u = server.uri();
+        assertEquals("127.0.0.1", u.getHost());
+        assertTrue(u.getPort() > 0);
+    }
+}
