@@ -69,6 +69,8 @@ class Matcher:
         for t in towns:
             for n in [t["name"]] + t["aliases"]:
                 self.towns[key(n)].add(t["district"])
+        self.provinces = {key(n): p["name"] for p in places if p["level"] == "PROVINCE"
+                          for n in [p["name"]] + p["aliases"]}
         self.areas = defaultdict(set)
         for p in places:
             if p["level"] == "AREA":
@@ -212,15 +214,21 @@ def read_electricity(path: Path) -> list[Company]:
     return out
 
 
-def match_territory(c: Company, matcher: Matcher) -> tuple[list[str], str]:
-    """(districts, the first name that matched nothing). Any unmatched name leaves the company with no districts."""
-    districts = []
+def match_territory(c: Company, matcher: Matcher) -> tuple[list[tuple[str, str]], str]:
+    """([(level, place)], the first name that matched nothing). A name that is a whole province gives
+    ("province", name); every other name gives ("city", district). Any unmatched name leaves the
+    company with no places."""
+    places: list[tuple[str, str]] = []
     for name in c.territory:
-        found, _ = matcher.match(re.sub(r"(?i)\s*\bcircle\b", "", name).strip())
+        cleaned = re.sub(r"(?i)\s*\bcircle\b", "", name).strip()
+        if key(cleaned) in matcher.provinces:
+            found = [("province", matcher.provinces[key(cleaned)])]
+        else:
+            found = [("city", d) for d in matcher.match(cleaned)[0]]
         if not found:
             return [], name
-        districts += [d for d in found if d not in districts]
-    return districts, ""
+        places += [p for p in found if p not in places]
+    return places, ""
 
 
 # ---------- overrides ----------
@@ -316,13 +324,14 @@ def build(ptcl_path: Path, pakpost_path: Path, data_dir: Path, overrides_path: P
 
     electricity_lines = []
     for c in read_electricity(electricity_path) if electricity_path is not None else []:
-        districts, missing = match_territory(c, matcher)
-        if not districts:
+        places, missing = match_territory(c, matcher)
+        if not places:
             summary.electricity_unmatched.append(f"{c.company}: {missing}")
             continue
         electricity_lines.append(f"# {c.company}: {c.source}, {c.page}")
-        for d in districts:
-            electricity_lines.append(f'when sign shows "{c.sign_text}" then boost city {_place(d)} by {ELECTRICITY_STRENGTH}')
+        for level, place in places:
+            electricity_lines.append(
+                f'when sign shows "{c.sign_text}" then boost {level} {_place(place)} by {ELECTRICITY_STRENGTH}')
             summary.electricity_rules += 1
 
     ref = Path(out_dir) / "reference"
@@ -354,8 +363,9 @@ def build(ptcl_path: Path, pakpost_path: Path, data_dir: Path, overrides_path: P
         f"# strength {POST_STRENGTH}. Digits on either side mean it is part of a longer number, not a post code.",
         *post_rules,
         "",
-        *([f"# Electricity companies (NEPRA distribution licences, Schedule-I): one rule per district of",
-           f"# the company's territory, strength {ELECTRICITY_STRENGTH}. Transcribed in reference/electricity-companies.csv."]
+        *([f"# Electricity companies (NEPRA): one rule per district of the company's territory, or one for",
+           f"# the province when it serves all of it; strength {ELECTRICITY_STRENGTH}. Transcribed in",
+           "# reference/electricity-companies.csv."]
           + electricity_lines + [""] if electricity_lines else [])]), encoding="utf-8")
     return summary
 
