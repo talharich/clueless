@@ -59,6 +59,18 @@ class MainTest {
     }
 
     @Test
+    void evaluateNeedsAKnownSplit() {
+        assertEquals(2, main("evaluate", "--split", "validation"));
+        assertTrue(err().contains("--split"), err());
+    }
+
+    @Test
+    void evaluateWithoutPhotosIsReported(@TempDir Path dir) {
+        assertEquals(1, main("evaluate", "--photos", dir.toString()));
+        assertTrue(err().contains("photos.csv") && err().contains("fetch_photos.py"), err());
+    }
+
+    @Test
     void missingDataFolderIsReportedNotThrown(@TempDir Path dir) {
         assertEquals(1, main("run", "--data", dir.resolve("none").toString(), dir.resolve("x.jpg").toString()));
         assertTrue(err().contains("places.json"), err());
