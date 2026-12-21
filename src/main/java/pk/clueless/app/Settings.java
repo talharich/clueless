@@ -54,6 +54,19 @@ public record Settings(Path dataDir, Path rulesDir, URI modelServer, int workers
     }
 
     /**
+     * A copy with another timeout, used both for all agents together on one photo and for each
+     * call to the model server. A slow sign reader (Groq spaces its calls 20 s apart) needs more.
+     *
+     * @param timeout the new timeout; positive
+     * @return the new settings; never null
+     * @throws NullPointerException     if timeout is null
+     * @throws IllegalArgumentException if timeout is not positive
+     */
+    public Settings withTimeout(Duration timeout) {
+        return new Settings(dataDir, rulesDir, modelServer, workers, timeout, clock);
+    }
+
+    /**
      * A copy with other values for the given fields; null keeps the current value.
      *
      * @return the new settings; never null

@@ -28,7 +28,7 @@ import pk.clueless.verdict.EvidenceReport;
  * clueless serve [--port 8080] [options]   start the demo page on http://127.0.0.1:PORT/
  * clueless evaluate [--split train] [--limit N] [--photos DIR] [options]
  *                                          score the system on fetched photos
- * options: --data DIR  --rules DIR  --model-server URL  --workers N
+ * options: --data DIR  --rules DIR  --model-server URL  --workers N  --timeout S
  * </pre>
  * Exit codes: 0 done, 1 the system could not start or run, 2 the command line was wrong.
  */
@@ -47,6 +47,8 @@ public final class Main {
               --rules DIR           folder whose .rules files are loaded (default rules)
               --model-server URL    the Python model server (default http://localhost:8765)
               --workers N           photos processed at once (default 2)
+              --timeout S           seconds the agents get per photo, and per model server call
+                                    (default 20; with Groq use --workers 1 --timeout 90)
             """;
 
     private Main() {
@@ -96,6 +98,13 @@ public final class Main {
                     case "--rules" -> settings = settings.with(null, Path.of(value(args, ++i, a)), null, null);
                     case "--model-server" -> settings = settings.with(null, null, URI.create(value(args, ++i, a)), null);
                     case "--workers" -> settings = settings.with(null, null, null, number(value(args, ++i, a), a));
+                    case "--timeout" -> {
+                        int seconds = number(value(args, ++i, a), a);
+                        if (seconds < 1) {
+                            throw new IllegalArgumentException("--timeout needs at least 1 second");
+                        }
+                        settings = settings.withTimeout(java.time.Duration.ofSeconds(seconds));
+                    }
                     case "--port" -> port = number(value(args, ++i, a), a);
                     case "--split" -> {
                         split = value(args, ++i, a);

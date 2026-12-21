@@ -110,7 +110,8 @@ public final class Clueless {
             throw new IllegalStateException("the rules have problems:\n  " + String.join("\n  ", problems));
         }
 
-        ModelServerClient client = new ModelServerClient(settings.modelServer(), ModelServerClient.DEFAULT_TIMEOUT);
+        // each call may take as long as all the agents together are allowed to
+        ModelServerClient client = new ModelServerClient(settings.modelServer(), settings.agentTimeout());
         List<Agent> agents = List.of(new TextAgent(client), new LooksLikeAgent(client, rules, places));
         RuleEngine engine = new RuleEngine();
         Supplier<GuessMap> maps = () -> new ScoredGuessMap(places);
