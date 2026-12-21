@@ -39,6 +39,19 @@ Free use allows 20 requests a minute and 50 a day, and failed attempts count. So
 - answers `503` ("daily free limit reached ...") once every model in the list is out;
 - answers `502` with OpenRouter's reason on any other error, for example `401` for a bad key.
 
+### Groq
+
+`SIGN_READER=groq` uses Groq's vision models through the same OpenAI-compatible API as OpenRouter. It uses the same order, fallbacks and single bad-JSON retry. Set `GROQ_API_KEY`. `GROQ_MODELS` lists the vision models to try, in order; the default is `qwen/qwen3.8-27b`.
+
+On the free tier a vision model allows about 100 requests a day and 8,000 tokens a minute, and one photo uses about 2,300 tokens. So:
+
+- calls start 20 seconds apart (`SIGN_MIN_INTERVAL_S`), so the per-minute limit is rarely hit;
+- a 429 for **requests per day** answers `503` and sends no more requests until the next UTC day;
+- a 429 for tokens per minute answers `503` for that photo only;
+- a photo over 2.8 MB is sent as a smaller JPEG, because Groq takes base64 images up to 4 MB.
+
+With the reading cache, each photo costs one request once, so about 100 new photos can be read a day.
+
 ### Gemini
 
 `SIGN_READER=gemini` uses Google Gemini with a JSON schema. Set `GEMINI_API_KEY`; its Google project needs Gemini API access. On a bad reply it retries once on the same model, then answers `502`. If Google refuses the call (for example `403` because the project needs billing, or `429` for quota), it answers `502` straight away with Google's reason in `detail`.
@@ -77,10 +90,13 @@ Open `.env` and set `OPENROUTER_API_KEY=...`. `OPENROUTER_MODELS` comes filled i
 
 | Setting | Default |
 | --- | --- |
-| `SIGN_READER` | `openrouter` (or `gemini`) |
+| `SIGN_READER` | `openrouter` (or `gemini`, `groq`) |
 | `OPENROUTER_MODELS` | none: required for OpenRouter, free (`:free`) models only |
 | `GEMINI_API_KEY` | none: needed only with `SIGN_READER=gemini` |
 | `GEMINI_MODEL` | `gemini-3.8-flash` |
+| `GROQ_API_KEY` | none: required for Groq |
+| `GROQ_MODELS` | `qwen/qwen3.8-27b` |
+| `SIGN_MIN_INTERVAL_S` | `20` for Groq, `3` for the others: seconds between sign-reading calls |
 | `SIGN_CACHE_DIR` | `data/cache/signs` at the repo root |
 | `CLIP_MODEL` | `openai/clip-vit-base-patch32` |
 | `PORT` | `8765` |
