@@ -69,6 +69,33 @@ and gains the other as an alias. Nothing in the report is ever applied automatic
 a city name. Today that is only Islamabad Capital Territory, which ADM2 names the same as its
 province; the district is called Islamabad and keeps the ADM2 name as an alias.
 
+## Reference tables (phone codes, post codes, electricity companies)
+
+`build_reference.py` turns official tables into `reference/*.csv` and the rules in
+`rules/reference.rules`. Unlike `data/`, these small tables are committed: the rules are built from
+them, and each one records where it came from.
+
+1. Run `build_data.py` first: names are placed in districts with `data/places.json` and `data/towns.json`.
+2. Save the two official pages (Windows' own `curl.exe` works where some tools reject the sites' certificates):
+
+   ```
+   curl.exe -L -o ptcl.html https://ptcl.com.pk/Info/National-Dialing-Codes
+   curl.exe -L -o pakpost.html https://www.pakpost.gov.pk/postcodes.php
+   ```
+
+3. Build:
+
+   ```
+   .venv\Scripts\python build_reference.py --ptcl ptcl.html --pakpost pakpost.html --fetched YYYY-MM-DD
+   ```
+
+It prints every name it could not put in exactly one district. Those get no rule until a reviewed
+row is added to [reference_overrides.csv](reference_overrides.csv), with the reason.
+
+`reference/electricity-companies.csv` is typed by hand from the territory maps in NEPRA's
+distribution licences (Schedule-I), with the licence URL and page on every row. Only LESCO, IESCO,
+HAZECO and K-Electric are in it so far; the other companies' licences were not found online.
+
 ## Tests
 
 ```
