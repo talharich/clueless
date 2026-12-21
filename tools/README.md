@@ -47,7 +47,12 @@ cd tools
 
 Options: `--data-dir DIR` (where the downloads are, default `../data`), `--out-dir DIR` (where to
 write, default the data folder), `--aliases CSV` (the reviewed district aliases, default
-`district_aliases.csv` here), `--no-progress` (hide the progress bars).
+`district_aliases.csv` here), `--renames CSV` (reviewed new names for districts, default
+`district_renames.csv` here), `--no-progress` (hide the progress bars).
+
+The OSM file is read once (areas, district boundaries and features together), then areas and
+features are placed in districts; every long step shows a progress bar. On the full Pakistan
+extract this takes under a minute. Counts are printed at the end.
 
 ## Reviewing the stale data report
 
@@ -60,9 +65,9 @@ When a pair is the same district under another name, add it to [district_aliases
 (the rules are at the top of the file) and run the builder again. The district keeps its ADM2 name
 and gains the other as an alias. Nothing in the report is ever applied automatically.
 
-The OSM file is read once (areas, district boundaries and features together), then areas and
-features are placed in districts; every long step shows a progress bar. On the full Pakistan
-extract this takes a few minutes. Counts are printed at the end.
+[district_renames.csv](district_renames.csv) is for the rare district whose ADM2 name can't be used as
+a city name. Today that is only Islamabad Capital Territory, which ADM2 names the same as its
+province; the district is called Islamabad and keeps the ADM2 name as an alias.
 
 ## Tests
 

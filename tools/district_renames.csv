@@ -1,0 +1,5 @@
+# Names to use for geoBoundaries ADM2 districts, reviewed by hand. build_data.py uses the new
+# name and keeps the ADM2 name as an alias. Only for a district whose ADM2 name cannot be used
+# as a city name, for example because it is the same as its province's name.
+adm2_name,name,why
+Islamabad Capital Territory,Islamabad,"ADM2 names the district after its territory, the same as the province; the city is Islamabad"
