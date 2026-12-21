@@ -8,6 +8,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
@@ -45,7 +46,7 @@ final class ConditionCheck {
         return switch (condition) {
             case Condition.SignShows c -> anyValue(clues, ClueKind.SIGN_TEXT, v -> v.contains(norm(c.text())));
             case Condition.SignMatches c -> {
-                Pattern p = Pattern.compile(c.regex(), Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+                Pattern p = pattern(c.regex());
                 yield anyValue(clues, ClueKind.SIGN_TEXT, v -> p.matcher(v).find());
             }
             case Condition.SignHasCode c -> anyValue(clues, ClueKind.PHONE_CODE, v -> v.equals(norm(c.code())));
@@ -114,6 +115,19 @@ final class ConditionCheck {
 
     private static boolean anyValue(List<Clue> clues, ClueKind kind, Predicate<String> test) {
         return clues.stream().anyMatch(c -> c.kind() == kind && test.test(norm(c.value())));
+    }
+
+    /** Compiled "sign matches pattern" regexes, shared by every thread; see {@link #pattern}. */
+    private static final Map<String, Pattern> PATTERNS = new ConcurrentHashMap<>();
+
+    /**
+     * The compiled pattern for a rule's regex, case ignored, compiled once. Thread safe: the cache
+     * is a ConcurrentHashMap filled with computeIfAbsent, and Patterns are immutable. It holds at
+     * most one entry per distinct regex in the loaded rules.
+     */
+    static Pattern pattern(String regex) {
+        return PATTERNS.computeIfAbsent(regex,
+                r -> Pattern.compile(r, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE));
     }
 
     private static String norm(String s) {
