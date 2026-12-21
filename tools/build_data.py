@@ -47,9 +47,9 @@ TOWN_PLACES = {"city", "town"}
 # the first of these an object has decides its category, e.g. "shop=bakery"
 CATEGORY_KEYS = ("shop", "amenity", "tourism", "historic", "office", "building")
 FEATURE_KEYS = ("shop", "amenity", "tourism", "historic", "office", "brand")
-# tags whose values are other names for the same place, e.g. name:ur, alt_name, old_name:en
-NAME_TAG = re.compile(r"^(name|alt_name|old_name|official_name|short_name|int_name|loc_name|reg_name|nat_name)"
-                      r"(:[a-z]{2,3}(-[A-Za-z]+)?)?$")
+# the only tags whose values become aliases: signs are in English or Urdu, so names in other
+# languages (name:de "Altstadt von Lahore") and alt/old/official names only make rules no sign fires
+ALIAS_TAGS = ("name", "name:en", "name:ur")
 AREA_MAX_KM = 2.0
 PROGRESS_EVERY = 50_000
 
@@ -231,14 +231,15 @@ def load_district_renames(path: Path) -> dict[str, str]:
 # ---------- names ----------
 
 def pick_name(tags) -> tuple[str | None, list]:
-    """The display name (name:en, else name) and every other name the tags give, in tag order."""
+    """The display name (name:en, else name) and the other names among name, name:en and name:ur
+    (each split on ";"), in tag order, without repeats or the display name itself."""
     name = tags.get("name:en") or tags.get("name")
     if not name:
         return None, []
     name = name.strip()
     aliases = []
     for tag in tags:
-        if NAME_TAG.match(tag.k):
+        if tag.k in ALIAS_TAGS:
             for value in tag.v.split(";"):
                 value = value.strip()
                 if value and value != name and value not in aliases:
