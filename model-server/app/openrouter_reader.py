@@ -12,6 +12,9 @@ in OPENROUTER_MODELS are tried in order:
 - Any other error (401 bad key, 402, 403, 400): 502 with OpenRouter's reason, no retry.
 - Every model out: 503.
 Every attempt goes through the shared RateLimiter, so attempts start at least 3 seconds apart.
+
+The loop lives in ChatCompletionsReader, which GroqReader (groq_reader.py) also uses: both
+services speak the same API and differ only in their limits and how they word them.
 """
 
 import base64
@@ -44,27 +47,42 @@ _MOVE_ON = {404, 408, 429}
 _NO_ANSWER = 0  # status used when the request never got an HTTP answer (timeout, connection error)
 
 
-class OpenRouterReader:
-    """Asks OpenRouter's free vision models, in order, to read the signs in an image.
+class ChatCompletionsReader:
+    """Asks vision models behind an OpenAI-compatible chat completions API, in order, to read the
+    signs in an image. Subclasses name the service and word its limit messages; the order of
+    models, the fallbacks and the single bad-JSON retry are the same for every service (see the
+    module notes).
 
-    Abstraction function: a reader over the model list _models, which knows the daily free limit
-    was used up on UTC day _out_on (None if not known to be used up).
+    Abstraction function: a reader over the model list _models, which knows the service's daily
+    limit was used up on UTC day _out_on (None if not known to be used up).
     Rep invariant: _models is a non-empty tuple of non-empty strings.
 
     Thread safety: request threads share one reader. The only mutable field, _out_on, is read
     and written while holding _lock. The httpx client and the limiter are safe to share.
     """
 
-    name = "openrouter"
+    name = "chat"
+    service = "the service"
+    models_setting = "the model list"
+    daily_limit_mark = ""          # text in a 429 that means the whole day's limit is used up
+    out_today_message = "daily limit reached earlier today; try again tomorrow (UTC)"
+    daily_lead = "daily limit reached"
+    daily_tail = "it resets at midnight UTC"
+    limited_lead = "every model is rate-limited or unavailable"
+    all_out_tail = "try again later"
+
+    def _image_payload(self, image_bytes: bytes, mime_type: str) -> tuple[bytes, str]:
+        """The image as it is sent; subclasses may shrink it. Returns (bytes, MIME type)."""
+        return image_bytes, mime_type
 
     def __init__(self, http: httpx.Client, models: Sequence[str], limiter: RateLimiter,
                  today: Callable[[], datetime.date] = utc_today):
-        """Needs an httpx client whose base URL is the OpenRouter API and that sends the key,
+        """Needs an httpx client whose base URL is the service's API and that sends the key,
         a non-empty list of model ids (copied), and the shared limiter. Raises ValueError if the
         model list is empty."""
         self._models = tuple(m for m in models)
         if not self._models or not all(self._models):
-            raise ValueError("OpenRouterReader needs at least one model")
+            raise ValueError(f"{type(self).__name__} needs at least one model")
         self._http = http
         self._limiter = limiter
         self._today = today
@@ -82,8 +100,8 @@ class OpenRouterReader:
         failures move on, give 502 (BadModelReply) or give 503 (FreeLimitReached)."""
         self._check_rep()
         if self._out_today():
-            raise FreeLimitReached("daily free limit reached: OpenRouter said so earlier today; "
-                                   "it resets at midnight UTC")
+            raise FreeLimitReached(self.out_today_message)
+        image_bytes, mime_type = self._image_payload(image_bytes, mime_type)
         data_url = f"data:{mime_type};base64,{base64.b64encode(image_bytes).decode('ascii')}"
         failures: list[str] = []
         any_out = False
@@ -96,37 +114,34 @@ class OpenRouterReader:
                 try:
                     parsed = parse_reply(content)
                 except UnusableReply:
-                    log.warning("OpenRouter model %s gave a reply that was not valid JSON", model)
+                    log.warning("%s model %s gave a reply that was not valid JSON", self.service, model)
                     if bad_json_seen:
                         raise BadModelReply("no valid JSON after a retry on the next model ("
                                             + "; ".join(failures + [f"{model}: bad JSON"]) + ")") from None
                     bad_json_seen = True
                     failures.append(f"{model}: bad JSON")
                     continue
-                log.info("signs read by OpenRouter model %s", model)
+                log.info("signs read by %s model %s", self.service, model)
                 self._check_rep()
                 return parsed
-            if status == 429 and _DAILY_LIMIT_MARK in message:
-                log.warning("OpenRouter daily free limit reached (at model %s)", model)
+            if status == 429 and self.daily_limit_mark and self.daily_limit_mark in message:
+                log.warning("%s daily limit reached (at model %s)", self.service, model)
                 self._mark_out_today()
-                raise FreeLimitReached(f"daily free limit reached: {message}. "
-                                       "Free use is 50 requests a day, failed attempts included; "
-                                       "it resets at midnight UTC")
+                raise FreeLimitReached(f"{self.daily_lead}: {message}. {self.daily_tail}")
             if status in _MOVE_ON or status == _NO_ANSWER or status >= 500:
-                log.warning("OpenRouter model %s is out (%s: %s); trying the next one", model,
+                log.warning("%s model %s is out (%s: %s); trying the next one", self.service, model,
                             status or "no answer", message)
                 any_out = True
                 any_limited = any_limited or status == 429
                 failures.append(f"{model}: {status or 'no answer'} {message}".strip())
                 continue
-            log.warning("OpenRouter refused the call (%d: %s)", status, message)
-            raise BadModelReply(f"OpenRouter refused the call ({status}): {message}")
+            log.warning("%s refused the call (%d: %s)", self.service, status, message)
+            raise BadModelReply(f"{self.service} refused the call ({status}): {message}")
         summary = "; ".join(failures)
         if any_out:
-            lead = ("daily free limit reached: every model in OPENROUTER_MODELS is rate-limited or unavailable"
-                    if any_limited else "every model in OPENROUTER_MODELS is unavailable right now")
-            raise FreeLimitReached(f"{lead} ({summary}). Free use is 50 requests a day, failed attempts "
-                                   "included; try again later, or add another free model to OPENROUTER_MODELS")
+            lead = (self.limited_lead if any_limited
+                    else f"every model in {self.models_setting} is unavailable right now")
+            raise FreeLimitReached(f"{lead} ({summary}). {self.all_out_tail}")
         raise BadModelReply(f"no valid JSON and no model left to retry on ({summary})")
 
     def _ask(self, model: str, data_url: str) -> tuple[int, str, str | None]:
@@ -177,6 +192,22 @@ class OpenRouterReader:
     def _check_rep(self) -> None:
         assert isinstance(self._models, tuple) and self._models
         assert all(isinstance(m, str) and m for m in self._models)
+
+
+class OpenRouterReader(ChatCompletionsReader):
+    """Asks OpenRouter's free vision models, in order, to read the signs in an image. See
+    ChatCompletionsReader for the abstraction function, rep invariant and thread safety."""
+
+    name = "openrouter"
+    service = "OpenRouter"
+    models_setting = "OPENROUTER_MODELS"
+    daily_limit_mark = _DAILY_LIMIT_MARK
+    out_today_message = "daily free limit reached: OpenRouter said so earlier today; it resets at midnight UTC"
+    daily_lead = "daily free limit reached"
+    daily_tail = "Free use is 50 requests a day, failed attempts included; it resets at midnight UTC"
+    limited_lead = "daily free limit reached: every model in OPENROUTER_MODELS is rate-limited or unavailable"
+    all_out_tail = ("Free use is 50 requests a day, failed attempts included; try again later, or add another "
+                    "free model to OPENROUTER_MODELS")
 
 
 def _provider_reason(metadata) -> str:
