@@ -390,3 +390,51 @@ class TestFindInput:
         (tmp_path / "b-ADM1.geojson").write_text("{}")
         with pytest.raises(SystemExit):
             bd.find_input(tmp_path, "*ADM1*.geojson")
+
+
+# ---------- reviewed district renames ----------
+
+class TestDistrictRenames:
+    def write(self, tmp_path, text):
+        path = tmp_path / "district_renames.csv"
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def build(self, tmp_path, osm_file, renames):
+        write_geojson(tmp_path / "geoBoundaries-PAK-ADM1.geojson", PROVINCES)
+        write_geojson(tmp_path / "geoBoundaries-PAK-ADM2.geojson", DISTRICTS)
+        osm_file.rename(tmp_path / "pakistan-latest.osm")
+        bd.build(tmp_path, tmp_path / "out", progress=False, osm_pattern="*.osm", renames_path=renames)
+        places = json.loads((tmp_path / "out" / "places.json").read_text(encoding="utf-8"))
+        features = [json.loads(line) for line in
+                    (tmp_path / "out" / "features.jsonl").read_text(encoding="utf-8").splitlines()]
+        return {p["name"]: p for p in places}, features
+
+    def test_file_is_read(self, tmp_path):
+        path = self.write(tmp_path, "# reviewed\nadm2_name,name,why\nIslamabad Capital Territory,Islamabad,city\n")
+        assert bd.load_district_renames(path) == {"Islamabad Capital Territory": "Islamabad"}
+
+    def test_missing_file_means_no_renames(self, tmp_path):
+        assert bd.load_district_renames(tmp_path / "nope.csv") == {}
+
+    def test_same_district_twice_is_an_error(self, tmp_path):
+        with pytest.raises(SystemExit, match="line 3"):
+            bd.load_district_renames(self.write(tmp_path, "adm2_name,name,why\nA,B,x\nA,C,y\n"))
+
+    def test_district_named_like_its_province_gets_its_own_name(self, tmp_path, osm_file):
+        path = self.write(tmp_path, "adm2_name,name,why\nIslamabad Capital Territory,Islamabad,city\n")
+        places, _ = self.build(tmp_path, osm_file, path)
+        assert places["Islamabad"]["level"] == "CITY"
+        assert places["Islamabad"]["parent"] == "Islamabad Capital Territory"
+        assert "Islamabad Capital Territory" in places["Islamabad"]["aliases"]
+        assert places["Islamabad Capital Territory"]["level"] == "PROVINCE"
+        assert "Islamabad Capital Territory, Islamabad Capital Territory" not in places
+
+    def test_without_renames_the_repeat_gets_the_parent_suffix(self, tmp_path, osm_file):
+        places, _ = self.build(tmp_path, osm_file, None)
+        assert places["Islamabad Capital Territory, Islamabad Capital Territory"]["level"] == "CITY"
+
+    def test_rename_of_an_unknown_district_stops_the_build(self, tmp_path, osm_file):
+        path = self.write(tmp_path, "adm2_name,name,why\nAtlantis,Lost City,typo\n")
+        with pytest.raises(SystemExit, match="Atlantis"):
+            self.build(tmp_path, osm_file, path)
