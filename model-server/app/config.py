@@ -21,6 +21,8 @@ _SERVER_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_ENV_FILE = _SERVER_DIR / ".env"
 # data/ at the repo root, which git ignores
 DEFAULT_SIGN_CACHE_DIR = _SERVER_DIR.parent / "data" / "cache" / "signs"
+# trained by tools/train_province_probe.py; data/ is ignored by git
+DEFAULT_PROVINCE_PROBE_FILE = _SERVER_DIR.parent / "data" / "models" / "province-probe.json"
 
 
 @dataclass(frozen=True)
@@ -36,6 +38,7 @@ class Settings:
     groq_models: tuple[str, ...]
     sign_min_interval_s: float
     sign_cache_dir: Path
+    province_probe_file: Path
     clip_model: str
     port: int
 
@@ -76,6 +79,7 @@ def load_settings(env_file: Path | None = DEFAULT_ENV_FILE) -> Settings:
         groq_models=groq_models,
         sign_min_interval_s=interval,
         sign_cache_dir=Path(cache_dir) if cache_dir else DEFAULT_SIGN_CACHE_DIR,
+        province_probe_file=Path(_get("PROVINCE_PROBE_FILE") or DEFAULT_PROVINCE_PROBE_FILE),
         clip_model=_get("CLIP_MODEL") or DEFAULT_CLIP_MODEL,
         port=int(_get("PORT") or DEFAULT_PORT),
     )

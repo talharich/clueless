@@ -33,3 +33,12 @@ class ClipScorer:
         with self._torch.no_grad():
             out = self._model(**inputs)
         return out.logits_per_image[0].tolist()
+
+    def image_features(self, image) -> list[float]:
+        """The image's CLIP feature vector, scaled to length 1 (what the province classifier uses)."""
+        inputs = self._processor(images=image, return_tensors="pt")
+        with self._torch.no_grad():
+            pooled = self._model.vision_model(pixel_values=inputs["pixel_values"]).pooler_output
+            f = self._model.visual_projection(pooled)
+            f = self._torch.nn.functional.normalize(f, dim=-1)
+        return f[0].tolist()

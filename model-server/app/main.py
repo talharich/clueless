@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from .config import load_settings
 from .images import decode_image
+from .province_probe import ProvinceProbe
 from .rate_limiter import RateLimiter
 from .reader_factory import build_sign_reader
 from .sign_cache import SignCache
@@ -48,10 +49,11 @@ def softmax(xs: list[float]) -> list[float]:
 
 
 def create_app(clip=None, sign_reader: SignReader | None = None, load_models: bool = True,
-               limiter: RateLimiter | None = None, cache: SignCache | None = None) -> FastAPI:
+               limiter: RateLimiter | None = None, cache: SignCache | None = None,
+               province_probe: ProvinceProbe | None = None) -> FastAPI:
     """Builds the app. Tests pass fakes (and, if they want them, a limiter and a cache); the real
     server reads its settings and loads everything at startup. With no cache, nothing is cached."""
-    state = {"clip": clip, "reader": sign_reader, "limiter": limiter, "cache": cache,
+    state = {"clip": clip, "reader": sign_reader, "limiter": limiter, "cache": cache, "probe": province_probe,
              "reader_name": sign_reader.name if sign_reader else None, "reader_problem": None}
 
     @asynccontextmanager
@@ -70,6 +72,15 @@ def create_app(clip=None, sign_reader: SignReader | None = None, load_models: bo
             log.info("sign reading cache: %s", settings.sign_cache_dir)
             from .clip_scorer import ClipScorer
             state["clip"] = ClipScorer(settings.clip_model)  # loaded once, at startup
+            probe = ProvinceProbe.load_if_present(settings.province_probe_file)
+            if probe is None:
+                log.info("no province classifier at %s: /province-scores answers 503", settings.province_probe_file)
+            elif probe.clip_model != settings.clip_model:
+                log.warning("province classifier was trained on %s, not %s: not used", probe.clip_model,
+                            settings.clip_model)
+            else:
+                state["probe"] = probe
+                log.info("province classifier loaded: %s", probe.info)
         yield
 
     app = FastAPI(title="Clueless model server", lifespan=lifespan)
@@ -83,7 +94,8 @@ def create_app(clip=None, sign_reader: SignReader | None = None, load_models: bo
     def health():
         limiter = state["limiter"]
         return {"status": "ok",
-                "models": {"clip": state["clip"] is not None, "sign_reader": state["reader"] is not None},
+                "models": {"clip": state["clip"] is not None, "sign_reader": state["reader"] is not None,
+                           "province_probe": state["probe"] is not None},
                 "sign_reader": {"name": state["reader_name"],
                                 "requests_today": limiter.requests_today() if limiter else 0}}
 
@@ -92,6 +104,15 @@ def create_app(clip=None, sign_reader: SignReader | None = None, load_models: bo
         img, _, _ = decode_image(req.image)
         scores = softmax(need_clip().logits_for(img, PRIVATE_PROMPTS + PUBLIC_PROMPTS))
         return {"private_house_score": sum(scores[: len(PRIVATE_PROMPTS)])}
+
+    @app.post("/province-scores")
+    def province_scores(req: ImageRequest):
+        if state["probe"] is None:
+            raise HTTPException(status_code=503, detail="no province classifier: train one with "
+                                "tools/train_province_probe.py (see README)")
+        img, _, _ = decode_image(req.image)
+        scores = state["probe"].scores(need_clip().image_features(img))
+        return [{"label": label, "score": score} for label, score in scores]
 
     @app.post("/looks-like")
     def looks_like(req: LooksLikeRequest):
