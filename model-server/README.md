@@ -68,7 +68,7 @@ These are asked for in the prompt and enforced again in code on every reply:
 
 - Nothing about people. The reply has no field for people or faces, and any extra field the model adds is dropped.
 - Number plates: only the city or region is kept. Plate numbers are stripped from `plate_cities`, and a sign that is only a plate number is dropped.
-- Phone numbers: runs of 7 or more digits are cut out of sign text, and `phone_codes` keeps only area codes like `042`.
+- Phone numbers: runs of 7 or more digits are cut out of sign text, and `phone_codes` keeps only area codes (0 and 2 to 4 digits) like `042` or `05828`.
 - Names of private people can't be spotted reliably in code, so that rule is in the prompt only.
 
 ## Setup (Windows, Python 3.11 or newer)

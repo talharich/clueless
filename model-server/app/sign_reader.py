@@ -11,7 +11,7 @@ Ethics rules, asked for in the prompt and enforced again in code on the reply:
 - number plates: only the city or region part is kept; plate numbers are stripped from
   plate_cities, and a sign whose whole text looks like a plate number is dropped;
 - long digit runs (phone numbers and similar) are cut out of sign text; phone_codes keeps
-  only short area codes such as "042".
+  only area codes (0 and 2 to 4 digits) such as "042".
 Code cannot reliably spot a private person's name in free text, so that rule is enforced
 by the prompt only. Signs are expected to be public business and place names.
 """
@@ -51,7 +51,7 @@ RESPONSE_SCHEMA = {
 _PLATE = re.compile(r"\b[A-Za-z]{1,4}\s?-?\s?\d{1,4}\b")
 _ONLY_PLATE = re.compile(r"^\s*[A-Z]{2,4}\s?-?\s?\d{2,4}\s*$")
 _LONG_DIGITS = re.compile(r"\+?\d[\d\s-]{5,}\d")  # 7 or more digits, maybe split by spaces or dashes
-_AREA_CODE = re.compile(r"^0\d{2,3}$")
+_AREA_CODE = re.compile(r"^0\d{2,4}$")  # PTCL codes are 2 to 4 digits after the 0
 
 
 class Sign(BaseModel):

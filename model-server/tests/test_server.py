@@ -165,6 +165,12 @@ def test_phone_codes_keep_only_area_codes():
     assert client.post("/read-signs", json={"image": tiny_png()}).json()["phone_codes"] == ["042", "021"]
 
 
+def test_four_digit_area_codes_are_kept_and_longer_runs_are_not():
+    # PTCL codes are 2 to 4 digits after the 0: Bhimber (AJK) is 05828
+    client, _ = client_with([reply(phone_codes=["05828", "0992", "058281", "05"])])
+    assert client.post("/read-signs", json={"image": tiny_png()}).json()["phone_codes"] == ["05828", "0992"]
+
+
 def test_extra_fields_about_people_are_dropped():
     client, _ = client_with([reply(people=["a man in a red shirt"], faces=1)])
     body = client.post("/read-signs", json={"image": tiny_png()}).json()
