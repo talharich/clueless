@@ -125,9 +125,10 @@ class TestGroundTruth:
 
 class FakeWeb:
     def __init__(self, mapillary, wikimedia):
-        self.mapillary, self.wikimedia, self.downloads = mapillary, wikimedia, []
+        self.mapillary, self.wikimedia, self.downloads, self.calls = mapillary, wikimedia, [], []
 
     def json(self, url, params, headers=None):
+        self.calls.append(url)
         return {"data": self.mapillary} if "mapillary" in url else {"query": {"pages": self.wikimedia}}
 
     def download(self, url, path):
@@ -163,3 +164,19 @@ class TestRun:
                sources=("mapillary", "wikimedia"), progress=False)
         assert len(web.downloads) == before   # files already there are not fetched again
         assert len(list(csv.DictReader(open(out / "photos.csv", encoding="utf-8")))) == len(manifest)
+
+
+class TestCallBudget:
+    def test_wikimedia_is_asked_once_per_district_mapillary_once_per_point(self, tmp_path):
+        adm2 = {"type": "FeatureCollection", "features": [
+            {"type": "Feature", "properties": {"shapeName": "Lahore"}, "geometry": square(74, 31, 75, 32)},
+            {"type": "Feature", "properties": {"shapeName": "Kasur"}, "geometry": square(74, 30, 75, 31)}]}
+        (tmp_path / "geoBoundaries-PAK-ADM2.geojson").write_text(json.dumps(adm2), encoding="utf-8")
+        (tmp_path / "places.json").write_text(json.dumps(PLACES), encoding="utf-8")
+        (tmp_path / "towns.json").write_text(json.dumps(TOWNS), encoding="utf-8")
+        web = FakeWeb([], {})
+        # Lahore has 2 points (towns), Kasur and Islamabad 1 each (centres)
+        fp.run(tmp_path, tmp_path / "photos", web, per_district_points=2, mapillary_per_point=1,
+               wikimedia_per_point=1, sources=("mapillary", "wikimedia"), progress=False)
+        assert sum("mapillary" in u for u in web.calls) == 4
+        assert sum("wikimedia" in u for u in web.calls) == 3
