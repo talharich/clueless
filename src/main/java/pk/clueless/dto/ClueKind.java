@@ -7,6 +7,11 @@ package pk.clueless.dto;
 public enum ClueKind {
     /** Text read from a sign, e.g. "LESCO". */
     SIGN_TEXT,
+    /**
+     * The city or region part of a number plate, e.g. "Lahore". Not a sign: cars travel, so no
+     * sign rule and no map match ever looks at it.
+     */
+    PLATE_CITY,
     /** A phone code seen on a sign, e.g. "042". */
     PHONE_CODE,
     /** The script used on signs, e.g. "Sindhi". */
