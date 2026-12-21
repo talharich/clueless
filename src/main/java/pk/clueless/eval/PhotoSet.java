@@ -92,7 +92,9 @@ public record PhotoSet(List<Entry> entries) {
      * The photos of one split, as the system sees them: id and file only.
      *
      * @param split train, test or all
-     * @param limit the most photos to return (the first by id), 0 or more
+     * @param limit the most photos to return, 0 or more. When it is smaller than the split, the
+     *              photos are a stable spread over the whole split (the lowest {@link #spreadKey}),
+     *              not the first ids, which can cluster by source or district.
      * @return the photos, sorted by id; unmodifiable
      * @throws IllegalArgumentException if split is not one of {@link #SPLITS} or limit is negative
      */
@@ -103,7 +105,26 @@ public record PhotoSet(List<Entry> entries) {
         if (limit < 0) {
             throw new IllegalArgumentException("limit must not be negative");
         }
-        return entries.stream().filter(e -> split.equals("all") || e.split().equals(split)).limit(limit)
+        return entries.stream().filter(e -> split.equals("all") || e.split().equals(split))
+                .sorted(Comparator.comparing(PhotoSet::spreadKey)).limit(limit)
+                .sorted(Comparator.comparing(Entry::id))
                 .map(e -> new Photo(e.id(), e.file())).toList();
+    }
+
+    /**
+     * The order a limited sample is drawn in: the SHA-256 of the photo id, in hex. Stable across
+     * runs and machines, and unrelated to source, district or capture order.
+     *
+     * @param e an entry; not null
+     * @return 64 hex digits
+     */
+    public static String spreadKey(Entry e) {
+        try {
+            byte[] h = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(e.id().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(h);
+        } catch (java.security.NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 is always available", ex);
+        }
     }
 }

@@ -16,6 +16,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import pk.clueless.dsl.ast.Level;
+import pk.clueless.dto.Clue;
+import pk.clueless.dto.ClueKind;
 import pk.clueless.dto.EvidenceType;
 import pk.clueless.geo.FilePlaceTree;
 import pk.clueless.geo.ScoredPlace;
@@ -106,6 +108,23 @@ class EvaluatorTest {
                 assertEquals(Optional.empty(), o.provinceRight());
                 assertEquals(OptionalDouble.empty(), o.distanceKm());
             }
+        }
+    }
+
+    @Nested
+    class Votes {
+        @Test
+        void eachTypesDeepestVoteAndTheLooksLikeGuess() {
+            Clue guess = new Clue(EvidenceType.LOOK, ClueKind.PLACE_GUESS, "a street in Sindh, Pakistan",
+                    Optional.of("Sindh"), Optional.of(Level.PROVINCE), 0.45, OptionalDouble.empty());
+            PhotoResult r = locked("a", "Punjab", "Lahore");
+            PhotoResult withGuess = new PhotoResult("a", r.verdict(), List.of(), List.of(), List.of(guess));
+            Evaluation.Outcome o = evaluator.score(List.of(withGuess),
+                    Map.of("a", truth("a", 31.52, 74.36, "Punjab", "Lahore"))).outcomes().get(0);
+            assertEquals("Lahore", o.votes().get(EvidenceType.TEXT));
+            assertEquals("Lahore", o.votes().get(EvidenceType.MAP));
+            assertEquals("", o.votes().get(EvidenceType.LOOK));
+            assertEquals(Optional.of("Sindh"), o.lookGuess());
         }
     }
 

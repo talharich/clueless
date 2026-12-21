@@ -31,7 +31,8 @@ import pk.clueless.geo.ScoredPlace;
  *   <li>Each evidence type gets its own fresh map, rebuilt with the rule engine from only that
  *       type's clues.</li>
  *   <li>Going down that map's top path, a type votes for each place whose share is at least
- *       {@value #VOTE_SHARE}, but only at levels where it has evidence: some boost or restrict
+ *       {@value #VOTE_SHARE}, or at least {@value #VOTE_LEAD} times its best sibling's share (it
+ *       clearly stands out), but only at levels where it has evidence: some boost or restrict
  *       reached its map at that level or deeper. Once a type misses a level, it has no vote
  *       below it either.</li>
  *   <li>The answer locks at the deepest level where at least two types vote for the same place,
@@ -45,8 +46,19 @@ import pk.clueless.geo.ScoredPlace;
  */
 public final class Voter {
 
-    /** The smallest share in a type's own map that counts as a vote. */
+    /** A share in a type's own map at least this big counts as a vote. */
     public static final double VOTE_SHARE = 0.5;
+
+    /**
+     * A place whose share is at least this many times its best sibling's also counts as a vote.
+     * Needed on the real map: among seven provinces, or the twenty-odd districts of a province,
+     * one clue of strength 0.6 (x2.5) lifts a place to 29% or 11%, never half, yet it clearly
+     * points there and nowhere else. Tuned on training photos.
+     */
+    public static final double VOTE_LEAD = 2.0;
+
+    private static final String ROOT = "Pakistan";
+    private static final double EPS = 1e-9;
 
     private static final List<Level> SCORED = List.of(Level.PROVINCE, Level.CITY, Level.AREA);
 
@@ -148,13 +160,29 @@ public final class Voter {
         if (outcome.refused()) {
             return out;
         }
+        String parent = ROOT;
         for (ScoredPlace p : map.topPath()) {
-            if (p.level().ordinal() > map.deepestTouched || p.share() < VOTE_SHARE) {
+            if (p.level().ordinal() > map.deepestTouched || !standsOut(map, parent, p)) {
                 break;
             }
             out.add(p);
+            parent = p.place();
         }
         return out;
+    }
+
+    /** True if p has at least VOTE_SHARE, or at least VOTE_LEAD times its best sibling's share. */
+    private static boolean standsOut(GuessMap map, String parent, ScoredPlace p) {
+        if (p.share() >= VOTE_SHARE) {
+            return true;
+        }
+        double next = 0.0;
+        for (Map.Entry<String, Double> e : map.childShares(parent).entrySet()) {
+            if (!e.getKey().equals(p.place())) {
+                next = Math.max(next, e.getValue());
+            }
+        }
+        return p.share() > 0 && p.share() >= VOTE_LEAD * next - EPS;
     }
 
     private static String describe(Map<String, Set<EvidenceType>> byPlace) {
