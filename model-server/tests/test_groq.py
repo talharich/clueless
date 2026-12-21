@@ -23,10 +23,12 @@ TPM = ("Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_x` 
        "on tokens per minute (TPM): Limit 8000, Used 6000, Requested 2300. Please try again in 4.5s.")
 
 
-def app_with(script, models=(A,), today=None):
+def app_with(script, models=(A,), today=None, sleeps=None):
     router = FakeOpenRouter(script)
     limiter = fast_limiter()
     kwargs = {"today": today} if today else {}
+    if sleeps is not None:
+        kwargs["sleep"] = sleeps.append
     reader = GroqReader(router.client(), models, limiter, **kwargs)
     client = TestClient(create_app(clip=FakeClip(), sign_reader=reader, limiter=limiter))
     return client, router
@@ -84,6 +86,42 @@ class TestLimits:
         client, router = app_with({A: [error(503)], B: [httpx.ReadTimeout("slow")]}, models=(A, B))
         assert read(client).status_code == 503
         assert router.models_called == [A, B]
+
+
+class TestShortWaits:
+    def test_a_minute_limit_that_clears_in_under_five_seconds_is_waited_out_once(self):
+        sleeps = []
+        client, router = app_with({A: [error(429, TPM), ok(GOOD)]}, sleeps=sleeps)
+        assert read(client).status_code == 200
+        assert router.models_called == [A, A]
+        assert sleeps == [4.5 + 0.5]
+
+    def test_milliseconds_are_understood(self):
+        sleeps = []
+        msg = TPM.replace("4.5s", "480ms")
+        client, _ = app_with({A: [error(429, msg), ok(GOOD)]}, sleeps=sleeps)
+        assert read(client).status_code == 200
+        assert sleeps == [0.48 + 0.5]
+
+    def test_only_one_wait_per_model(self):
+        sleeps = []
+        client, router = app_with({A: [error(429, TPM), error(429, TPM)]}, sleeps=sleeps)
+        assert read(client).status_code == 503
+        assert router.models_called == [A, A]
+        assert len(sleeps) == 1
+
+    def test_a_long_wait_is_not_waited_out(self):
+        sleeps = []
+        msg = TPM.replace("4.5s", "40s")
+        client, router = app_with({A: [error(429, msg)]}, sleeps=sleeps)
+        assert read(client).status_code == 503
+        assert sleeps == [] and router.models_called == [A]
+
+    def test_the_daily_limit_is_never_waited_out(self):
+        sleeps = []
+        client, router = app_with({A: [error(429, RPD)]}, sleeps=sleeps)
+        assert read(client).status_code == 503
+        assert sleeps == []
 
 
 class TestRefusals:

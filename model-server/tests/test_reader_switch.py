@@ -113,8 +113,9 @@ class TestGroq:
 
 
 class TestSpacing:
-    def test_groq_waits_twenty_seconds_between_calls_by_default(self, env):
-        assert env(SIGN_READER="groq").sign_min_interval_s == 20.0
+    def test_groq_waits_twenty_five_seconds_between_calls_by_default(self, env):
+        # 7,000 input tokens a minute and about 2,360 a photo: 20 s gaps (3 a minute) went over
+        assert env(SIGN_READER="groq").sign_min_interval_s == 25.0
 
     def test_openrouter_and_gemini_wait_three_seconds(self, env):
         assert env().sign_min_interval_s == 3.0
