@@ -47,13 +47,13 @@ def test_health_reports_models():
     client, _ = client_with()
     r = client.get("/health")
     assert r.status_code == 200
-    assert r.json() == {"status": "ok", "models": {"clip": True, "sign_reader": True},
+    assert r.json() == {"status": "ok", "models": {"clip": True, "sign_reader": True, "province_probe": False},
                         "sign_reader": {"name": "gemini", "requests_today": 0}}
 
 
 def test_health_without_models_says_so():
     client = TestClient(create_app(clip=None, sign_reader=None, load_models=False))
-    assert client.get("/health").json()["models"] == {"clip": False, "sign_reader": False}
+    assert client.get("/health").json()["models"] == {"clip": False, "sign_reader": False, "province_probe": False}
 
 
 # ---------- image checks ----------

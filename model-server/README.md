@@ -56,6 +56,20 @@ With the reading cache, each photo costs one request once, so about 100 new phot
 
 `SIGN_READER=gemini` uses Google Gemini with a JSON schema. Set `GEMINI_API_KEY`; its Google project needs Gemini API access. On a bad reply it retries once on the same model, then answers `502`. If Google refuses the call (for example `403` because the project needs billing, or `429` for quota), it answers `502` straight away with Google's reason in `detail`.
 
+## Province classifier
+
+`POST /province-scores` (body `{"image": ...}`) answers one probability per province, adding up to 1. The scores come from a small classifier trained on CLIP image features of the **training photos** fetched by `tools/fetch_photos.py` at the repo root. If no classifier has been trained, it answers `503`, and the Java looks-like agent falls back to the old zero-shot labels.
+
+Why: asking CLIP how well "a street in Punjab, Pakistan" fits a photo was right only 29% of the time on the training photos, while always answering the most common province gets 47%. The trained classifier gets 62% on photos it never saw, and 93% when it is at least 70% sure.
+
+Train it (about a minute) from this folder, after fetching photos:
+
+```
+.venv\Scripts\python -m tools.train_province_probe
+```
+
+It uses only `train` photos. About a third of their sample points are held back, and it reports accuracy on those. It writes them to `data/photos/validation/` for tuning the whole system (`clueless evaluate --photos data/photos/validation --split all`), and the classifier to `data/models/province-probe.json` (move it with `PROVINCE_PROBE_FILE`). The server loads it at startup. `/health` shows `"province_probe": true`. Retrain after fetching more photos or changing `CLIP_MODEL`; a classifier trained on another CLIP model is not used.
+
 ## Reading cache
 
 Every successful `/read-signs` reply is saved in `data/cache/signs/` at the repo root (move it with `SIGN_CACHE_DIR`). Each file is named by the SHA-256 of the image bytes and holds only the final, cleaned JSON reply. The image itself is never stored. Reading the same photo again is answered from the cache and costs no request. The reply then carries the header `X-Sign-Cache: hit`, and `miss` when it was read fresh.
@@ -99,6 +113,7 @@ Open `.env` and set `OPENROUTER_API_KEY=...`. `OPENROUTER_MODELS` comes filled i
 | `SIGN_MIN_INTERVAL_S` | `25` for Groq, `3` for the others: seconds between sign-reading calls |
 | `SIGN_CACHE_DIR` | `data/cache/signs` at the repo root |
 | `CLIP_MODEL` | `openai/clip-vit-base-patch32` |
+| `PROVINCE_PROBE_FILE` | `data/models/province-probe.json` at the repo root |
 | `PORT` | `8765` |
 
 `.env` is ignored by git. Never commit it.

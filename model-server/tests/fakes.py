@@ -37,6 +37,11 @@ class FakeClip:
         self.calls.append(list(labels))
         return [self.logits.get(label, 0.0) for label in labels]
 
+    def image_features(self, image):
+        """A fixed, already normalised feature vector: [1, 0, 0]."""
+        self.calls.append("features")
+        return [1.0, 0.0, 0.0]
+
 
 class FakeClock:
     """A clock that only moves when the code under test sleeps (or a test moves it)."""
