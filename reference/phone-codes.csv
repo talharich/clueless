@@ -1,0 +1,106 @@
+# Source: PTCL, National Dialing Codes, https://ptcl.com.pk/Info/National-Dialing-Codes (downloaded 2026-12-21)
+# Columns: code and area as PTCL publishes them; districts and how they were matched by build_reference.py.
+# Empty districts: no single district matched, so no rule was made. See tools/reference_overrides.csv.
+code,ptcl_area,districts,how
+992,Abottabad,Abbottabad,reviewed: PTCL spelling of Abbottabad
+57,Attock,Attock,district
+856,Awaran,Awaran,district
+297,Badin,Badin,district
+63,Bahawalnagar,Bahawalnagar,district
+62,Bahawalpur,Bahawalpur,district
+942,Bajaur Agency,Bajaur,district
+928,Bannu / N. Waziristan Agency (including F.R. Bannu),Bannu;North Waziristan,reviewed: PTCL abbreviates North Waziristan
+829,Barkhan / Kohlu,Barkhan;Kohlu,district
+453,Bhakkar,Bhakkar,district
+5828,Bhimber (AJK),"Azad Kashmir, Azad Kashmir",town
+832,Bolan,Kachhi,reviewed: Bolan District was renamed Kachhi; the tree uses the new name
+939,Buner,Buner,district
+825,Chagai,Chagai,district
+543,Chakwal,Chakwal,district
+943,Chitral,Chitral,district
+966,"D.I.Khan, including F.R. D.I.Khan",Dera Ismail Khan,town
+25,"Dadu, excluding Kotri MC",Dadu,district
+835,Dera Bugti,Dera Bugti,district
+64,Dera Ghazi Khan,Dera Ghazi Khan,district
+945,"Dir, Lower",Lower Dir,reviewed: PTCL writes the word order the other way round
+944,"Dir, Upper",Upper Dir,reviewed: PTCL writes the word order the other way round
+41,Faisalabad,Faisalabad,district
+723,Ghotki,Ghotki,district
+55,Gujranwala,Gujranwala,district
+53,"Gujrat, excluding Sarai Alamgir Tehsil",Gujrat,district
+86,Gwadar,Gwadar,district
+547,Hafizabad,Hafizabad,district
+925,Hangu / Orakzai Agy,Hangu;Orakzai,district
+995,Haripur,Haripur,district
+22,Hyderabad incl. Kotri MC,Hyderabad,district
+51,Islamabad/Rawalpindi,Islamabad;Rawalpindi,district
+722,Jacobabad,Jacobabad,district
+838,Jaffarabad/Nasirabad,Jafarabad;Nasirabad,reviewed: PTCL spelling of Jafarabad
+837,Jhal Magsi,Jhal Magsi,district
+47,Jhang,Jhang,district
+544,Jhelum incl. Sarai Alamgir Tehsil,Jhelum,district
+826,K.Abdullah / Pishin,Qilla Abdullah;Pishin,reviewed: PTCL abbreviates Qilla Abdullah
+844,Kalat,Kalat,district
+21,"Karachi (Central, East, West, South, Malir)",Karachi,district
+927,Karak,Karak,district
+49,Kasur,Kasur,district
+852,Kech,Kech,district
+243,Khairpur,Khairpur,district
+65,Khanewal,Khanewal,district
+847,Kharan,Kharan,district
+454,Khushab,Khushab,district
+848,Khuzdar,Khuzdar,district
+823,Killa Saifullah,Qilla Saifullah,reviewed: PTCL spelling of Qilla Saifullah
+922,"Kohat, including F.R. Kohat",Kohat,district
+998,Kohistan,Kohistan,district
+574,Kotli (AJK),"Azad Kashmir, Azad Kashmir",town
+926,Kurram Agency,Kurram,district
+42,"Lahore, including Muridke",Lahore,district
+969,Lakki Marwat including F.R. Lakki Marwat,Lakki Marwat,district
+74,Larkana,Qambar Shahdadkot,town
+853,Lasbela,Lasbela,district
+606,Layyah,Layyah,district
+608,Lodhran,Lodhran,district
+824,Loralai,Loralai,district
+932,Malakand,Malakand,district
+546,Mandi Bahauddin,Mandi Bahauddin,district
+997,Mansehra / Batagram,Mansehra;Battagram,reviewed: PTCL spelling of Battagram
+937,Mardan,Mardan,district
+843,Mastung,Mastung,district
+459,Mianwali,Mianwali,district
+233,Mirpur Khas,Mirpurkhas,district
+924,"Mohmand Agy. / Khyber Agency (excluding Jamrud, Bara)",Mohmand;Khyber,district
+61,Multan,Multan,district
+828,Musakhel,Musakhel,district
+58,Muzaffarabad (AJK),"Azad Kashmir, Azad Kashmir",town
+66,Muzaffargarh,Muzaffargarh,district
+542,Narowal,Narowal,district
+242,Naushero Feroze,Naushehro Feroze,reviewed: PTCL spelling of Naushehro Feroze
+244,Nawabshah,Nawabshah,district
+923,Nowshera,Nowshera,district
+44,Okara,Okara,district
+457,Pakpattan,Pakpattan,district
+855,Panjgur,Panjgur,district
+91,"Peshawar / Charsadda (including F.R. Peshawar & Jamrud, Bara)",Peshawar;Charsadda,district
+81,Quetta,Quetta,district
+68,Rahim Yar Khan,Rahim Yar Khan,district
+604,Rajanpur,Rajanpur,district
+40,Sahiwal,Sahiwal,district
+235,Sanghar,Sanghar,district
+48,Sargodha,Sargodha,district
+996,Shangla,Shangla,district
+56,"Sheikhupura, excluding Muridke",Sheikhpura,district
+726,Shikarpur,Shikarpur,district
+52,Sialkot,Sialkot,district
+833,Sibi / Ziarat,Sibi;Ziarat,district
+965,South Waziristan,South Waziristan,district
+71,Sukkur,Sukkur,district
+938,Swabi,Swabi,district
+946,Swat,Swat,district
+963,Tank including F.R. Tank,Tank,district
+232,Tharparkar,Tharparkar,district
+298,Thatta,Thatta,district
+46,Toba Tek Singh,Toba Tek Singh,district
+238,Umerkot,Umerkot,district
+67,Vehari,Vihari,district
+822,Zhob,Zhob,district
