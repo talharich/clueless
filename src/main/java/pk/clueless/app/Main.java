@@ -14,6 +14,10 @@ import java.util.concurrent.CountDownLatch;
 import java.util.stream.Stream;
 
 import pk.clueless.dto.Photo;
+import pk.clueless.eval.Evaluation;
+import pk.clueless.eval.Evaluator;
+import pk.clueless.eval.GroundTruth;
+import pk.clueless.eval.PhotoSet;
 import pk.clueless.stream.PhotoResult;
 import pk.clueless.verdict.EvidenceReport;
 
@@ -22,6 +26,8 @@ import pk.clueless.verdict.EvidenceReport;
  * <pre>
  * clueless run PHOTO|FOLDER... [options]   locate photos and print each evidence report
  * clueless serve [--port 8080] [options]   start the demo page on http://127.0.0.1:PORT/
+ * clueless evaluate [--split train] [--limit N] [--photos DIR] [options]
+ *                                          score the system on fetched photos
  * options: --data DIR  --rules DIR  --model-server URL  --workers N
  * </pre>
  * Exit codes: 0 done, 1 the system could not start or run, 2 the command line was wrong.
@@ -32,6 +38,10 @@ public final class Main {
             usage: clueless <command> [options]
               run PHOTO|FOLDER...   locate photos (.jpg, .jpeg, .png) and print each evidence report
               serve [--port N]      start the demo page on http://127.0.0.1:N/ (default 8080)
+              evaluate              score the system on the photos from tools/fetch_photos.py
+                --split S           train (default), test or all; tune on train only
+                --limit N           only the first N photos of the split (by id)
+                --photos DIR        folder with photos.csv and ground-truth.csv (default data/photos)
             options:
               --data DIR            folder with places.json and features.jsonl (default data)
               --rules DIR           folder whose .rules files are loaded (default rules)
@@ -74,6 +84,9 @@ public final class Main {
         String command = args[0];
         Settings settings = Settings.defaults();
         int port = 8080;
+        String split = "train";
+        int limit = Integer.MAX_VALUE;
+        Path photosDir = Path.of("data", "photos");
         List<String> rest = new ArrayList<>();
         try {
             for (int i = 1; i < args.length; i++) {
@@ -84,6 +97,14 @@ public final class Main {
                     case "--model-server" -> settings = settings.with(null, null, URI.create(value(args, ++i, a)), null);
                     case "--workers" -> settings = settings.with(null, null, null, number(value(args, ++i, a), a));
                     case "--port" -> port = number(value(args, ++i, a), a);
+                    case "--split" -> {
+                        split = value(args, ++i, a);
+                        if (!PhotoSet.SPLITS.contains(split)) {
+                            throw new IllegalArgumentException("--split must be one of " + PhotoSet.SPLITS);
+                        }
+                    }
+                    case "--limit" -> limit = number(value(args, ++i, a), a);
+                    case "--photos" -> photosDir = Path.of(value(args, ++i, a));
                     default -> {
                         if (a.startsWith("--")) {
                             throw new IllegalArgumentException("unknown option " + a);
@@ -109,6 +130,9 @@ public final class Main {
             }
             case "serve" -> {
                 return serve(settings, port, out, err);
+            }
+            case "evaluate" -> {
+                return evaluate(settings, photosDir, split, limit, out, err);
             }
             default -> {
                 err.println("unknown command: " + command);
@@ -203,6 +227,59 @@ public final class Main {
     private static boolean isPhoto(Path p) {
         String n = p.getFileName().toString().toLowerCase(Locale.ROOT);
         return Files.isRegularFile(p) && (n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".png"));
+    }
+
+    /** How many photos are located before a progress line is printed. */
+    private static final int EVAL_BATCH = 10;
+
+    private static int evaluate(Settings settings, Path photosDir, String split, int limit, PrintStream out,
+                                PrintStream err) {
+        PhotoSet set;
+        java.util.Map<String, GroundTruth> truth;
+        try {
+            set = PhotoSet.load(photosDir.resolve("photos.csv"));
+            truth = GroundTruth.load(photosDir.resolve("ground-truth.csv"));
+        } catch (IllegalArgumentException e) {
+            err.println(e.getMessage() + " (fetch photos first with tools/fetch_photos.py, see tools/README.md)");
+            return 1;
+        }
+        List<Photo> photos = set.photos(split, limit);
+        if (photos.isEmpty()) {
+            err.println("no " + split + " photos in " + photosDir.resolve("photos.csv"));
+            return 1;
+        }
+        Clueless c = startOrReport(settings, out, err);
+        if (c == null) {
+            return 1;
+        }
+        out.println("evaluating " + photos.size() + " " + split + " photos");
+        List<PhotoResult> results = new ArrayList<>();
+        try {
+            for (int i = 0; i < photos.size(); i += EVAL_BATCH) {
+                results.addAll(c.locate(photos.subList(i, Math.min(photos.size(), i + EVAL_BATCH))));
+                out.println("  " + results.size() + " / " + photos.size());
+            }
+        } catch (IllegalStateException e) {
+            err.println("failed: " + e.getMessage());
+            return 1;
+        }
+        Evaluation e;
+        try {
+            e = new Evaluator(c.places()).score(results, truth);
+        } catch (IllegalArgumentException ex) {
+            err.println(ex.getMessage());
+            return 1;
+        }
+        e.summary().forEach(out::println);
+        Path file = settings.dataDir().resolve("eval").resolve(split + "-results.csv");
+        try {
+            EvaluationFile.write(file, e, set);
+            out.println("per-photo results: " + file);
+        } catch (IOException ex) {
+            err.println("could not write " + file + ": " + ex.getMessage());
+            return 1;
+        }
+        return 0;
     }
 
     private static int serve(Settings settings, int port, PrintStream out, PrintStream err) {
