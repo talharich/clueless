@@ -1,0 +1,109 @@
+package pk.clueless.eval;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Objects;
+
+import pk.clueless.dto.Photo;
+
+/**
+ * The photos listed in photos.csv, as tools/fetch_photos.py writes it. The file has no location
+ * columns, and {@link #photos} hands the system only an id and a file, never the source page or
+ * title (a Wikimedia title often names the place). Immutable, so thread safe.
+ *
+ * @param entries every photo, sorted by id; unmodifiable
+ */
+public record PhotoSet(List<Entry> entries) {
+
+    /**
+     * One row of photos.csv.
+     *
+     * @param id       the photo id, e.g. mapillary-123; not blank
+     * @param file     the photo file, resolved against the CSV's folder; not null
+     * @param source   mapillary or wikimedia
+     * @param licence  e.g. CC BY-SA 4.0
+     * @param author   who took it, for credits
+     * @param pageUrl  the photo's page at its source, for credits
+     * @param captured when it was taken (yyyy-mm-dd) or ""
+     * @param split    train or test
+     */
+    public record Entry(String id, Path file, String source, String licence, String author, String pageUrl,
+                        String captured, String split) {
+        /** @throws NullPointerException if an argument is null; @throws IllegalArgumentException if id is blank */
+        public Entry {
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(file, "file");
+            Objects.requireNonNull(source, "source");
+            Objects.requireNonNull(licence, "licence");
+            Objects.requireNonNull(author, "author");
+            Objects.requireNonNull(pageUrl, "pageUrl");
+            Objects.requireNonNull(captured, "captured");
+            Objects.requireNonNull(split, "split");
+            if (id.isBlank()) {
+                throw new IllegalArgumentException("id must not be blank");
+            }
+        }
+    }
+
+    /** The splits {@link #photos} accepts. */
+    public static final List<String> SPLITS = List.of("train", "test", "all");
+
+    private static final List<String> COLUMNS = List.of("id", "file", "source", "licence", "author", "page_url",
+            "captured", "split");
+
+    /**
+     * Makes a photo set, copying and sorting the entries by id.
+     *
+     * @throws NullPointerException if entries or an entry is null
+     */
+    public PhotoSet {
+        List<Entry> sorted = new ArrayList<>(Objects.requireNonNull(entries, "entries must not be null"));
+        sorted.forEach(e -> Objects.requireNonNull(e, "entries must not contain null"));
+        sorted.sort(Comparator.comparing(Entry::id));
+        entries = List.copyOf(sorted);
+    }
+
+    /**
+     * Reads photos.csv.
+     *
+     * @param manifest the file; not null
+     * @return the photo set; never null
+     * @throws NullPointerException     if manifest is null
+     * @throws IllegalArgumentException if the file is missing or unreadable or lacks a column
+     */
+    public static PhotoSet load(Path manifest) {
+        Objects.requireNonNull(manifest, "manifest must not be null");
+        if (!Files.isRegularFile(manifest)) {
+            throw new IllegalArgumentException(manifest + " not found");
+        }
+        Path folder = manifest.toAbsolutePath().getParent();
+        List<Entry> out = new ArrayList<>();
+        for (Csv.Row r : Csv.read(manifest, COLUMNS)) {
+            out.add(new Entry(r.get("id"), folder.resolve(r.get("file")), r.get("source"), r.get("licence"),
+                    r.get("author"), r.get("page_url"), r.get("captured"), r.get("split")));
+        }
+        return new PhotoSet(out);
+    }
+
+    /**
+     * The photos of one split, as the system sees them: id and file only.
+     *
+     * @param split train, test or all
+     * @param limit the most photos to return (the first by id), 0 or more
+     * @return the photos, sorted by id; unmodifiable
+     * @throws IllegalArgumentException if split is not one of {@link #SPLITS} or limit is negative
+     */
+    public List<Photo> photos(String split, int limit) {
+        if (!SPLITS.contains(split)) {
+            throw new IllegalArgumentException("split must be one of " + SPLITS + ", got " + split);
+        }
+        if (limit < 0) {
+            throw new IllegalArgumentException("limit must not be negative");
+        }
+        return entries.stream().filter(e -> split.equals("all") || e.split().equals(split)).limit(limit)
+                .map(e -> new Photo(e.id(), e.file())).toList();
+    }
+}

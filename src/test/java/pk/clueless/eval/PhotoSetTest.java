@@ -1,0 +1,94 @@
+package pk.clueless.eval;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import pk.clueless.dto.Photo;
+
+/**
+ * Tests for reading photos.csv and ground-truth.csv as fetch_photos.py writes them.
+ *
+ * Partitions: split (train, test, all) | limit (none, smaller, larger) | quoted fields | missing
+ * column | missing file | ground truth (fine, bad number)
+ */
+class PhotoSetTest {
+
+    @TempDir
+    Path dir;
+
+    private Path manifest() throws IOException {
+        return Files.writeString(dir.resolve("photos.csv"), """
+                id,file,source,licence,author,page_url,captured,split
+                mapillary-2,mapillary/mapillary-2.jpg,mapillary,CC BY-SA 4.0,someone,https://m/2,2024-08-30,train
+                wikimedia-7,wikimedia/wikimedia-7.jpg,wikimedia,CC BY 2.0,"Doe, Jane",https://c/File:A,,test
+                mapillary-1,mapillary/mapillary-1.jpg,mapillary,CC BY-SA 4.0,other,https://m/1,2023-01-01,train
+                """);
+    }
+
+    @Test
+    void readsEveryRowSortedByIdWithFilesResolved() throws IOException {
+        PhotoSet set = PhotoSet.load(manifest());
+        assertEquals(List.of("mapillary-1", "mapillary-2", "wikimedia-7"), set.entries().stream().map(PhotoSet.Entry::id).toList());
+        PhotoSet.Entry w = set.entries().get(2);
+        assertEquals("Doe, Jane", w.author());
+        assertEquals("", w.captured());
+        assertEquals(dir.resolve("wikimedia/wikimedia-7.jpg"), w.file());
+    }
+
+    @Test
+    void photosOfOneSplitAndALimit() throws IOException {
+        PhotoSet set = PhotoSet.load(manifest());
+        List<Photo> train = set.photos("train", Integer.MAX_VALUE);
+        assertEquals(List.of("mapillary-1", "mapillary-2"), train.stream().map(Photo::id).toList());
+        assertEquals(1, set.photos("train", 1).size());
+        assertEquals(List.of("wikimedia-7"), set.photos("test", 10).stream().map(Photo::id).toList());
+        assertEquals(3, set.photos("all", 10).size());
+    }
+
+    @Test
+    void unknownSplitIsAnError() throws IOException {
+        PhotoSet set = PhotoSet.load(manifest());
+        assertThrows(IllegalArgumentException.class, () -> set.photos("validation", 10));
+    }
+
+    @Test
+    void missingColumnIsAnError() throws IOException {
+        Path p = Files.writeString(dir.resolve("photos.csv"), "id,file\na,a.jpg\n");
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> PhotoSet.load(p));
+        assertTrue(e.getMessage().contains("split"), e.getMessage());
+    }
+
+    @Test
+    void missingFileIsAnError() {
+        assertThrows(IllegalArgumentException.class, () -> PhotoSet.load(dir.resolve("nope.csv")));
+    }
+
+    @Test
+    void groundTruth() throws IOException {
+        Path p = Files.writeString(dir.resolve("ground-truth.csv"), """
+                id,lat,lon,province,district,point,sequence
+                mapillary-1,31.5,74.3,Punjab,Lahore,Lahore|Muridke,S1
+                wikimedia-7,33.7,73.05,Islamabad Capital Territory,Islamabad,"Islamabad|Old City",
+                """);
+        Map<String, GroundTruth> t = GroundTruth.load(p);
+        assertEquals(new GroundTruth("mapillary-1", 31.5, 74.3, "Punjab", "Lahore"), t.get("mapillary-1"));
+        assertEquals("Islamabad", t.get("wikimedia-7").district());
+    }
+
+    @Test
+    void groundTruthWithABadNumberIsAnError() throws IOException {
+        Path p = Files.writeString(dir.resolve("ground-truth.csv"), "id,lat,lon,province,district\na,north,74,P,D\n");
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> GroundTruth.load(p));
+        assertTrue(e.getMessage().contains("line 2"), e.getMessage());
+    }
+}
