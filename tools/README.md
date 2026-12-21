@@ -92,9 +92,10 @@ them, and each one records where it came from.
 It prints every name it could not put in exactly one district. Those get no rule until a reviewed
 row is added to [reference_overrides.csv](reference_overrides.csv), with the reason.
 
-`reference/electricity-companies.csv` is typed by hand from the territory maps in NEPRA's
-distribution licences (Schedule-I), with the licence URL and page on every row. Only LESCO, IESCO,
-HAZECO and K-Electric are in it so far; the other companies' licences were not found online.
+`reference/electricity-companies.csv` is typed by hand from NEPRA: the "Area Served" text on its
+distribution licensing page for GEPCO, FESCO, PESCO, HESCO, SEPCO, QESCO and TESCO, and the
+territory maps in the licences (Schedule-I) for LESCO, IESCO, HAZECO, K-Electric and MEPCO. Every
+row has its source and page; the notes at the top of the file say how each list was read.
 
 ## Photos for training and testing
 

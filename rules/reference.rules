@@ -186,15 +186,16 @@ when sign matches pattern "(?<![0-9])(29410|29411|29420|29421|29430|29431|29432|
 when sign matches pattern "(?<![0-9])(35012|35013|36000|36001|36070|36071|36080|36081|36100|36101|36120|36121|36150|36151|36160|36161|36200|36201|36260|36261|36270|36271|36280|36281|36300|36301|36320|36321|36330|36331|36350|36351|36360|36361|36380|36381|36390|36391)(?![0-9])" then boost city "Toba Tek Singh" by 0.6
 when sign matches pattern "(?<![0-9])(61000|61001|61010|61011|61040|61041|61050|61051|61070|61071|61110|61111|61150|61151|61160|61161|61172|61173|61180|61181|61200|61201|61202|61203|61210|61211|61220|61221|61230|61231|61240|61241)(?![0-9])" then boost city Vihari by 0.6
 
-# Electricity companies (NEPRA distribution licences, Schedule-I): one rule per district of
-# the company's territory, strength 0.6. Transcribed in reference/electricity-companies.csv.
+# Electricity companies (NEPRA): one rule per district of the company's territory, or one for
+# the province when it serves all of it; strength 0.6. Transcribed in
+# reference/electricity-companies.csv.
 # LESCO: https://nepra.org.pk/licensing/Licences/Distribution/XW-DISCOs/2023/LAD-05%20DISTRIUTION%20LICENCE%20OF%20LESCO%2009-05-2023%2010458-78.PDF, Schedule-I page 4 of 4 (PDF page 40)
 when sign shows "LESCO" then boost city Lahore by 0.6
 when sign shows "LESCO" then boost city Kasur by 0.6
 when sign shows "LESCO" then boost city Okara by 0.6
 when sign shows "LESCO" then boost city Sheikhpura by 0.6
 # IESCO: https://nepra.org.pk/licensing/Licences/Distribution/LAD-02%20IESCO/Distribution%20Licence%20of%20IESCO%2006.04.2023.PDF, Schedule-I page 4 of 4 (PDF page 39)
-when sign shows "IESCO" then boost city Islamabad by 0.6
+when sign shows "IESCO" then boost province "Islamabad Capital Territory" by 0.6
 when sign shows "IESCO" then boost city Rawalpindi by 0.6
 when sign shows "IESCO" then boost city Chakwal by 0.6
 when sign shows "IESCO" then boost city Jhelum by 0.6
@@ -207,3 +208,90 @@ when sign shows "HAZECO" then boost city Abbottabad by 0.6
 # K-Electric: https://nepra.org.pk/licensing/Licences/Distribution/K-Electric/LAD-01%20KE%20DISTRIBUTION%20LICENCE%2019-01-2024%201004-24.PDF, Schedule-I page 4 of 4 (PDF page 47)
 when sign shows "K-Electric" then boost city Karachi by 0.6
 when sign shows "K-Electric" then boost city Lasbela by 0.6
+# GEPCO: https://nepra.org.pk/licensing/Distribution%20XWDISCOs.php, Area Served
+when sign shows "GEPCO" then boost city Gujranwala by 0.6
+when sign shows "GEPCO" then boost city Hafizabad by 0.6
+when sign shows "GEPCO" then boost city Sialkot by 0.6
+when sign shows "GEPCO" then boost city Narowal by 0.6
+when sign shows "GEPCO" then boost city Gujrat by 0.6
+when sign shows "GEPCO" then boost city "Mandi Bahauddin" by 0.6
+# FESCO: https://nepra.org.pk/licensing/Distribution%20XWDISCOs.php, Area Served
+when sign shows "FESCO" then boost city Faisalabad by 0.6
+when sign shows "FESCO" then boost city Sargodha by 0.6
+when sign shows "FESCO" then boost city Mianwali by 0.6
+when sign shows "FESCO" then boost city Khushab by 0.6
+when sign shows "FESCO" then boost city Jhang by 0.6
+when sign shows "FESCO" then boost city Bhakkar by 0.6
+when sign shows "FESCO" then boost city "Toba Tek Singh" by 0.6
+# MEPCO: https://nepra.org.pk/licensing/Licences/Distribution/XW-DISCOs/2023/LAD-06%20DISTRIUTION%20LICENCE%20OF%20MEPCO%2009-05-2023%2010502-22.PDF, Schedule-I page 4 of 4 (PDF page 41) map legend
+when sign shows "MEPCO" then boost city Bahawalnagar by 0.6
+when sign shows "MEPCO" then boost city Bahawalpur by 0.6
+when sign shows "MEPCO" then boost city "Dera Ghazi Khan" by 0.6
+when sign shows "MEPCO" then boost city Khanewal by 0.6
+when sign shows "MEPCO" then boost city Layyah by 0.6
+when sign shows "MEPCO" then boost city Lodhran by 0.6
+when sign shows "MEPCO" then boost city Multan by 0.6
+when sign shows "MEPCO" then boost city Muzaffargarh by 0.6
+when sign shows "MEPCO" then boost city Pakpattan by 0.6
+when sign shows "MEPCO" then boost city "Rahim Yar Khan" by 0.6
+when sign shows "MEPCO" then boost city Rajanpur by 0.6
+when sign shows "MEPCO" then boost city Sahiwal by 0.6
+when sign shows "MEPCO" then boost city Vihari by 0.6
+# PESCO: https://nepra.org.pk/licensing/Distribution%20XWDISCOs.php, Area Served
+when sign shows "PESCO" then boost city Khyber by 0.6
+when sign shows "PESCO" then boost city Swabi by 0.6
+when sign shows "PESCO" then boost city Swat by 0.6
+when sign shows "PESCO" then boost city Mardan by 0.6
+when sign shows "PESCO" then boost city Bannu by 0.6
+when sign shows "PESCO" then boost city "Dera Ismail Khan" by 0.6
+when sign shows "PESCO" then boost city Peshawar by 0.6
+when sign shows "PESCO" then boost city Charsadda by 0.6
+when sign shows "PESCO" then boost city Nowshera by 0.6
+when sign shows "PESCO" then boost city Tank by 0.6
+when sign shows "PESCO" then boost city Karak by 0.6
+when sign shows "PESCO" then boost city "Lakki Marwat" by 0.6
+when sign shows "PESCO" then boost city Hangu by 0.6
+when sign shows "PESCO" then boost city Kohat by 0.6
+when sign shows "PESCO" then boost city Buner by 0.6
+when sign shows "PESCO" then boost city "Upper Dir" by 0.6
+when sign shows "PESCO" then boost city "Lower Dir" by 0.6
+when sign shows "PESCO" then boost city Shangla by 0.6
+when sign shows "PESCO" then boost city Chitral by 0.6
+when sign shows "PESCO" then boost city Malakand by 0.6
+# SEPCO: https://nepra.org.pk/licensing/Distribution%20XWDISCOs.php, Area Served
+when sign shows "SEPCO" then boost city Sukkur by 0.6
+when sign shows "SEPCO" then boost city Ghotki by 0.6
+when sign shows "SEPCO" then boost city Khairpur by 0.6
+when sign shows "SEPCO" then boost city Kashmore by 0.6
+when sign shows "SEPCO" then boost city Jacobabad by 0.6
+when sign shows "SEPCO" then boost city Shikarpur by 0.6
+when sign shows "SEPCO" then boost city "Qambar Shahdadkot" by 0.6
+when sign shows "SEPCO" then boost city Dadu by 0.6
+when sign shows "SEPCO" then boost city Jamshoro by 0.6
+when sign shows "SEPCO" then boost city "Naushehro Feroze" by 0.6
+when sign shows "SEPCO" then boost city Nawabshah by 0.6
+when sign shows "SEPCO" then boost city "Rahim Yar Khan" by 0.6
+# HESCO: https://nepra.org.pk/licensing/Distribution%20XWDISCOs.php, Area Served (all Sindh except the districts listed there; see the note above)
+when sign shows "HESCO" then boost city Badin by 0.6
+when sign shows "HESCO" then boost city Hyderabad by 0.6
+when sign shows "HESCO" then boost city Jamshoro by 0.6
+when sign shows "HESCO" then boost city Matiari by 0.6
+when sign shows "HESCO" then boost city Mirpurkhas by 0.6
+when sign shows "HESCO" then boost city "Naushehro Feroze" by 0.6
+when sign shows "HESCO" then boost city Nawabshah by 0.6
+when sign shows "HESCO" then boost city Sanghar by 0.6
+when sign shows "HESCO" then boost city "Tando Allahyar" by 0.6
+when sign shows "HESCO" then boost city "Tando Muhammad Khan" by 0.6
+when sign shows "HESCO" then boost city Tharparkar by 0.6
+when sign shows "HESCO" then boost city Thatta by 0.6
+when sign shows "HESCO" then boost city Umerkot by 0.6
+# QESCO: https://nepra.org.pk/licensing/Distribution%20XWDISCOs.php, Area Served
+when sign shows "QESCO" then boost province Balochistan by 0.6
+# TESCO: https://nepra.org.pk/licensing/Distribution%20XWDISCOs.php, Area Served
+when sign shows "TESCO" then boost city Bajaur by 0.6
+when sign shows "TESCO" then boost city Mohmand by 0.6
+when sign shows "TESCO" then boost city Khyber by 0.6
+when sign shows "TESCO" then boost city Orakzai by 0.6
+when sign shows "TESCO" then boost city Kurram by 0.6
+when sign shows "TESCO" then boost city "North Waziristan" by 0.6
+when sign shows "TESCO" then boost city "South Waziristan" by 0.6
