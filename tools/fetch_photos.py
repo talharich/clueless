@@ -7,8 +7,9 @@ Sources:
 
 Where: sample points spread over every district in data/places.json, using data/towns.json (a few
 towns per district, chosen by a stable hash) or the district's centre when it has no towns. Around
-each point it takes up to N Mapillary photos (at most one per capture sequence, no panoramas) and
-up to M Wikimedia photos (within 5 km).
+each point it takes up to N Mapillary photos (at most one per capture sequence, no panoramas).
+Wikimedia is slower (about 10 s a search), so it is searched only at each district's first point,
+for up to M photos within 5 km.
 
 Writes, into data/photos/ (never committed):
   <source>/<id>.jpg   the photo (Mapillary 1024 px thumbnail, Wikimedia 1024 px wide)
@@ -19,7 +20,7 @@ Writes, into data/photos/ (never committed):
 The split is by sample point (about one in five points is "test"), so nearby photos of the same
 street never end up on both sides. Run it again to add more; files already there are kept.
 
-Run:  python fetch_photos.py [--points-per-district 3] [--mapillary 2] [--wikimedia 1]
+Run:  python fetch_photos.py [--points-per-district 3] [--mapillary 2] [--wikimedia 2]
 """
 
 from __future__ import annotations
@@ -260,7 +261,7 @@ def _write_csv(path: Path, columns: list[str], rows: list[dict]):
 
 
 def run(data_dir: Path, out_dir: Path, web, per_district_points: int, mapillary_per_point: int,
-        wikimedia_per_point: int, sources=("mapillary", "wikimedia"), token: str = "", progress: bool = True,
+        wikimedia_per_district: int, sources=("mapillary", "wikimedia"), token: str = "", progress: bool = True,
         log=print) -> Summary:
     data_dir, out_dir = Path(data_dir), Path(out_dir)
     places = json.loads((data_dir / "places.json").read_text(encoding="utf-8"))
@@ -274,6 +275,7 @@ def run(data_dir: Path, out_dir: Path, web, per_district_points: int, mapillary_
     have = {r["id"] for r in manifest}
     used_sequences = {r["sequence"] for r in truth.values() if r.get("sequence")}
     failed = 0
+    wikimedia_done: set[str] = set()
 
     def keep(rec: Record, point: SamplePoint):
         nonlocal failed
@@ -312,17 +314,18 @@ def run(data_dir: Path, out_dir: Path, web, per_district_points: int, mapillary_
             except Exception as e:
                 failed += 1
                 log(f"  Mapillary failed near {point.key}: {e}")
-        if "wikimedia" in sources and wikimedia_per_point > 0:
+        if "wikimedia" in sources and wikimedia_per_district > 0 and point.district not in wikimedia_done:
+            wikimedia_done.add(point.district)
             try:
                 reply = web.json(WIKIMEDIA_URL, {
                     "action": "query", "format": "json", "generator": "geosearch",
-                    "ggscoord": f"{point.lat}|{point.lon}", "ggsradius": WIKIMEDIA_RADIUS_M, "ggslimit": 30,
+                    "ggscoord": f"{point.lat}|{point.lon}", "ggsradius": WIKIMEDIA_RADIUS_M, "ggslimit": 20,
                     "ggsnamespace": 6, "prop": "imageinfo|coordinates", "iiprop": "url|mime|size|extmetadata",
                     "iiurlwidth": 1024})
                 pages = (reply.get("query") or {}).get("pages") or {}
                 taken = 0
                 for page_id in sorted(pages, key=lambda k: int(k) if str(k).lstrip("-").isdigit() else 0):
-                    if taken >= wikimedia_per_point:
+                    if taken >= wikimedia_per_district:
                         break
                     rec = wikimedia_record(pages[page_id], str(page_id))
                     if rec is not None and rec.id not in have:
@@ -361,7 +364,7 @@ def main(argv=None) -> int:
     parser.add_argument("--out-dir", type=Path, default=ROOT / "data" / "photos")
     parser.add_argument("--points-per-district", type=int, default=3)
     parser.add_argument("--mapillary", type=int, default=2, help="photos per sample point")
-    parser.add_argument("--wikimedia", type=int, default=1, help="photos per sample point")
+    parser.add_argument("--wikimedia", type=int, default=2, help="photos per district")
     parser.add_argument("--no-progress", action="store_true")
     args = parser.parse_args(argv)
     token = mapillary_token()

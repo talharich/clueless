@@ -107,7 +107,8 @@ HAZECO and K-Electric are in it so far; the other companies' licences were not f
 - **Wikimedia Commons:** only CC BY, CC BY-SA, CC0 and public-domain JPEGs, at least 1000 px wide.
 
 It samples a few towns in every district (`data/towns.json`), or the district centre when there are
-none, and takes at most one Mapillary photo per capture sequence. It writes two files:
+none, and takes at most one Mapillary photo per capture sequence. Wikimedia's search is slow
+(about 10 s), so it is searched once per district, at the district's first point. It writes two files:
 
 - `photos.csv` holds what may be shown: id, file, source, licence, author, page, date and split. It
   has **no location**.
@@ -118,7 +119,7 @@ way two photos of the same street can't end up on both sides. Tune thresholds on
 look at `test` until the final run.
 
 ```
-.venv\Scripts\python fetch_photos.py --points-per-district 3 --mapillary 2 --wikimedia 1
+.venv\Scripts\python fetch_photos.py --points-per-district 3 --mapillary 2 --wikimedia 2
 ```
 
 Run it again to add more: files already downloaded are kept. When sharing results, credit each

@@ -147,7 +147,7 @@ class TestRun:
         web = FakeWeb([mly("1", "S1"), mly("2", "S2", lat=10, lon=10)], {"7": wiki("File:Mall Road.jpg")})
         out = tmp_path / "photos"
 
-        summary = fp.run(tmp_path, out, web, per_district_points=1, mapillary_per_point=2, wikimedia_per_point=1,
+        summary = fp.run(tmp_path, out, web, per_district_points=1, mapillary_per_point=2, wikimedia_per_district=1,
                          sources=("mapillary", "wikimedia"), progress=False)
 
         manifest = list(csv.DictReader(open(out / "photos.csv", encoding="utf-8")))
@@ -160,7 +160,7 @@ class TestRun:
         assert summary.kept == len(manifest)
 
         before = len(web.downloads)
-        fp.run(tmp_path, out, web, per_district_points=1, mapillary_per_point=2, wikimedia_per_point=1,
+        fp.run(tmp_path, out, web, per_district_points=1, mapillary_per_point=2, wikimedia_per_district=1,
                sources=("mapillary", "wikimedia"), progress=False)
         assert len(web.downloads) == before   # files already there are not fetched again
         assert len(list(csv.DictReader(open(out / "photos.csv", encoding="utf-8")))) == len(manifest)
@@ -177,6 +177,6 @@ class TestCallBudget:
         web = FakeWeb([], {})
         # Lahore has 2 points (towns), Kasur and Islamabad 1 each (centres)
         fp.run(tmp_path, tmp_path / "photos", web, per_district_points=2, mapillary_per_point=1,
-               wikimedia_per_point=1, sources=("mapillary", "wikimedia"), progress=False)
+               wikimedia_per_district=1, sources=("mapillary", "wikimedia"), progress=False)
         assert sum("mapillary" in u for u in web.calls) == 4
         assert sum("wikimedia" in u for u in web.calls) == 3
