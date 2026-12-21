@@ -7,13 +7,15 @@ JSON, other errors give 502). What differs:
   minute, and one photo is about 2,300 tokens. A 429 that names "requests per day" means the day
   is used up: answer 503 and make no call until the next UTC day. A 429 for tokens per minute
   only means "not this minute": 503 now, try again on the next photo. The server spaces calls
-  20 seconds apart for Groq (SIGN_MIN_INTERVAL_S), so the minute limit is rarely hit.
+  25 seconds apart for Groq (SIGN_MIN_INTERVAL_S), so the minute limit is rarely hit; if Groq
+  says it clears within MAX_SHORT_WAIT_S, the reader waits that long and asks the same model once more.
 - Image size. Groq takes base64 images of at most 4 MB, so a photo bigger than MAX_IMAGE_BYTES
   is sent as a smaller JPEG: at most MAX_SIDE pixels on its long side, then lower quality,
   then smaller again until it fits.
 """
 
 import io
+import re
 
 import httpx
 from PIL import Image
@@ -23,6 +25,8 @@ from .openrouter_reader import REQUEST_TIMEOUT_S, ChatCompletionsReader
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 MAX_IMAGE_BYTES = 2_800_000   # raw bytes; base64 makes it about 3.7 MB, under Groq's 4 MB
 MAX_SIDE = 2048
+MAX_SHORT_WAIT_S = 5.0     # a per-minute limit that clears sooner than this is waited out, once
+_TRY_AGAIN = re.compile(r"try again in (?:(\d+)m)?(\d+(?:\.\d+)?)(ms|s)\b")
 
 
 class GroqReader(ChatCompletionsReader):
@@ -40,6 +44,15 @@ class GroqReader(ChatCompletionsReader):
     daily_tail = "Groq's free tier allows about 100 photos a day on a vision model"
     limited_lead = "every model in GROQ_MODELS is rate-limited right now"
     all_out_tail = "try again in a minute, or raise SIGN_MIN_INTERVAL_S"
+
+    def _short_wait(self, message: str) -> float | None:
+        """Groq says how long a per-minute limit lasts ("Please try again in 480ms"). If that is at
+        most MAX_SHORT_WAIT_S, wait it out (plus half a second) rather than failing the photo."""
+        m = _TRY_AGAIN.search(message)
+        if not m:
+            return None
+        seconds = float(m.group(2)) / (1000 if m.group(3) == "ms" else 1) + 60 * int(m.group(1) or 0)
+        return seconds + 0.5 if seconds <= MAX_SHORT_WAIT_S else None
 
     def _image_payload(self, image_bytes: bytes, mime_type: str) -> tuple[bytes, str]:
         """The image itself if it is at most MAX_IMAGE_BYTES, else a JPEG of it that is."""
