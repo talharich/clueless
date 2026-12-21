@@ -96,6 +96,35 @@ row is added to [reference_overrides.csv](reference_overrides.csv), with the rea
 distribution licences (Schedule-I), with the licence URL and page on every row. Only LESCO, IESCO,
 HAZECO and K-Electric are in it so far; the other companies' licences were not found online.
 
+## Photos for training and testing
+
+`fetch_photos.py` downloads openly licensed, geotagged photos from all over Pakistan into
+`data/photos/` (never committed):
+
+- **Mapillary:** street-level photos, CC BY-SA 4.0, with faces and number plates already blurred by
+  Mapillary. It needs `MAPILLARY_ACCESS_TOKEN`, taken from the environment or `model-server/.env`.
+  Without it, only Wikimedia is used.
+- **Wikimedia Commons:** only CC BY, CC BY-SA, CC0 and public-domain JPEGs, at least 1000 px wide.
+
+It samples a few towns in every district (`data/towns.json`), or the district centre when there are
+none, and takes at most one Mapillary photo per capture sequence. Wikimedia's search is slow
+(about 10 s), so it is searched once per district, at the district's first point. It writes two files:
+
+- `photos.csv` holds what may be shown: id, file, source, licence, author, page, date and split. It
+  has **no location**.
+- `ground-truth.csv` holds where each photo was taken. Only the evaluator reads it.
+
+About one sample point in five is the test set, and all photos from one point share its split. That
+way two photos of the same street can't end up on both sides. Tune thresholds on `train` only; never
+look at `test` until the final run.
+
+```
+.venv\Scripts\python fetch_photos.py --points-per-district 3 --mapillary 2 --wikimedia 2
+```
+
+Run it again to add more: files already downloaded are kept. When sharing results, credit each
+photo's author and licence (both are in `photos.csv`).
+
 ## Tests
 
 ```
