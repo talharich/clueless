@@ -158,8 +158,10 @@ class TestBuild:
     def test_post_rules(self, built):
         _, out = built
         rules = (out / "rules" / "reference.rules").read_text(encoding="utf-8")
-        assert ('when sign matches pattern "(?<![0-9])(54000|54001|54810)(?![0-9])" then boost city Lahore by 0.6'
+        # non-delivery office codes (54810 here) are kept in the table but make no rule
+        assert ('when sign matches pattern "(?<![0-9])(54000|54001)(?![0-9])" then boost city Lahore by 0.6'
                 in rules)
+        assert "54810" not in rules
         assert 'pattern "(?<![0-9])(47850|47851)(?![0-9])" then boost city Rawalpindi by 0.6' in rules
         assert "11111" not in rules
         assert "\\" not in rules
