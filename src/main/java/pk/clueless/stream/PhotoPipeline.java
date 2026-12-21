@@ -247,7 +247,7 @@ public final class PhotoPipeline {
             lock.tryLock(voter.vote(found, rules, mapFactory));
             Verdict verdict = lock.get().orElseThrow();
             List<String> fired = found.outcome().fired().stream().map(FiredRule::explanation).toList();
-            return new PhotoResult(photo.id(), verdict, warnings, fired);
+            return new PhotoResult(photo.id(), verdict, warnings, fired, found.allClues());
         } catch (RuntimeException e) {
             // one bad photo must not stop the batch
             warnings.add("processing failed: " + e);
