@@ -219,3 +219,9 @@ class TestConstruction:
         reader = OpenRouterReader(FakeOpenRouter({}).client(), models, fast_limiter())
         models.append(C)
         assert reader.models == (A, B)
+
+
+def test_openrouter_requests_set_no_output_token_cap():
+    client, router = app_with({MODELS[0]: [ok(reply())]})
+    client.post("/read-signs", json={"image": tiny_png()})
+    assert "max_tokens" not in json.loads(router.requests[0].content)

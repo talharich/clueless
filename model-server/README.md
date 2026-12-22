@@ -54,13 +54,13 @@ With the reading cache, each photo costs one request once, so about 100 new phot
 
 ### Gemini
 
-`SIGN_READER=gemini` uses Google Gemini with a JSON schema. Set `GEMINI_API_KEY`; its Google project needs Gemini API access. On a bad reply it retries once on the same model, then answers `502`. If Google refuses the call (for example `403` because the project needs billing, or `429` for quota), it answers `502` straight away with Google's reason in `detail`.
+`SIGN_READER=gemini` uses Google Gemini with a JSON schema. Set `GEMINI_API_KEY`; its Google project needs Gemini API access. On a bad reply it retries once on the same model, then answers `502`. If Google refuses the call (for example `403` because the project needs billing, or `429` for quota), it answers `502` straight away with Google's reason in `detail`. A busy (`503` "high demand") or rate-limited (`429`) Gemini is answered `503`: try again later. Each call has a 60 s time limit and at most one retry, so a busy model can't hold a request for minutes. If the default model is busy, pick another with `GEMINI_MODEL` (on 23 December 2026 `gemini-3.1-flash-lite` answered while `gemini-3.8-flash` was busy).
 
 ## Province classifier
 
 `POST /province-scores` (body `{"image": ...}`) answers one probability per province, adding up to 1. The scores come from a small classifier trained on CLIP image features of the **training photos** fetched by `tools/fetch_photos.py` at the repo root. If no classifier has been trained, it answers `503`, and the Java looks-like agent falls back to the old zero-shot labels.
 
-Why: asking CLIP how well "a street in Punjab, Pakistan" fits a photo was right only 29% of the time on the training photos, while always answering the most common province gets 47%. The trained classifier gets 62% on photos it never saw, and 93% when it is at least 70% sure.
+Why: asking CLIP how well "a street in Punjab, Pakistan" fits a photo was right only 29% of the time on the training photos, while always answering the most common province gets 47%. The trained classifier gets 54 of 77 validation photos right (70%; always answering Sindh gets 55% there), and 28 of 30 (93%) when it is at least 70% sure. These are after `tools/photo_check.py` removed photos that show no place (see `tools/README.md`).
 
 Train it (about a minute) from this folder, after fetching photos:
 
@@ -81,7 +81,7 @@ Nothing clears the cache, not even a restart. Entries stay until you delete them
 These are asked for in the prompt and enforced again in code on every reply:
 
 - Nothing about people. The reply has no field for people or faces, and any extra field the model adds is dropped.
-- Number plates: only the city or region is kept. Plate numbers are stripped from `plate_cities`, and a sign that is only a plate number is dropped.
+- Number plates: only the city or region is kept. Plate numbers are stripped from `plate_cities`, and a sign that is only a plate number is dropped, unless it is an election constituency code from a poster (`NA`, `PP`, `PS`, `PK` or `PB` and up to three digits, such as `NA-125`). The prompt asks for posters, banners, billboards and wall paintings as well as signs.
 - Phone numbers: runs of 7 or more digits are cut out of sign text, and `phone_codes` keeps only area codes (0 and 2 to 4 digits) like `042` or `05828`.
 - Names of private people can't be spotted reliably in code, so that rule is in the prompt only.
 

@@ -97,6 +97,36 @@ distribution licensing page for GEPCO, FESCO, PESCO, HESCO, SEPCO, QESCO and TES
 territory maps in the licences (Schedule-I) for LESCO, IESCO, HAZECO, K-Electric and MEPCO. Every
 row has its source and page; the notes at the top of the file say how each list was read.
 
+## Election constituency codes on posters
+
+Election posters and banners show a constituency code, such as `NA-125` (National Assembly) or
+`PP-160`, `PS-12`, `PK-30`, `PB-5` (the Punjab, Sindh, Khyber Pakhtunkhwa and Balochistan
+assemblies), and each code belongs to a district. `build_constituencies.py` turns them into
+`reference/constituencies.csv` and `rules/constituencies.rules` (one rule per code and district, at
+0.6, like a district name on a sign).
+
+The source is the Election Commission of Pakistan's final delimitation of 30 November 2023. Its own
+Form-7 lists are scanned images that a script cannot read, so the script reads Wikipedia's
+"List of constituencies of Pakistan", which follows them. Save the page with its revision number:
+
+```
+curl -o constituencies.json "https://en.wikipedia.org/w/api.php?action=parse&page=List_of_constituencies_of_Pakistan&prop=wikitext|revid&format=json&formatversion=2"
+.venv\Scripts\python build_constituencies.py --wikipedia constituencies.json
+```
+
+The district comes from the constituency's name ("Lahore-IX"; "-cum-" joins several districts) and
+is placed like the phone code areas. [constituency_overrides.csv](constituency_overrides.csv) holds
+reviewed spellings and districts newer than the place tree, each given the tree district its main
+town lies in. Names that still cannot be placed get no rule and are printed, and so does a code the
+page lists under two names. In the 22 December 2026 build, 846 of 852 constituencies were placed (863
+rules); Kolai Palas, Sherani and Washuk have no town in the OpenStreetMap list to place them by, and
+PS-45 appears under two names. The page has no PS-40 and no PK-21, 94 to 96, 103 or 104.
+
+Codes changed with the 2023 delimitation, so a poster left over from 2018 can point to the wrong
+district; that is one reason the strength is moderate. The sign reader is asked for posters and keeps
+a bare code like `NA-125` (it would otherwise be dropped as a number plate). Readings cached before
+that change were made without asking for posters: delete them from `data/cache/signs/` to read again.
+
 ## Photos for training and testing
 
 `fetch_photos.py` downloads openly licensed, geotagged photos from all over Pakistan into
@@ -125,6 +155,38 @@ look at `test` until the final run.
 
 Run it again to add more: files already downloaded are kept. When sharing results, credit each
 photo's author and licence (both are in `photos.csv`).
+
+### Only ground-level photos of places
+
+A geotagged photo near a sample point is not always a view of that place. NASA astronaut photos
+carry the point on the ground below the space station, and selfies, portraits, paintings, close-ups
+and rooms carry wherever the camera was. None of them can be located from what they show, and
+photos of people are not ours to process. `photo_check.py` keeps only ground-level views of streets,
+roads, buildings and landscapes:
+
+1. NASA astronaut photos (files named `ISSnnn-E-...`, credited to the Earth Science and Remote
+   Sensing Unit) are rejected from their metadata alone.
+2. For the rest, CLIP (the model server's `/looks-like`) scores the photo against ground-level
+   labels and reject labels (space, person, indoors, object or art, blank, sky only). The photo is
+   kept when the ground-level labels get at least half the score.
+
+`fetch_photos.py` checks every new photo this way, so start the model server first (or pass
+`--model-server URL`). To check a set fetched before the check existed, every split at once so
+nobody has to look at the test photos:
+
+```
+.venv\Scripts\python photo_check.py --dry-run --report check.csv   # report only
+.venv\Scripts\python photo_check.py                                # remove the rejected photos
+```
+
+Rejected photos leave `photos.csv` and `ground-truth.csv`, their files are deleted, and they are
+listed in `rejected.csv` (id, split, source, reason), so the fetcher never takes them again.
+Retrain the province classifier afterwards (see `model-server/README.md`): that also rebuilds
+`data/photos/validation/`.
+
+On the 278 training photos of December 2026, checked by eye, it caught 39 of the 42 that show no
+place (missed: a shrine interior, a man seen from behind in a field, a blurred wall) and wrongly
+rejected 3 of the 231 good ones (a harbour, a covered bazaar, a blossoming tree).
 
 ## Tests
 

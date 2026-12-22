@@ -9,7 +9,8 @@ Ethics rules, asked for in the prompt and enforced again in code on the reply:
 - nothing about people: the reply schema has no field for people or faces, and any extra
   field the model adds is dropped;
 - number plates: only the city or region part is kept; plate numbers are stripped from
-  plate_cities, and a sign whose whole text looks like a plate number is dropped;
+  plate_cities, and a sign whose whole text looks like a plate number is dropped, unless it is an
+  election constituency code (NA, PP, PS, PK or PB and up to three digits, as on posters);
 - long digit runs (phone numbers and similar) are cut out of sign text; phone_codes keeps
   only area codes (0 and 2 to 4 digits) such as "042".
 Code cannot reliably spot a private person's name in free text, so that rule is enforced
@@ -24,7 +25,9 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 PROMPT = """You read public signs in a photo taken somewhere in Pakistan, to help work out the place.
 Return ONLY JSON matching the schema:
-- signs: every readable sign, shop board, street name or notice. text_original is the text as written,
+- signs: every readable sign, shop board, poster, banner, billboard, wall painting, street name or notice.
+  Election posters often show a constituency code such as NA-125, PP-160, PS-12, PK-30 or PB-5: keep
+  it in the sign text exactly as written. text_original is the text as written,
   text_latin is the same text in Latin letters (transliterate Urdu, Sindhi, Pashto etc.), script is the
   script it is written in (for example Urdu, Sindhi, Pashto, English).
 - phone_codes: landline area codes visible on signs, for example "042". Codes only, never full numbers.
@@ -50,6 +53,9 @@ RESPONSE_SCHEMA = {
 # Pakistani plates look like "LEA-1234", "ICT 5678", "LHR 12": 1-4 letters, optional dash/space, 1-4 digits
 _PLATE = re.compile(r"\b[A-Za-z]{1,4}\s?-?\s?\d{1,4}\b")
 _ONLY_PLATE = re.compile(r"^\s*[A-Z]{2,4}\s?-?\s?\d{2,4}\s*$")
+# constituency codes on election posters: National Assembly (NA) and the Punjab, Sindh, KP and
+# Balochistan assemblies (PP, PS, PK, PB); the highest number is PP-297
+_CONSTITUENCY = re.compile(r"^\s*(NA|PP|PS|PK|PB)\s?-?\s?\d{1,3}\s*$")
 _LONG_DIGITS = re.compile(r"\+?\d[\d\s-]{5,}\d")  # 7 or more digits, maybe split by spaces or dashes
 _AREA_CODE = re.compile(r"^0\d{2,4}$")  # PTCL codes are 2 to 4 digits after the 0
 
@@ -125,11 +131,16 @@ def parse_reply(text: str | None) -> SignsReply:
     raise UnusableReply("reply was not valid JSON in the expected shape")
 
 
+def _only_plate(text: str) -> bool:
+    """True if the whole text looks like a number plate and is not an election constituency code."""
+    return bool(_ONLY_PLATE.match(text)) and not _CONSTITUENCY.match(text)
+
+
 def clean(reply: SignsReply) -> dict:
     """Applies the privacy rules to a parsed reply and returns plain JSON-ready data."""
     signs = []
     for s in reply.signs:
-        if _ONLY_PLATE.match(s.text_latin) or _ONLY_PLATE.match(s.text_original):
+        if _only_plate(s.text_latin) or _only_plate(s.text_original):
             continue  # a bare plate number is not a sign
         latin = _tidy(_LONG_DIGITS.sub("", s.text_latin))
         original = _tidy(_LONG_DIGITS.sub("", s.text_original))

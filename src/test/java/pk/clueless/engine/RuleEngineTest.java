@@ -995,6 +995,32 @@ class RuleEngineTest {
 
     @Nested
     class CoreRulesFile {
+        /** True if the Islamabad sector rule of the real core.rules fires for this sign. */
+        private boolean sectorRuleFires(String signText) throws IOException {
+            List<Rule> core = RuleFileParser.parse(Path.of("rules", "core.rules")).rules();
+            EngineOutcome out = engine.apply(core, List.of(sign(signText)), new FakeGuessMap(places), places);
+            return out.fired().stream().anyMatch(f -> f.explanation().contains("sign matches pattern")
+                    && f.explanation().contains("boost city Islamabad"));
+        }
+
+        @Test
+        void sectorCodesStillPointToIslamabad() throws IOException {
+            assertTrue(sectorRuleFires("Street 5, G-9/4"));
+            assertTrue(sectorRuleFires("F-7 Markaz"));
+            assertTrue(sectorRuleFires("street 5, g-9/4"));
+            assertTrue(sectorRuleFires("Sector I-8"));
+            assertTrue(sectorRuleFires("E-11"));
+        }
+
+        @Test
+        void unionCouncilAndHouseNumbersAreNotSectors() throws IOException {
+            // "UC-46" on a Rawalpindi election poster boosted Islamabad through its "C-46"
+            assertFalse(sectorRuleFires("UC-46"));
+            assertFalse(sectorRuleFires("UC 46"));
+            assertFalse(sectorRuleFires("PC-1 Hotel"));
+            assertFalse(sectorRuleFires("House B-123, Block 13"));
+        }
+
         @Test
         void cdaSignAndSectorCodePointToIslamabad() throws IOException {
             ParseResult parsed = RuleFileParser.parse(Path.of("rules", "core.rules"));
@@ -1039,6 +1065,34 @@ class RuleEngineTest {
             assertEquals("Islamabad", path.get(1).place());
             assertEquals(Level.CITY, path.get(1).level());
             assertEquals(1.0, path.get(1).share(), EPS); // ICT has one city
+        }
+    }
+
+    /** The real constituencies.rules file. Partitions: a code on a poster | codes that only look close. */
+    @Nested
+    class ConstituenciesFile {
+        private List<Rule> constituencies() throws IOException {
+            ParseResult parsed = RuleFileParser.parse(Path.of("rules", "constituencies.rules"));
+            assertFalse(parsed.hasErrors());
+            return parsed.rules();
+        }
+
+        private boolean pointsToLahore(String signText) throws IOException {
+            EngineOutcome out = engine.apply(constituencies(), List.of(sign(signText)), new FakeGuessMap(places), places);
+            return out.fired().stream().anyMatch(f -> f.explanation().contains("boost city Lahore"));
+        }
+
+        @Test
+        void na125OnAPosterPointsToLahore() throws IOException {
+            assertTrue(pointsToLahore("Vote for NA-125"));
+            assertTrue(pointsToLahore("NA 125"));
+        }
+
+        @Test
+        void codesThatOnlyLookCloseDoNot() throws IOException {
+            assertFalse(pointsToLahore("NA-1250"));
+            assertFalse(pointsToLahore("NA-12"));
+            assertFalse(pointsToLahore("DNA-125"));
         }
     }
 }
