@@ -28,7 +28,7 @@ public record PhotoSet(List<Entry> entries) {
      * @param author   who took it, for credits
      * @param pageUrl  the photo's page at its source, for credits
      * @param captured when it was taken (yyyy-mm-dd) or ""
-     * @param split    train or test
+     * @param split    train, validation or test
      */
     public record Entry(String id, Path file, String source, String licence, String author, String pageUrl,
                         String captured, String split) {
@@ -49,7 +49,7 @@ public record PhotoSet(List<Entry> entries) {
     }
 
     /** The splits {@link #photos} accepts. */
-    public static final List<String> SPLITS = List.of("train", "test", "all");
+    public static final List<String> SPLITS = List.of("train", "validation", "test", "all");
 
     private static final List<String> COLUMNS = List.of("id", "file", "source", "licence", "author", "page_url",
             "captured", "split");
@@ -91,7 +91,7 @@ public record PhotoSet(List<Entry> entries) {
     /**
      * The photos of one split, as the system sees them: id and file only.
      *
-     * @param split train, test or all
+     * @param split train, validation, test or all
      * @param limit the most photos to return, 0 or more. When it is smaller than the split, the
      *              photos are a stable spread over the whole split (the lowest {@link #spreadKey}),
      *              not the first ids, which can cluster by source or district.
