@@ -6,10 +6,16 @@
 <title>Clueless: where in Pakistan was this taken?</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <style>
+  /* Colours of a printed topographic sheet: black ink on cream paper, with the
+     classic survey inks for the three kinds of evidence (blue, green, brown)
+     and survey red for marks the system makes itself. */
   :root {
-    --bg: #f6f7f9; --card: #fff; --ink: #1d2433; --muted: #5f6b7a; --line: #e3e7ed;
-    --accent: #1f6feb; --locked: #1a7f37; --partial: #9a6700; --unknown: #57606a; --refused: #cf222e;
-    --text: #1f6feb; --look: #8250df; --map: #bc4c00;
+    --paper: #f1ece1; --paper-2: #e9e2d3; --paper-3: #ded5c2;
+    --ink: #1c1b18; --ink-2: #47433b; --faint: #857e70; --rule: #cbc1ab; --rule-2: #b3a78d;
+    --red: #b3321d; --red-wash: rgba(179, 50, 29, .08);
+    --text: #1d4f8a; --look: #2f6a3b; --map: #9c5518;
+    --bg: var(--paper); --card: var(--paper); --muted: var(--faint); --line: var(--rule);
+    --accent: var(--ink); --locked: var(--red); --partial: var(--map); --unknown: var(--faint); --refused: var(--red);
   }
   * { box-sizing: border-box; }
   body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
