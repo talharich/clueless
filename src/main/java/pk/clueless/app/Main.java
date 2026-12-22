@@ -1,14 +1,19 @@
 package pk.clueless.app;
 
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.PrintStream;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.stream.Stream;
@@ -55,15 +60,30 @@ public final class Main {
     }
 
     /**
-     * Runs the command line and exits with its code.
+     * Runs the command line and exits with its code. Output and errors are written as UTF-8, so
+     * Urdu sign text is not turned into "?" by the console's own code page (show it with a UTF-8
+     * terminal such as Git Bash, or run {@code chcp 65001} first in cmd or PowerShell).
      *
      * @param args the arguments, as described in the class comment
      */
     public static void main(String[] args) {
-        int code = run(args, System.out, System.err);
+        int code = run(args, utf8(new FileOutputStream(FileDescriptor.out)),
+                utf8(new FileOutputStream(FileDescriptor.err)));
         if (code != 0) {
             System.exit(code);
         }
+    }
+
+    /**
+     * A print stream that writes UTF-8 to a byte stream and flushes on every line.
+     *
+     * @param bytes where the bytes go; not null
+     * @return the stream; never null
+     * @throws NullPointerException if bytes is null
+     */
+    static PrintStream utf8(OutputStream bytes) {
+        return new PrintStream(Objects.requireNonNull(bytes, "bytes must not be null"), true,
+                StandardCharsets.UTF_8);
     }
 
     /**
