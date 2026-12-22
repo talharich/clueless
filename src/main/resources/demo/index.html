@@ -41,15 +41,25 @@
       radial-gradient(ellipse 38% 30% at 16% 20%, rgba(150, 100, 40, .14), transparent 70%),
       radial-gradient(ellipse 30% 40% at 80% 62%, rgba(150, 100, 40, .12), transparent 70%),
       radial-gradient(ellipse 28% 22% at 48% 92%, rgba(130, 85, 30, .1), transparent 70%),
-      radial-gradient(ellipse 24% 26% at 94% 10%, rgba(150, 100, 40, .1), transparent 70%),
-      repeating-conic-gradient(from 0deg at 82% 420px, rgba(85, 55, 25, .16) 0deg .09deg, transparent .09deg 11.25deg),
-      repeating-conic-gradient(from 5.6deg at 10% 1500px, rgba(85, 55, 25, .1) 0deg .09deg, transparent .09deg 11.25deg);
-    background-size: 256px 256px, 100% 100%, 100% 100%, 100% 100%, 100% 100%, auto, auto;
-    background-repeat: repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat;
+      radial-gradient(ellipse 24% 26% at 94% 10%, rgba(150, 100, 40, .1), transparent 70%);
+    background-size: 256px 256px, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+    background-repeat: repeat, no-repeat, no-repeat, no-repeat, no-repeat;
   }
   body {
     display: flow-root; margin: 0; min-height: 100vh; font: 17px/1.5 var(--sans); color: var(--ink);
     -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+  }
+  /* The rhumb lines of a portolan chart, 32 bearings from two compass points, on a layer of their
+     own between the parchment and the page. It ignores the pointer, and when motion is allowed the
+     script drifts it a few pixels against the mouse, like a loose tracing laid over the chart. */
+  .rhumbs {
+    position: fixed; inset: -16px; z-index: -1; pointer-events: none;
+    background:
+      repeating-conic-gradient(from 0deg at 80% 28%, rgba(85, 55, 25, .16) 0deg .09deg, transparent .09deg 11.25deg),
+      repeating-conic-gradient(from 5.6deg at 12% 84%, rgba(85, 55, 25, .1) 0deg .09deg, transparent .09deg 11.25deg);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .rhumbs { will-change: transform; transition: transform .7s cubic-bezier(.2, .7, .2, 1); }
   }
   /* The edges of the sheet darkened by age: one full-bleed radial wash, fixed to the window.
      Clicks pass straight through. */
@@ -332,6 +342,7 @@
 </style>
 </head>
 <body>
+<div class="rhumbs" aria-hidden="true"></div>
 <header class="titleblock">
   <!-- A compass rose: 32 ticks on the ring, the four winds as long half-inked points, the
        four half-winds shorter behind them, and north tipped in red. -->
@@ -452,6 +463,17 @@
       g.putImageData(img, 0, 0);
       document.documentElement.style.setProperty("--grain", "url(" + c.toDataURL() + ")");
     } catch (e) { /* no canvas: plain parchment */ }
+  })();
+  // Parallax for the rhumb lines, only while the reader allows motion: up to 7px against the mouse.
+  (function parallax() {
+    const layer = document.querySelector(".rhumbs"), motion = matchMedia("(prefers-reduced-motion: no-preference)");
+    let raf = 0, dx = 0, dy = 0;
+    window.addEventListener("mousemove", e => {
+      if (!layer || !motion.matches) return;
+      dx = (e.clientX / innerWidth - .5) * -14; dy = (e.clientY / innerHeight - .5) * -14;
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; layer.style.transform = "translate3d(" + dx.toFixed(1) + "px," + dy.toFixed(1) + "px,0)"; });
+    }, { passive: true });
+    motion.addEventListener("change", () => { if (!motion.matches && layer) layer.style.transform = ""; });
   })();
   const drop = $("drop"), input = $("file"), go = $("go");
   let chosen = null, map = null, layer = null;
