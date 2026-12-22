@@ -192,6 +192,15 @@
   .vpath.muted { font: italic 15px/1.5 var(--serif); }
   .vstep small { margin-left: 5px; font: 400 10.5px/1 var(--mono); color: var(--faint); vertical-align: 2px; }
   .vsep { margin: 0 10px; color: var(--rule-2); }
+  .clue .kind { display: block; font: 400 10.5px/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
+  .clue .val { font: 400 17px/1.35 var(--serif); }
+  .clue q { quotes: "\201C" "\201D"; }
+  .clue .to { margin: 0 8px; color: var(--faint); font-family: var(--sans); }
+  .clue .place { font-style: italic; }
+  .gauge { width: 150px; white-space: nowrap; text-align: right; vertical-align: middle; }
+  .gauge i { display: inline-block; width: 4px; height: 13px; margin-left: 3px; background: var(--rule); vertical-align: middle; }
+  .gauge i.f { background: currentColor; }
+  .gauge small { display: inline-block; width: 34px; font: 400 10.5px/1 var(--mono); color: var(--ink-2); vertical-align: middle; }
   .t-TEXT { color: var(--text); } .t-LOOK { color: var(--look); } .t-MAP { color: var(--map); }
   ul { margin: 0; padding-left: 18px; }
   li { margin: 3px 0; }
@@ -447,13 +456,19 @@
     if (!d.clues.length) { const tr = el("tr"); tr.append(el("td", "")); tr.append(el("td", "none", "muted")); clues.append(tr); }
     for (const c of d.clues) {
       const tr = el("tr"); tr.append(el("td", c.type, "t-" + c.type));
-      const td = el("td");
-      td.append(el("span", c.kind.toLowerCase().replace(/_/g, " ") + ": ", "muted"));
-      td.append(document.createTextNode(c.value + (c.place ? "  →  " + c.place : "")));
-      const bar = el("span", null, "bar t-" + c.type); bar.style.width = Math.max(4, c.strength * 60) + "px"; bar.title = "strength " + c.strength.toFixed(2);
-      td.append(bar);
+      const td = el("td", null, "clue");
+      td.append(el("span", c.kind.toLowerCase().replace(/_/g, " "), "kind"));
+      const v = el("span", null, "val"); v.append(el("q", c.value));
+      if (c.place) v.append(el("span", "\u2192", "to"), el("span", c.place, "place"));
+      td.append(v);
       if (c.ageYears != null) td.append(el("span", "  (map data " + c.ageYears.toFixed(1) + " years old)", "muted"));
-      tr.append(td); clues.append(tr);
+      // Strength as ten ticks, filled in the reader's ink.
+      const gauge = el("td", null, "gauge t-" + c.type);
+      const filled = Math.round(c.strength * 10);
+      for (let i = 0; i < 10; i++) gauge.append(el("i", null, i < filled ? "f" : ""));
+      gauge.append(el("small", c.strength.toFixed(2)));
+      gauge.title = "strength " + c.strength.toFixed(2);
+      tr.append(td, gauge); clues.append(tr);
     }
 
     list("fired", "firedBox", d.fired);
