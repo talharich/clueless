@@ -104,6 +104,18 @@ class EvidenceReportTest {
         }
 
         @Test
+        void tiedPlacesAtOneLevelAreJoinedWithOr() {
+            List<ScoredPlace> tied = List.of(new ScoredPlace("Islamabad Capital Territory", Level.PROVINCE, 0.45),
+                    new ScoredPlace("Punjab", Level.PROVINCE, 0.45), new ScoredPlace("Islamabad", Level.CITY, 1.0),
+                    new ScoredPlace("Rawalpindi", Level.CITY, 0.83));
+            Verdict v = new Verdict(Verdict.Status.UNKNOWN, List.of(), Map.of(EvidenceType.TEXT, tied), Set.of(),
+                    List.of());
+            EvidenceReport r = EvidenceReport.of(result(v, List.of(), List.of(), List.of()));
+            assertTrue(r.lines().contains("  TEXT: Islamabad Capital Territory 45% or Punjab 45% > Islamabad 100% or "
+                    + "Rawalpindi 83%"), r.lines().toString());
+        }
+
+        @Test
         void cluesWithAndWithoutPlace() {
             assertTrue(report.lines().contains("  TEXT sign text: Gourmet Bakers (strength 0.90)"),
                     report.lines().toString());
