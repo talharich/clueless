@@ -145,7 +145,16 @@
   #headline { margin: 0; font: 400 40px/1.08 var(--serif); letter-spacing: -.015em; text-wrap: balance; }
   .agreed { margin: 10px 0 0; font: 400 12px/1.4 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
   .agreed b { font-weight: 600; }
-  #path { color: var(--muted); }
+  /* The zoom from country to area, one step per column, each a little further down the sheet. */
+  .descent { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--rule); }
+  .descent li { position: relative; padding: 14px 16px 14px 0; }
+  .descent li + li { padding-left: 16px; border-left: 1px solid var(--rule); }
+  .descent li:nth-child(2) { margin-top: 8px; } .descent li:nth-child(3) { margin-top: 16px; } .descent li:nth-child(4) { margin-top: 24px; }
+  .descent .lv { display: block; font: 500 10px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); }
+  .descent .pl { display: block; margin: 6px 0 8px; font: 500 21px/1.1 var(--serif); overflow-wrap: anywhere; }
+  .descent li:last-child .pl { color: var(--red); }
+  .descent .sh { display: flex; align-items: center; gap: 8px; font: 400 11px/1 var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .descent .sh i { flex: 1; max-width: 90px; height: 3px; background: linear-gradient(90deg, var(--ink) var(--w), var(--rule) var(--w)); }
   #map { height: 300px; border-radius: 8px; margin: 14px 0; border: 1px solid var(--line); }
   #maplink { display: none; margin: 10px 0; }
   h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 18px 0 6px; }
@@ -233,7 +242,7 @@
       </div>
       <span id="status" class="chip"></span>
     </div>
-    <div id="path"></div>
+    <ol id="path" class="descent" aria-label="How far the search zoomed in"></ol>
     <div id="map"></div>
     <a id="maplink" target="_blank" rel="noopener">Open this place on OpenStreetMap</a>
     <h2>Votes</h2>
@@ -373,7 +382,13 @@
         agreed.append(el("b", t, "t-" + t));
       });
     }
-    $("path").textContent = d.path.map(p => p.place + " " + pct(p.share)).join("  ›  ");
+    const step = (level, place, share) => {
+      const li = el("li"); li.append(el("span", level, "lv"), el("span", place, "pl"));
+      const sh = el("span", null, "sh");
+      if (share != null) { const bar = el("i"); bar.style.setProperty("--w", pct(share)); sh.append(bar, pct(share)); } else sh.append("search area");
+      li.append(sh); return li;
+    };
+    $("path").replaceChildren(step("Country", "Pakistan", null), ...d.path.map(p => step(p.level.toLowerCase(), p.place, p.share)));
 
     const where = d.path.length ? d.path[d.path.length - 1] : null;
     drawMap(where, d.path.length);
