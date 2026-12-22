@@ -211,6 +211,7 @@
   #result.reveal > * { animation: setdown .45s cubic-bezier(.2, .7, .2, 1) both; }
   #result.reveal > :nth-child(2) { animation-delay: .06s; } #result.reveal > :nth-child(3) { animation-delay: .12s; }
   #result.reveal > :nth-child(4) { animation-delay: .18s; } #result.reveal > :nth-child(n+5) { animation-delay: .24s; }
+  #detail.reveal > * { animation: setdown .45s .2s cubic-bezier(.2, .7, .2, 1) both; }
   #result.reveal .chip { animation: stamp .35s .45s cubic-bezier(.3, 1.6, .5, 1) both; }
   @keyframes setdown { from { opacity: 0; transform: translateY(6px); } }
   @keyframes stamp { from { opacity: 0; transform: rotate(-30deg) scale(1.5); } }
@@ -222,18 +223,38 @@
   .work-title::after { content: "\2026"; display: inline-block; width: 1ch; overflow: hidden; vertical-align: bottom; animation: dots 1.4s steps(4) infinite; }
   @keyframes dots { from { width: 0; } to { width: 1.25ch; } }
   .elapsed { font: 500 22px/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--red); }
-  .steps { list-style: none; margin: 0; padding: 0; counter-reset: step; max-width: 620px; }
-  .steps li { counter-increment: step; display: grid; grid-template-columns: 34px 130px 1fr; gap: 6px; padding: 9px 0; border-bottom: 1px dotted var(--rule-2); color: var(--ink-2); font-size: 14px; }
-  .steps li::before { content: counter(step, decimal-leading-zero); font: 500 14px/1.9 var(--mono); color: var(--faint); }
-  .steps b { font-weight: 600; color: var(--ink); }
-  .work-note { margin: 14px 0 0; font-size: 12.5px; color: var(--faint); }
+  .work-note { margin: 14px 0 0; font-size: 14px; color: var(--faint); }
+  .work-route { margin: 0 0 4px; max-width: 64ch; font-size: 15px; color: var(--ink-2); }
+  /* The three readers: one row each, kept on the page through every state. The name is a toggle
+     for that reader's layer on the survey map; the body holds the description, then the stages
+     while waiting, then what the reader returned. */
+  .instrument { margin-top: 18px; }
+  .readers { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+  .reader { display: grid; grid-template-columns: 150px 1fr; gap: 16px; padding: 11px 0; border-bottom: 1px solid var(--rule); color: var(--ink-2); }
+  .reader.t-TEXT { --ink-r: var(--text); } .reader.t-LOOK { --ink-r: var(--look); } .reader.t-MAP { --ink-r: var(--map); }
+  .reader-toggle { display: flex; align-items: center; flex-wrap: wrap; gap: 0; align-self: start; padding: 2px 6px 2px 2px; margin: -2px 0 0 -2px;
+    border: 0; background: none; color: var(--ink-r); text-align: left; font: 400 17px/1.6 var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+  .reader-toggle:disabled { cursor: default; }
+  .reader-toggle:not(:disabled):hover .reader-name { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+  .reader-state { flex-basis: 100%; padding-left: 27px; font: 13.5px/1.2 var(--mono); letter-spacing: .04em; text-transform: none; color: var(--faint); }
+  .reader.off .reader-toggle .glyph, .reader.off .reader-name { opacity: .4; }
+  .reader-body { color: var(--ink-2); }
+  .reader-body .vpath { color: var(--ink); }
+  .reader-desc { margin: 0; }
+  .reader-rows { list-style: none; margin: 0; padding: 0; }
+  .reader-rows li { display: flex; align-items: baseline; gap: 10px; padding: 2px 0; }
+  .reader-rows .vpath { font-size: 17px; }
+  /* Ledger stamps: a small inked box, slightly askew. Pending ones breathe until the answer comes. */
+  .stamp { flex: none; display: inline-block; min-width: 74px; padding: 2px 6px 1px; border: 1.5px solid currentColor; transform: rotate(-2deg);
+    font: 12.5px/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; text-align: center; }
+  .stamp.pending { color: var(--faint); border-style: dashed; animation: breathe 1.8s ease-in-out infinite; }
+  .stamp.done { color: var(--ink-r); }
+  .stamp.agree { color: var(--red); }
+  .stamp.none { color: var(--faint); }
+  @keyframes breathe { 50% { opacity: .35; } }
+  .reader-rows li.fresh { animation: setdown .4s cubic-bezier(.2, .7, .2, 1) both; animation-delay: var(--d, 0s); }
   .idle-lede { margin: 0 0 22px; max-width: 46ch; font: italic 400 22px/1.3 var(--serif); color: var(--ink); }
-  .legend { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); max-width: 620px; }
-  .legend li { display: grid; grid-template-columns: 90px 1fr; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--rule); color: var(--ink-2); }
-  .legend b { font: 600 15px/1.9 var(--mono); letter-spacing: .12em; text-transform: uppercase; }
-  .legend .t-TEXT b { color: var(--text); } .legend .t-LOOK b { color: var(--look); } .legend .t-MAP b { color: var(--map); }
   .glyph { display: inline-block; width: 19px; height: 19px; margin-right: 8px; vertical-align: -3px; flex: none; }
-  .legend span { color: var(--ink-2); }
   .idle-rule { margin: 18px 0 0; font-size: 14px; color: var(--ink-2); }
   .idle-rule em { font: italic 500 17px/1 var(--serif); color: var(--red); }
   /* The verdict is sealed in wax: a lumpy disc of wax with a pressed ring and the word
@@ -260,9 +281,9 @@
   .agreed { margin: 10px 0 0; font: 400 15px/1.4 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
   .agreed b { font-weight: 600; }
   /* A refused photo was never read, so there is no zoom, no vote and no clue to show. */
-  #result[data-status="REFUSED"] .descent, #result[data-status="REFUSED"] .evidence { display: none; }
-  #result[data-status="REFUSED"] .verdict-head { border-bottom: 0; }
-  #result[data-status="REFUSED"] #headline { color: var(--red); }
+  .findings[data-status="REFUSED"] .descent, .findings[data-status="REFUSED"] .evidence { display: none; }
+  .findings[data-status="REFUSED"] .verdict-head { border-bottom: 0; }
+  .findings[data-status="REFUSED"] #headline { color: var(--red); }
   .meaning { margin: 10px 0 0; max-width: 60ch; font-size: 14px; color: var(--ink-2); }
   /* The zoom from country to area, one step per column, each a little further down the sheet. */
   .descent { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--rule); }
@@ -288,23 +309,10 @@
   .coords { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0 0; font: 400 14.5px/1.4 var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
   .coords a { color: var(--ink); white-space: nowrap; }
   /* Section headings inside the findings are numbered with a section mark and Roman numerals, and ruled across the panel. */
-  #result { counter-reset: sec; }
-  #result h2 { display: flex; align-items: center; gap: 12px; margin: 34px 0 14px; font: 500 14px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink); }
-  #result h2::before { counter-increment: sec; content: "\00a7\2009" counter(sec, upper-roman); color: var(--red); }
-  #result h2::after { content: ""; flex: 1; height: 1px; background: var(--ink); }
-  .votes-grid { display: grid; grid-template-columns: 280px 1fr; gap: 28px; align-items: center; }
-  .triad { width: 100%; height: auto; overflow: visible; }
-  .triad .edge { stroke: var(--rule-2); stroke-width: 1.25; stroke-dasharray: 3 5; }
-  .triad .edge.on { stroke: var(--red); stroke-width: 3; stroke-dasharray: none; }
-  .triad .node { fill: var(--paper); stroke-width: 2; }
-  .triad .node.on { fill: currentColor; }
-  .triad .tag { font: 600 14px var(--mono); letter-spacing: .12em; fill: currentColor; text-anchor: middle; }
-  .triad .node-letter { font: 600 18px var(--mono); text-anchor: middle; dominant-baseline: central; fill: currentColor; }
-  .triad .on + .node-letter { fill: var(--paper); }
-  .triad .vote { font: italic 400 14px var(--serif); fill: var(--ink-2); text-anchor: middle; }
-  .triad .count { font: 400 30px var(--serif); fill: var(--ink); text-anchor: middle; }
-  .triad .count-sub { font: 500 12px var(--mono); letter-spacing: .14em; fill: var(--faint); text-anchor: middle; }
-  .triad .T { color: var(--text); } .triad .L { color: var(--look); } .triad .M { color: var(--map); }
+  .findings { counter-reset: sec; }
+  #detail h2 { display: flex; align-items: center; gap: 12px; margin: 34px 0 14px; font: 500 14px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink); }
+  #detail h2::before { counter-increment: sec; content: "\00a7\2009" counter(sec, upper-roman); color: var(--red); }
+  #detail h2::after { content: ""; flex: 1; height: 1px; background: var(--ink); }
   table { border-collapse: collapse; width: 100%; }
   td { padding: 10px 8px; border-bottom: 1px solid var(--rule); vertical-align: top; }
   td:first-child { width: 72px; padding-left: 0; font: 600 14.5px/1.9 var(--mono); letter-spacing: .1em; }
@@ -391,13 +399,10 @@
     .verdict-head { flex-direction: column-reverse; gap: 12px; }
     .descent { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
     .descent li, .descent li + li { margin-top: 0 !important; padding: 10px 10px 10px 0; border-left: 0; border-top: 1px solid var(--rule); }
-    .votes-grid { grid-template-columns: 1fr; }
-    .triad { max-width: 300px; margin: 0 auto; }
     .gauge { width: 64px; } .gauge i { display: none; } .gauge small { width: auto; }
     #map { height: 260px; }
     .coords { flex-direction: column; gap: 4px; }
-    .steps li { display: block; } .steps li::before { margin-right: 8px; } .steps b { margin-right: 6px; }
-    .legend li { grid-template-columns: 1fr; gap: 2px; }
+    .reader { grid-template-columns: 1fr; gap: 4px; }
   }
 </style>
 </head>
@@ -461,29 +466,14 @@
     <div id="error" role="alert"></div>
     <p class="hint">Takes up to a minute: the sign reader and the scene model run on the model server. <kbd>Ctrl</kbd>&thinsp;+&thinsp;<kbd>Enter</kbd> starts it from the keyboard. Hover over the photo to read small signs through the loupe.</p>
   </section>
-  <section class="card findings" aria-labelledby="findings-label">
+  <section class="card findings" id="findings" aria-labelledby="findings-label">
   <h2 class="panel-label" id="findings-label"><span class="idx">II</span>The findings</h2>
   <div id="idle">
     <p class="idle-lede">Nothing charted yet. Three independent readers will look at your photo, each marking the chart in its own ink.</p>
-    <ol class="legend">
-      <li class="t-TEXT"><b><svg class="glyph" aria-hidden="true"><use href="#g-TEXT"/></svg>Text</b><span>Words on signs, phone area codes, the electricity company on a billboard, the script it is written in.</span></li>
-      <li class="t-LOOK"><b><svg class="glyph" aria-hidden="true"><use href="#g-LOOK"/></svg>Look</b><span>What the scene looks like: terrain, plants, buildings, the kind of street.</span></li>
-      <li class="t-MAP"><b><svg class="glyph" aria-hidden="true"><use href="#g-MAP"/></svg>Map</b><span>Names from the photo checked against OpenStreetMap, place by place.</span></li>
-    </ol>
-    <p class="idle-rule">A place is only named when <em>two of the three</em> agree on it. One loud clue is not enough.</p>
   </div>
   <div id="working" hidden>
     <p class="work-head"><span class="work-title">Reading the photo</span><span id="elapsed" class="elapsed">00:00</span></p>
-    <ol class="steps">
-      <li><b>Privacy gate</b>Refuses private homes and private people.</li>
-      <li><b>Three readers</b>Text, look and map run side by side.</li>
-      <li><b>Rule engine</b>Rules in the project's rule language update the guess map.</li>
-      <li><b>Zoom</b>Province, then city, then area.</li>
-      <li><b>Map check</b>Top places are checked against OpenStreetMap.</li>
-      <li><b>Verdict</b>Locks only where two of three agree.</li>
-    </ol>
-    <p class="work-note">The server answers once, at the end, so this is the route the photo takes rather than a live progress bar.
-      <button id="stop" class="textbtn" type="button">Stop waiting</button> <kbd>Esc</kbd></p>
+    <p class="work-route">First the privacy gate, then the three readers side by side, then the rule engine, the zoom from province to area and the map check.</p>
   </div>
   <div id="result" aria-live="polite">
     <div class="verdict-head">
@@ -495,17 +485,48 @@
       <span id="status" class="chip"></span>
     </div>
     <ol id="path" class="descent" aria-label="How far the search zoomed in"></ol>
+  </div>
+  <div id="instrument" class="instrument">
+    <ol class="readers" aria-label="The three readers">
+      <li class="reader t-TEXT" data-type="TEXT">
+        <button type="button" class="reader-toggle" aria-pressed="true" aria-controls="lay-TEXT" disabled>
+          <svg class="glyph" aria-hidden="true"><use href="#g-TEXT"/></svg><span class="reader-name">Text</span><span class="reader-state"></span>
+        </button>
+        <div class="reader-body">
+          <p class="reader-desc">Words on signs, phone area codes, the electricity company on a billboard, the script it is written in.</p>
+          <ol class="reader-rows" hidden></ol>
+        </div>
+      </li>
+      <li class="reader t-LOOK" data-type="LOOK">
+        <button type="button" class="reader-toggle" aria-pressed="true" aria-controls="lay-LOOK" disabled>
+          <svg class="glyph" aria-hidden="true"><use href="#g-LOOK"/></svg><span class="reader-name">Look</span><span class="reader-state"></span>
+        </button>
+        <div class="reader-body">
+          <p class="reader-desc">What the scene looks like: terrain, plants, buildings, the kind of street.</p>
+          <ol class="reader-rows" hidden></ol>
+        </div>
+      </li>
+      <li class="reader t-MAP" data-type="MAP">
+        <button type="button" class="reader-toggle" aria-pressed="true" aria-controls="lay-MAP" disabled>
+          <svg class="glyph" aria-hidden="true"><use href="#g-MAP"/></svg><span class="reader-name">Map</span><span class="reader-state"></span>
+        </button>
+        <div class="reader-body">
+          <p class="reader-desc">Names from the photo checked against OpenStreetMap, place by place.</p>
+          <ol class="reader-rows" hidden></ol>
+        </div>
+      </li>
+    </ol>
+    <p id="readers-note" class="idle-rule">A place is only named when <em>two of the three</em> agree on it. One loud clue is not enough.</p>
+    <p id="work-note" class="work-note" hidden>The server answers once, when every stage is done, so each row is stamped only when that answer arrives. Nothing is shown before it is real.
+      <button id="stop" class="textbtn" type="button">Stop waiting</button> <kbd>Esc</kbd></p>
+  </div>
+  <div id="detail" hidden>
     <figure id="mapfig" class="mapfig">
       <div id="map"></div>
       <figcaption class="coords"><span id="coords"></span><a id="maplink" target="_blank" rel="noopener">Open on OpenStreetMap &#8599;</a></figcaption>
     </figure>
     <div id="notesBox"><h2>Why this answer</h2><ul id="notes" class="notes"></ul></div>
     <div class="evidence">
-    <h2>Votes</h2>
-    <div class="votes-grid">
-      <svg id="triad" class="triad" viewBox="0 0 280 270" role="img" aria-labelledby="triad-title"><title id="triad-title">Which kinds of evidence agree</title></svg>
-      <table id="votes"></table>
-    </div>
     <h2>Clues</h2>
     <table id="clues"></table>
     </div>
@@ -678,7 +699,7 @@
     }
     setTimeout(() => { $("copy").textContent = "Copy as text"; }, 1800);
   });
-  let timer = null, hasResult = false, inflight = null, lastId = null;
+  let timer = null, hasResult = false, inflight = null, lastId = null, lastData = null;
   $("stop").addEventListener("click", () => inflight && inflight.abort());
   document.addEventListener("keydown", e => { if (e.key === "Escape" && inflight) inflight.abort(); });
   function setWorking(on) {
@@ -689,6 +710,10 @@
     $("working").hidden = !on;
     $("idle").hidden = on || hasResult;
     $("result").style.display = !on && hasResult ? "block" : "none";
+    $("detail").hidden = on || !hasResult;
+    $("work-note").hidden = !on;
+    $("readers-note").hidden = on || hasResult;
+    renderReaders(on ? "working" : hasResult ? "result" : "idle", lastData);
     clearInterval(timer);
     if (on) {
       const started = Date.now(), two = n => String(n).padStart(2, "0");
@@ -752,7 +777,9 @@
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 
   function show(d) {
-    hasResult = true; lastId = d.photoId;
+    hasResult = true; lastId = d.photoId; lastData = d;
+    $("findings").dataset.status = d.status;
+    const dt = $("detail"); dt.classList.remove("reveal"); void dt.offsetWidth; dt.classList.add("reveal");
     const r = $("result"); r.classList.remove("reveal"); void r.offsetWidth; r.classList.add("reveal");
     $("status").textContent = d.status; $("status").className = "chip " + d.status;
     // "Gulberg, Lahore, Punjab (area), agreed by TEXT and MAP": the place goes in the headline,
@@ -769,7 +796,6 @@
       });
     }
     $("meaning").textContent = MEANING[d.status] || "";
-    $("result").dataset.status = d.status;
     const step = (level, place, share) => {
       const li = el("li"); li.append(el("span", level, "lv"), el("span", place, "pl"));
       const sh = el("span", null, "sh");
@@ -782,19 +808,6 @@
 
     drawMap(d.path);
 
-    drawTriad(d.votes, d.agreeing || []);
-    const votes = $("votes"); votes.replaceChildren();
-    for (const [type, places] of Object.entries(d.votes)) {
-      const tr = el("tr"); tr.append(el("td", type, "t-" + type));
-      const td = el("td", null, places.length ? "vpath" : "vpath muted");
-      if (!places.length) td.append("No vote: this reader found nothing it could place.");
-      places.forEach((p, i) => {
-        if (i) td.append(el("span", "\u203a", "vsep"));
-        const s = el("span", null, "vstep"); s.append(el("span", p.place), el("small", pct(p.share))); td.append(s);
-      });
-      tr.append(td);
-      votes.append(tr);
-    }
 
     const clues = $("clues"); clues.replaceChildren();
     if (!d.clues.length) {
@@ -843,30 +856,46 @@
     $(box).style.display = items.length ? "block" : "none";
   }
 
-  // The three kinds of evidence as the corners of a triangle. An edge is drawn in red when both of
-  // its ends are among the types that agree, so a locked verdict always shows at least one red edge.
-  const TRIAD = { TEXT: { x: 140, y: 74, c: "T", up: true }, LOOK: { x: 34, y: 206, c: "L" }, MAP: { x: 246, y: 206, c: "M" } };
-  function drawTriad(votes, agreeing) {
-    const svg = $("triad"), NS = "http://www.w3.org/2000/svg", on = new Set(agreeing);
-    const mk = (tag, attrs, text) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (text != null) n.textContent = text; return n; };
-    svg.replaceChildren(svg.querySelector("title"));
-    const types = Object.keys(TRIAD);
-    for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) {
-      const a = TRIAD[types[i]], b = TRIAD[types[j]];
-      svg.append(mk("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: "edge" + (on.has(types[i]) && on.has(types[j]) ? " on" : "") }));
-    }
-    svg.append(mk("text", { x: 140, y: 166, class: "count" }, on.size + "/3"));
-    svg.append(mk("text", { x: 140, y: 184, class: "count-sub" }, "AGREE"));
-    for (const t of types) {
-      const p = TRIAD[t], g = mk("g", { class: p.c });
-      const list = votes[t] || [], deepest = list.length ? list[list.length - 1].place : "no vote";
-      g.append(mk("circle", { cx: p.x, cy: p.y, r: 20, class: "node" + (on.has(t) ? " on" : ""), stroke: "currentColor" }));
-      g.append(mk("text", { x: p.x, y: p.y + 1, class: "node-letter" }, t[0]));
-      g.append(mk("text", { x: p.x, y: p.up ? p.y - 28 : p.y + 36, class: "tag" }, t));
-      g.append(mk("text", { x: p.x, y: p.up ? p.y - 44 : p.y + 52, class: "vote" }, deepest));
-      svg.append(g);
-    }
+  // The reader rows. Idle: the description. Working: each reader's real stages, stamped Pending,
+  // because the server reports nothing until the end. Result: what each reader actually returned.
+  const STAGES = {
+    TEXT: ["Scanning signs and script", "Matching phone codes and company names"],
+    LOOK: ["Classifying the scene and terrain", "Weighing each province"],
+    MAP: ["Checking names against OpenStreetMap", "Matching places to districts"]
+  };
+  function renderReaders(phase, d) {
+    document.querySelectorAll(".reader").forEach((li, n) => {
+      const t = li.dataset.type, rows = li.querySelector(".reader-rows"), state = li.querySelector(".reader-state");
+      li.querySelector(".reader-desc").hidden = phase !== "idle";
+      rows.hidden = phase === "idle";
+      rows.replaceChildren(); state.textContent = "";
+      const row = (stampText, stampCls, body, delay) => {
+        const r = el("li", null, phase === "result" ? "fresh" : "");
+        if (delay != null) r.style.setProperty("--d", delay + "s");
+        r.append(el("span", stampText, "stamp " + stampCls));
+        if (typeof body === "string") r.append(el("span", body)); else r.append(body);
+        rows.append(r);
+      };
+      if (phase === "working") { STAGES[t].forEach(st => row("Pending", "pending", st)); return; }
+      if (phase !== "result" || !d) return;
+      const delay = .15 + n * .18;
+      if (d.status === "REFUSED") { row("Not read", "none", "The privacy gate refused the photo before any reader saw it.", delay); return; }
+      const places = (d.votes && d.votes[t]) || [];
+      if (places.length) {
+        const p = el("span", null, "vpath");
+        places.forEach((v, i) => {
+          if (i) p.append(el("span", "\u203a", "vsep"));
+          const sv = el("span", null, "vstep"); sv.append(el("span", v.place), el("small", pct(v.share))); p.append(sv);
+        });
+        row("Voted", "done", p, delay);
+      } else row("No vote", "none", "Found nothing it could place.", delay);
+      const n2 = (d.clues || []).filter(c => c.type === t).length;
+      row("Clues", n2 ? "done" : "none", n2 ? n2 + (n2 === 1 ? " clue read" : " clues read") : "No clues read.", delay + .06);
+      if ((d.agreeing || []).includes(t)) row("Agrees", "agree", "Part of the agreement behind the verdict.", delay + .12);
+    });
   }
+  renderReaders("idle", null);
+
   function dms(x, pos, neg) {
     // Round to whole seconds first, so 31.999999 reads 32°00′00″ and never 31°59′60″.
     const t = Math.round(Math.abs(x) * 3600), d = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60;
