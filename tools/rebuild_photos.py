@@ -60,13 +60,15 @@ def prepare(out_dir: Path, log=print) -> set[str]:
 
 
 def rebuild(out_dir: Path, data_dir: Path, web, check, sources, points_per_district: int, mapillary_per_point: int,
-            wikimedia_per_district: int, token: str = "", progress: bool = True, log=print) -> list[str]:
+            wikimedia_per_district: int, token: str = "", progress: bool = True, log=print,
+            wikimedia_points_per_district: int = 1) -> list[str]:
     """Prepares (first run only), fetches, and returns the split problems (empty when all is well)."""
     out_dir = Path(out_dir)
     train_only = prepare(out_dir, log)
     fp.run(data_dir, out_dir, web, points_per_district, mapillary_per_point, wikimedia_per_district, sources, token,
            progress=progress, log=log, check=check,
-           uploader_split=lambda key: ps.split_of_uploader(key, train_only), max_per_uploader=ps.MAX_PER_UPLOADER)
+           uploader_split=lambda key: ps.split_of_uploader(key, train_only), max_per_uploader=ps.MAX_PER_UPLOADER,
+           wikimedia_points_per_district=wikimedia_points_per_district)
     return ps.problems(_read(out_dir / "photos.csv"), _read(out_dir / "ground-truth.csv"))
 
 
@@ -86,7 +88,9 @@ def main(argv=None) -> int:
     parser.add_argument("--out-dir", type=Path, default=ROOT / "data" / "photos")
     parser.add_argument("--points-per-district", type=int, default=8)
     parser.add_argument("--mapillary", type=int, default=3, help="photos kept per sample point")
-    parser.add_argument("--wikimedia", type=int, default=6, help="photos kept per district")
+    parser.add_argument("--wikimedia", type=int, default=6, help="photos kept per Wikimedia search")
+    parser.add_argument("--wikimedia-points", type=int, default=1,
+                        help="sample points per district where Wikimedia is searched (each search takes about 10 s)")
     parser.add_argument("--model-server", default=photo_check.DEFAULT_SERVER)
     parser.add_argument("--no-progress", action="store_true")
     args = parser.parse_args(argv)
@@ -98,7 +102,7 @@ def main(argv=None) -> int:
     scorer = photo_check.ModelServerScorer(args.model_server)
     problems = rebuild(args.out_dir, args.data_dir, web, lambda row, path: photo_check.check(row, path, scorer),
                        sources, args.points_per_district, args.mapillary, args.wikimedia, token,
-                       progress=not args.no_progress)
+                       progress=not args.no_progress, wikimedia_points_per_district=args.wikimedia_points)
     photos, truth = _read(args.out_dir / "photos.csv"), _read(args.out_dir / "ground-truth.csv")
     print("photos / uploaders per province and split:")
     print(f"  {'province':30} {'train':>12} {'validation':>12} {'test':>12}")

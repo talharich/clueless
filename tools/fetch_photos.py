@@ -285,7 +285,8 @@ def _write_csv(path: Path, columns: list[str], rows: list[dict]):
 
 def run(data_dir: Path, out_dir: Path, web, per_district_points: int, mapillary_per_point: int,
         wikimedia_per_district: int, sources=("mapillary", "wikimedia"), token: str = "", progress: bool = True,
-        log=print, check=None, uploader_split=None, max_per_uploader=None) -> Summary:
+        log=print, check=None, uploader_split=None, max_per_uploader=None,
+        wikimedia_points_per_district: int = 1) -> Summary:
     """Fetches photos around every sample point into out_dir. check(row, image_path) gives the reason a
     downloaded photo is rejected, or None to keep it (see photo_check.check); None means keep every
     photo. A rejected photo's file is deleted and it is listed in rejected.csv, so it is never
@@ -295,7 +296,10 @@ def run(data_dir: Path, out_dir: Path, web, per_district_points: int, mapillary_
     by sample point. With it, a photo with no uploader name is skipped, a sample point keeps the
     split of its first photo (a photo from an uploader of another split is skipped there), and
     max_per_uploader, if given, caps the photos per uploader across the whole set, counting those
-    already in it."""
+    already in it.
+
+    Wikimedia is searched at the first wikimedia_points_per_district sample points of each district
+    (1: only the first, as its search is slow), keeping up to wikimedia_per_district photos a search."""
     data_dir, out_dir = Path(data_dir), Path(out_dir)
     places = json.loads((data_dir / "places.json").read_text(encoding="utf-8"))
     towns = json.loads((data_dir / "towns.json").read_text(encoding="utf-8"))
@@ -314,7 +318,7 @@ def run(data_dir: Path, out_dir: Path, web, per_district_points: int, mapillary_
     point_split = {truth[r["id"]]["point"]: r["split"] for r in manifest if r["id"] in truth}
     used_sequences = {r["sequence"] for r in truth.values() if r.get("sequence")}
     failed = 0
-    wikimedia_done: set[str] = set()
+    wikimedia_searches: dict[str, int] = {}
 
     def keep(rec: Record, point: SamplePoint) -> bool:
         """Downloads, checks and adds one photo; True if it was added."""
@@ -384,8 +388,9 @@ def run(data_dir: Path, out_dir: Path, web, per_district_points: int, mapillary_
             except Exception as e:
                 failed += 1
                 log(f"  Mapillary failed near {point.key}: {e}")
-        if "wikimedia" in sources and wikimedia_per_district > 0 and point.district not in wikimedia_done:
-            wikimedia_done.add(point.district)
+        if ("wikimedia" in sources and wikimedia_per_district > 0
+                and wikimedia_searches.get(point.district, 0) < wikimedia_points_per_district):
+            wikimedia_searches[point.district] = wikimedia_searches.get(point.district, 0) + 1
             try:
                 reply = web.json(WIKIMEDIA_URL, {
                     "action": "query", "format": "json", "generator": "geosearch",
