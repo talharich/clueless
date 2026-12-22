@@ -145,6 +145,7 @@
   #headline { margin: 0; font: 400 40px/1.08 var(--serif); letter-spacing: -.015em; text-wrap: balance; }
   .agreed { margin: 10px 0 0; font: 400 12px/1.4 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
   .agreed b { font-weight: 600; }
+  .meaning { margin: 10px 0 0; max-width: 60ch; font-size: 14px; color: var(--ink-2); }
   /* The zoom from country to area, one step per column, each a little further down the sheet. */
   .descent { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--rule); }
   .descent li { position: relative; padding: 14px 16px 14px 0; }
@@ -304,6 +305,7 @@
       <div>
         <h3 id="headline"></h3>
         <p id="agreed" class="agreed"></p>
+        <p id="meaning" class="meaning"></p>
       </div>
       <span id="status" class="chip"></span>
     </div>
@@ -341,6 +343,12 @@
   const drop = $("drop"), input = $("file"), go = $("go");
   let chosen = null, map = null, layer = null;
   const MAX_UPLOAD = 15 * 1024 * 1024; // DemoServer.DEFAULT_MAX_UPLOAD
+  const MEANING = {
+    LOCKED: "At least two independent kinds of evidence point to this place, down to the last step shown below.",
+    PARTIAL: "The evidence agrees on the province but not on a city inside it.",
+    UNKNOWN: "The readers found something, but no two of them point to the same place. A photo with a readable sign, a phone number or a landmark gives them more to go on.",
+    REFUSED: "Clueless does not locate private homes or private people, so this photo was not located."
+  };
   const STALE_YEARS = 5; // map data older than this is flagged, as the server's warnings do
 
   function choose(file) {
@@ -474,6 +482,7 @@
         agreed.append(el("b", t, "t-" + t));
       });
     }
+    $("meaning").textContent = MEANING[d.status] || "";
     const step = (level, place, share) => {
       const li = el("li"); li.append(el("span", level, "lv"), el("span", place, "pl"));
       const sh = el("span", null, "sh");
