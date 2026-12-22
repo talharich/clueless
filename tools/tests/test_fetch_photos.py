@@ -59,6 +59,12 @@ class TestMapillary:
         assert [p["id"] for p in picked] == ["3", "5"]
         assert used == {"S0", "S1", "S2"}
 
+    def test_an_image_with_no_location_is_skipped(self):
+        no_place = mly("7", "S7")
+        del no_place["computed_geometry"]
+        picked = fp.pick_mapillary([no_place, mly("8", "S8")], set(), 5)
+        assert [p["id"] for p in picked] == ["8"]
+
     def test_cap(self):
         assert len(fp.pick_mapillary([mly(str(i), f"S{i}") for i in range(9)], set(), 2)) == 2
 
