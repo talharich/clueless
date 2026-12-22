@@ -478,9 +478,9 @@
     .printout > *:not(summary) { display: block !important; }
     h2, .verdict-head, .mapfig, tr { break-inside: avoid; }
   }
-  /* Short laptop screens (up to 880 tall): tighter margins, a smaller drop zone and rings, closer
+  /* Laptop screens (up to 960 tall): tighter margins, a smaller drop zone and rings, closer
      rows, and no idle lede (the title block says the same), so the map keeps a useful height. */
-  @media (max-height: 880px) and (min-width: 861px) {
+  @media (max-height: 960px) and (min-width: 861px) {
     .findings { --map-k: 428px; }
     .chart { margin: 10px 14px 14px; padding: 18px 26px 8px; }
     .titleblock { padding-bottom: 10px; gap: 24px; }
@@ -813,7 +813,8 @@
     const mk = (tag, a, t) => { const n = document.createElementNS(NS, tag); for (const k in a) n.setAttribute(k, a[k]); if (t != null) n.textContent = t; return n; };
     g.replaceChildren();
     for (let i = 0; i < 4; i++) g.append(mk("rect", { x: x0 + i * w, y: 15, width: w, height: 6, class: i % 2 ? "sb-hollow" : "sb-fill" }));
-    [[0, "0"], [2, "200"], [4, "400 km"]].forEach(([i, t]) => g.append(mk("text", { x: x0 + i * w, y: 11 }, t)));
+    // Below about 24px a block, "200" would run into its neighbours, so only the ends are labelled.
+    (w < 24 ? [[0, "0"], [4, "400 km"]] : [[0, "0"], [2, "200"], [4, "400 km"]]).forEach(([i, t]) => g.append(mk("text", { x: x0 + i * w, y: 11 }, t)));
     $("scalebar").setAttribute("width", x0 * 2 + 4 * w + 14); $("scalebar").setAttribute("viewBox", "0 0 " + (x0 * 2 + 4 * w + 14) + " 26");
   }
 
