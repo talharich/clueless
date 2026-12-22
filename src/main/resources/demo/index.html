@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Clueless works out where in Pakistan a photo was taken, from its signs, its scene and the map.">
-<meta name="theme-color" content="#f1ece1">
+<meta name="theme-color" content="#ecdcb5">
 <title>Clueless: where in Pakistan was this taken?</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='6' fill='%23f1ece1'/%3E%3Ccircle cx='24' cy='24' r='15' fill='none' stroke='%231c1b18' stroke-width='3'/%3E%3Cpath d='M24 3v12M24 33v12M3 24h12M33 24h12' stroke='%231c1b18' stroke-width='3'/%3E%3Ccircle cx='24' cy='24' r='4' fill='%23b3321d'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -12,14 +12,14 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400;1,6..72,500&display=swap">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <style>
-  /* Colours of a printed topographic sheet: black ink on cream paper, with the
-     classic survey inks for the three kinds of evidence (blue, green, brown)
-     and survey red for marks the system makes itself. */
+  /* An old sea chart: iron-gall ink gone brown on aged parchment, sealing-wax red for
+     the marks the system makes, and faded hand-tinted washes for the three kinds of
+     evidence (sea blue, moss green, ochre). */
   :root {
-    --paper: #f1ece1; --paper-2: #e9e2d3; --paper-3: #ded5c2;
-    --ink: #1c1b18; --ink-2: #47433b; --faint: #857e70; --rule: #cbc1ab; --rule-2: #b3a78d;
-    --red: #b3321d; --red-wash: rgba(179, 50, 29, .08);
-    --text: #1d4f8a; --look: #2f6a3b; --map: #9c5518;
+    --paper: #ecdcb5; --paper-2: #e2cd9f; --paper-3: #d6bd88; --paper-edge: #a9824a;
+    --ink: #2a1b0c; --ink-2: #553c22; --faint: #8a6a45; --rule: #c6a774; --rule-2: #a8865a;
+    --red: #8f1d14; --red-wash: rgba(143, 29, 20, .09);
+    --text: #25506b; --look: #43602c; --map: #94601c;
     --bg: var(--paper); --card: var(--paper); --muted: var(--faint); --line: var(--rule);
     --accent: var(--ink); --locked: var(--red); --partial: var(--map); --unknown: var(--faint); --refused: var(--red);
     --serif: "Newsreader", "Iowan Old Style", Georgia, serif;
