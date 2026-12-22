@@ -399,8 +399,7 @@
     };
     $("path").replaceChildren(step("Country", "Pakistan", null), ...d.path.map(p => step(p.level.toLowerCase(), p.place, p.share)));
 
-    const where = d.path.length ? d.path[d.path.length - 1] : null;
-    drawMap(where, d.path.length);
+    drawMap(d.path);
 
     const votes = $("votes"); votes.replaceChildren();
     for (const [type, places] of Object.entries(d.votes)) {
@@ -432,7 +431,9 @@
     $(box).style.display = items.length ? "block" : "none";
   }
 
-  function drawMap(where, depth) {
+  const RING = { PROVINCE: 160000, CITY: 12000, AREA: 1800, ROUTE: 800 }; // metres
+  function drawMap(path) {
+    const where = path.length ? path[path.length - 1] : null, depth = path.length;
     const link = $("maplink");
     if (!where || where.lat == null) { $("map").style.display = "none"; link.style.display = "none"; return; }
     const zoom = depth >= 3 ? 13 : depth === 2 ? 10 : 7;
@@ -449,8 +450,15 @@
       html: '<svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="12" fill="none" stroke="currentColor" stroke-width="2"/>'
           + '<path d="M22 0v14M22 30v14M0 22h14M30 22h14" stroke="currentColor" stroke-width="2"/><circle cx="22" cy="22" r="2.5" fill="currentColor"/></svg>'
     });
-    layer = L.marker([where.lat, where.lon], { icon, title: where.place }).addTo(map);
-    map.setView([where.lat, where.lon], zoom);
+    // One dashed ring per level of the zoom, roughly the size of a province, a city and an area.
+    layer = L.layerGroup().addTo(map);
+    let inner = null;
+    for (const p of path) {
+      if (p.lat == null) continue;
+      inner = L.circle([p.lat, p.lon], { radius: RING[p.level] || 2000, color: "#b3321d", weight: 1.25, dashArray: "5 5", fill: p === where, fillColor: "#b3321d", fillOpacity: .06, interactive: false }).addTo(layer);
+    }
+    L.marker([where.lat, where.lon], { icon, title: where.place }).addTo(layer);
+    if (inner) map.fitBounds(inner.getBounds().pad(0.6), { maxZoom: 14 }); else map.setView([where.lat, where.lon], zoom);
     setTimeout(() => map.invalidateSize(), 50);
   }
 })();
