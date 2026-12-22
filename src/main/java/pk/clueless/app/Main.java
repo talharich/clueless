@@ -33,7 +33,7 @@ import pk.clueless.verdict.EvidenceReport;
  * clueless serve [--port 8080] [options]   start the demo page on http://127.0.0.1:PORT/
  * clueless evaluate [--split train] [--limit N] [--photos DIR] [options]
  *                                          score the system on fetched photos
- * options: --data DIR  --rules DIR  --model-server URL  --workers N  --timeout S
+ * options: --data DIR  --rules DIR  --model-server URL  --workers N  --timeout S  --look-province
  * </pre>
  * Exit codes: 0 done, 1 the system could not start or run, 2 the command line was wrong.
  */
@@ -54,6 +54,8 @@ public final class Main {
               --workers N           photos processed at once (default 2)
               --timeout S           seconds the agents get per photo, and per model server call
                                     (default 20; with Groq use --workers 1 --timeout 90)
+              --look-province       let the looks-like agent guess the province (off by default:
+                                    on photos from new uploaders its sure guesses were mostly wrong)
             """;
 
     private Main() {
@@ -125,6 +127,7 @@ public final class Main {
                         }
                         settings = settings.withTimeout(java.time.Duration.ofSeconds(seconds));
                     }
+                    case "--look-province" -> settings = settings.withLookProvince(true);
                     case "--port" -> port = number(value(args, ++i, a), a);
                     case "--split" -> {
                         split = value(args, ++i, a);
