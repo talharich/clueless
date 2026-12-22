@@ -282,3 +282,16 @@ class TestCallBudget:
                wikimedia_per_district=1, sources=("mapillary", "wikimedia"), progress=False)
         assert sum("mapillary" in u for u in web.calls) == 4
         assert sum("wikimedia" in u for u in web.calls) == 3
+
+    def test_wikimedia_can_be_searched_at_more_points_per_district(self, tmp_path):
+        adm2 = {"type": "FeatureCollection", "features": [
+            {"type": "Feature", "properties": {"shapeName": "Lahore"}, "geometry": square(74, 31, 75, 32)},
+            {"type": "Feature", "properties": {"shapeName": "Kasur"}, "geometry": square(74, 30, 75, 31)}]}
+        (tmp_path / "geoBoundaries-PAK-ADM2.geojson").write_text(json.dumps(adm2), encoding="utf-8")
+        (tmp_path / "places.json").write_text(json.dumps(PLACES), encoding="utf-8")
+        (tmp_path / "towns.json").write_text(json.dumps(TOWNS), encoding="utf-8")
+        web = FakeWeb([], {})
+        # Lahore has 2 points, Kasur and Islamabad 1 each: searched at up to 2 points per district, 4 searches
+        fp.run(tmp_path, tmp_path / "photos", web, per_district_points=2, mapillary_per_point=1,
+               wikimedia_per_district=1, sources=("wikimedia",), progress=False, wikimedia_points_per_district=2)
+        assert sum("wikimedia" in u for u in web.calls) == 4
