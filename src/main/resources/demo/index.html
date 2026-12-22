@@ -497,6 +497,8 @@
       li.append(sh); return li;
     };
     $("path").replaceChildren(step("Country", "Pakistan", null), ...d.path.map(p => step(p.level.toLowerCase(), p.place, p.share)));
+    // With nothing locked there was no zoom; "Pakistan" alone in red would read like an answer.
+    $("path").hidden = d.path.length === 0;
 
     drawMap(d.path);
 
