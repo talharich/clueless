@@ -190,11 +190,12 @@
   /* The zoom from country to area, one step per column, each a little further down the sheet. */
   .descent { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--rule); }
   .descent li { position: relative; padding: 14px 16px 14px 0; }
-  .descent li + li { padding-left: 16px; border-left: 1px solid var(--rule); }
+  .descent li + li { padding-left: 16px; border-left: 2px dotted var(--rule-2); }
   .descent li:nth-child(2) { margin-top: 8px; } .descent li:nth-child(3) { margin-top: 16px; } .descent li:nth-child(4) { margin-top: 24px; }
   .descent .lv { display: block; font: 500 13px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); }
   .descent .pl { display: block; margin: 6px 0 8px; font: 500 21px/1.1 var(--serif); overflow-wrap: anywhere; }
   .descent li:last-child .pl { color: var(--red); }
+  .descent li:last-child .pl::after { content: "\2715"; margin-left: 8px; font: 600 18px/1 var(--sans); vertical-align: 2px; }
   .descent .sh { display: flex; align-items: center; gap: 8px; font: 400 14px/1 var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
   .descent .sh i { flex: 1; max-width: 90px; height: 3px; background: linear-gradient(90deg, var(--ink) var(--w), var(--rule) var(--w)); }
   #map { height: 360px; margin: 0; border: 4px double var(--ink); background: var(--paper-2); font-family: var(--sans); }
