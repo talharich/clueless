@@ -226,9 +226,13 @@ on training photos only; the test photos were not looked at.
   twice its best sibling's. The 0.5 cut-off was set on a 3-province test tree. Among 7 provinces,
   one clue of strength 0.6 (×2.5) gives 29%, and among the 20-odd districts of a province 11%, so
   real photos could never vote.
-- **Place names on signs are evidence.** `rules/place-names.rules` (3,301 rules, from
+- **Place names on signs are evidence.** `rules/place-names.rules` (from
   `tools/build_place_rules.py`) boosts a district when a sign names it or one of its towns. A
-  reviewed stoplist leaves out names that mean something else ("Tank", "Khyber").
+  reviewed stoplist leaves out names that mean something else ("Tank", "Khyber"). Only the OSM
+  `name`, `name:en` and `name:ur` tags become aliases: names in other languages and alternative
+  names made rules no sign will fire ("Altstadt von Lahore"). That took the file from 3,301 rules
+  to 1,837 (1,470 gone, 1,236 of them in Arabic script and 234 in Latin; 6 new, for town names
+  that were only ambiguous because of a dropped alias).
 - **The looks-like agent's province guess comes from a trained classifier.** Asking zero-shot
   CLIP "a street in Punjab, Pakistan" was right 29% of the time, below the 47% of always answering
   the most common province. A linear classifier on CLIP image features, trained on the training
@@ -240,12 +244,27 @@ on training photos only; the test photos were not looked at.
   matched "Miran Motors".
 - **Tuning uses a validation set:** a third of the training sample points, held back from the
   classifier (`data/photos/validation/`). The test set is for the final run only.
+- **One sign is one vote.** TEXT reads the signs and MAP looks the same signs up on the map, so a
+  single "Multan Sweets" board could lock Multan on its own. Every clue now records the sign text
+  it came from (`Clue.sourceText`, required for map matches; the Latin and original text of one
+  sign share it), and the rule engine lists every boost with the signs behind it
+  (`EngineOutcome.support`). TEXT and MAP count as two votes for a place only if at least two
+  different signs are behind them; otherwise they are one. LOOK always counts on its own. The
+  explanation says "agreeing because of different signs" or "only one sign behind this".
+- **A vote needs a real clue behind it** (`Voter.VOTE_MIN_STRENGTH` = 0.5): a type votes for a
+  place only if a boost of at least 0.5 backs that place or a place inside it. A single weak boost
+  can win a flat level (two districts, one at x1.4) and used to vote.
+- **Plate cities are not signs.** A number plate's city is a `PLATE_CITY` clue at 0.3
+  (`TextAgent.PLATE_CITY_STRENGTH`), which no sign rule and no map match sees: cars travel, and a
+  Lahore plate used to fire the Lahore place-name rule at 0.9.
 
 ## Still to decide
 
 - [x] Agree the scoring maths above (Talha + Rafay)
-- [ ] Which vision AI model reads the signs: depends on Rafay's 20-photo test. As of 2026-12-21 the free OpenRouter models are rate-limited upstream, and the Gemini project needs billing; evaluation is blocked until one reader has quota
-- [ ] Which base image model the looks-like agent starts from (Talha)
-- [ ] Exact thresholds: the 0.5 vote cut-off, the 0.3 search cut-off, the top-2 search width. Start with these and tune on training photos only, never the test set
-- [ ] Whether to cap the total boost per photo, to stop overconfidence from clues that repeat each other
+- [x] Which sign reader evaluation runs with: Groq (`SIGN_READER=groq`, default model `qwen/qwen3.8-27b`), the only one with free quota. The free OpenRouter models are rate-limited upstream and the Gemini project needs billing; both stay selectable. Rafay's 20-photo comparison of readers is not written up yet
+- [x] Which base image model the looks-like agent starts from: CLIP ViT-B/32 (`openai/clip-vit-base-patch32`) image features, with a linear province classifier trained on them (see above)
+- [x] Vote thresholds: a type votes for a place with a share of at least 0.5, or at least twice its best sibling's (`VOTE_LEAD`), and only with a boost of at least 0.5 behind it (`VOTE_MIN_STRENGTH`); classifier guesses count from 70% (`CLASSIFIER_MIN_SCORE`). Set on training and validation photos only
+- [ ] Search thresholds: the 0.3 search cut-off (`ZoomSearch.MIN_SHARE`) and the top-2 search width (`TOP_K`) are still the starting values and have not been tuned
+- [ ] Whether to cap the total boost per photo, to stop overconfidence from clues that repeat each other. One case is handled: TEXT and MAP resting on the same sign now count as one vote. Clues repeating each other inside one type (a LESCO bill and a 042 number on one shop) still multiply
+- [ ] Whether Sindhi and Pashto names (`name:sd`, `name:ps`) should come back as aliases: they were dropped with the other languages, but signs in Sindh and KP use those scripts
 - [x] Java version and build tool (suggest Java 21 + Maven, since ANTLR has a ready Maven plugin)
