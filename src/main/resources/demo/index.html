@@ -75,7 +75,7 @@
   .card { padding: 22px 26px 28px; min-width: 0; }
   .card + .card { border-left: 1px solid var(--ink); }
   .panel-label { display: flex; align-items: baseline; gap: 10px; margin: 0 0 16px; font: 500 14px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
-  .panel-label .idx { display: inline-grid; place-items: center; width: 20px; height: 20px; border: 1px solid var(--ink); font-size: 11px; letter-spacing: 0; color: var(--ink); }
+  .panel-label .idx { display: inline-grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--ink); border-radius: 50%; box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px var(--ink); font: italic 15px/1 var(--serif); letter-spacing: 0; text-transform: none; color: var(--ink); }
   /* The photo mount: a page of an old album. The photo is held by four dark paper
      corners and pasted in a little askew. */
   #drop {
@@ -209,10 +209,10 @@
   .mapfig { margin: 22px 0 0; }
   .coords { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0 0; font: 400 14.5px/1.4 var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
   .coords a { color: var(--ink); white-space: nowrap; }
-  /* Section headings inside the findings are numbered B.1, B.2... and ruled across the panel. */
+  /* Section headings inside the findings are numbered with a section mark and Roman numerals, and ruled across the panel. */
   #result { counter-reset: sec; }
   #result h2 { display: flex; align-items: center; gap: 12px; margin: 34px 0 14px; font: 500 14px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink); }
-  #result h2::before { counter-increment: sec; content: "B." counter(sec); color: var(--red); }
+  #result h2::before { counter-increment: sec; content: "\00a7\2009" counter(sec, upper-roman); color: var(--red); }
   #result h2::after { content: ""; flex: 1; height: 1px; background: var(--ink); }
   .votes-grid { display: grid; grid-template-columns: 280px 1fr; gap: 28px; align-items: center; }
   .triad { width: 100%; height: auto; overflow: visible; }
@@ -350,7 +350,7 @@
 </header>
 <main>
   <section class="card" aria-labelledby="intake-label">
-    <h2 class="panel-label" id="intake-label"><span class="idx">A</span>Exhibit</h2>
+    <h2 class="panel-label" id="intake-label"><span class="idx">I</span>The photograph</h2>
     <div id="drop" tabindex="0" role="button" aria-label="Choose a photo">
       <i class="crop tl"></i><i class="crop tr"></i><i class="crop bl"></i><i class="crop br"></i>
       <strong>Drop a photo here</strong>
@@ -365,7 +365,7 @@
     <p class="hint">The photo goes only to this computer's server and the model server, though the sign reader there may use an online AI service.</p>
   </section>
   <section class="card findings" aria-labelledby="findings-label">
-  <h2 class="panel-label" id="findings-label"><span class="idx">B</span>Findings</h2>
+  <h2 class="panel-label" id="findings-label"><span class="idx">II</span>The findings</h2>
   <div id="idle">
     <p class="idle-lede">Nothing on this sheet yet. Three independent readers will look at your photo, each in its own ink.</p>
     <ol class="legend">
