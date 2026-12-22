@@ -258,13 +258,26 @@ def _read_csv(path: Path) -> list[dict]:
         return list(csv.DictReader(f))
 
 
+REPLACE_TRIES = 10
+
+
 def _write_csv(path: Path, columns: list[str], rows: list[dict]):
+    """Writes the rows to a .part file, then puts it in place. On Windows another program (a virus
+    scanner, the search indexer) can hold a file that was just written, so a refused replace is
+    tried again, up to REPLACE_TRIES times, a moment apart; then the error is raised."""
     tmp = path.with_suffix(".part")
     with open(tmp, "w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, fieldnames=columns, lineterminator="\n")
         w.writeheader()
         w.writerows(rows)
-    tmp.replace(path)
+    for attempt in range(REPLACE_TRIES):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if attempt == REPLACE_TRIES - 1:
+                raise
+            time.sleep(0.2 * (attempt + 1))
 
 
 def run(data_dir: Path, out_dir: Path, web, per_district_points: int, mapillary_per_point: int,
