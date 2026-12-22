@@ -56,6 +56,9 @@ MAPILLARY_URL = "https://graph.mapillary.com/images"
 WIKIMEDIA_URL = "https://commons.wikimedia.org/w/api.php"
 USER_AGENT = "clueless-photo-fetch/0.1 (university geolocation project; python urllib)"
 MAPILLARY_BOX_DEG = 0.02
+# images asked for per sample point; Mapillary allows up to 2000 in a box this small. With 50, most
+# points showed a single uploader (Lahore: 1); with 2000, more (Lahore: 14, Islamabad: 7).
+MAPILLARY_LIMIT = 2000
 WIKIMEDIA_RADIUS_M = 5000
 MIN_WIKIMEDIA_WIDTH = 1000
 MANIFEST_COLUMNS = ["id", "file", "source", "licence", "author", "page_url", "captured", "split"]
@@ -366,11 +369,15 @@ def run(data_dir: Path, out_dir: Path, web, per_district_points: int, mapillary_
             d = MAPILLARY_BOX_DEG
             try:
                 reply = web.json(MAPILLARY_URL, {
-                    "bbox": f"{point.lon - d},{point.lat - d},{point.lon + d},{point.lat + d}", "limit": 50,
+                    "bbox": f"{point.lon - d},{point.lat - d},{point.lon + d},{point.lat + d}", "limit": MAPILLARY_LIMIT,
                     "fields": "id,captured_at,computed_geometry,sequence,creator,thumb_1024_url,is_pano"},
                     {"Authorization": f"OAuth {token}"} if token else None)
                 kept_here = 0
-                for img in pick_mapillary(reply.get("data", []), used_sequences, len(reply.get("data", []))):
+                candidates = pick_mapillary(reply.get("data", []), used_sequences, len(reply.get("data", [])))
+                # uploaders with the fewest photos in the set first, so a few heavy uploaders don't crowd out new ones
+                candidates.sort(key=lambda img: per_uploader.get(
+                    photo_split.uploader_key((img.get("creator") or {}).get("username", "")) or "", 0))
+                for img in candidates:
                     if kept_here >= mapillary_per_point:
                         break
                     kept_here += keep(mapillary_record(img), point)
