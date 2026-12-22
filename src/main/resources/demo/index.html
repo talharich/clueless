@@ -102,6 +102,22 @@
       repeating-linear-gradient(180deg, var(--ink) 0 16px, transparent 16px 32px) top right / 7px 100% no-repeat;
   }
   .chart::after { inset: 7px; border: 1px solid var(--ink); }
+  /* The strip under the bottom rule: server status, the privacy note, the scale bar, the colophon. */
+  .strip { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 28px; padding: 12px 2px 4px; font-size: 13.5px; line-height: 1.4; color: var(--ink-2); }
+  .strip p { margin: 0; }
+  .strip-status { display: flex; align-items: center; gap: 8px; white-space: nowrap; font: 14px/1 var(--mono); letter-spacing: .04em; }
+  .srv-dot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--faint); }
+  .srv-dot[data-state="up"] { background: #2f5a2a; border-color: #2f5a2a; }
+  .srv-dot[data-state="down"] { background: var(--red); border-color: var(--red); }
+  .strip-privacy { max-width: 62ch; font-style: italic; }
+  .scalebar { margin: 0; text-align: center; }
+  .scalebar svg { display: block; overflow: visible; }
+  .scalebar figcaption { font: 12.5px/1 var(--mono); letter-spacing: .04em; color: var(--faint); }
+  .scalebar .sb-fill { fill: var(--ink); } .scalebar .sb-hollow { fill: var(--paper); }
+  .scalebar rect { stroke: var(--ink); stroke-width: 1; }
+  .scalebar text { font: 12px var(--mono); fill: var(--ink); text-anchor: middle; }
+  .strip-colophon { text-align: right; font: 13px/1.3 var(--mono); letter-spacing: .05em; color: var(--faint); }
+  .strip-colophon i { font-family: var(--serif); letter-spacing: 0; color: var(--ink-2); }
   /* Panels are areas of the sheet, divided by ink rules, not floating cards. */
   .card { padding: 22px 26px 28px; min-width: 0; }
   .card + .card { border-left: 1px solid var(--ink); }
@@ -335,6 +351,7 @@
   }
   @media (max-width: 640px) {
     .chart { margin: 10px 8px 24px; padding: 20px 14px 14px; }
+    .strip { grid-template-columns: 1fr; gap: 12px; } .strip-colophon { text-align: left; }
     .titleblock { grid-template-columns: auto 1fr; gap: 16px; }
     .tb-meta { grid-column: 1 / -1; }
     .tb-meta div { flex: 1; }
@@ -400,7 +417,6 @@
     <button id="go" disabled>Where was this taken?</button>
     <div id="error" role="alert"></div>
     <p class="hint">Takes up to a minute: the sign reader and the scene model run on the model server. <kbd>Ctrl</kbd>&thinsp;+&thinsp;<kbd>Enter</kbd> starts it from the keyboard.</p>
-    <p class="hint">The photo goes only to this computer's server and the model server, though the sign reader there may use an online AI service.</p>
   </section>
   <section class="card findings" aria-labelledby="findings-label">
   <h2 class="panel-label" id="findings-label"><span class="idx">II</span>The findings</h2>
@@ -460,6 +476,17 @@
   </div>
   </section>
 </main>
+<footer class="strip">
+  <p class="strip-status"><span id="srv-dot" class="srv-dot" data-state="unknown" aria-hidden="true"></span><span id="srv-label">Model server: not checked</span></p>
+  <p class="strip-privacy">The photo goes only to this computer&rsquo;s server and the model server, though the sign reader there may use an online AI service.</p>
+  <figure class="scalebar">
+    <svg id="scalebar" width="168" height="26" viewBox="0 0 168 26" role="img" aria-label="Scale bar: 0, 200 and 400 kilometres on the survey map">
+      <g id="scalebar-bars"></g>
+    </svg>
+    <figcaption>Scale of the survey map</figcaption>
+  </figure>
+  <p class="strip-colophon">Engraved for <i>Clueless</i><br>Impression MMXXVI</p>
+</footer>
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>
@@ -499,7 +526,40 @@
     UNKNOWN: "The readers found something, but no two of them point to the same place. A photo with a readable sign, a phone number or a landmark gives them more to go on.",
     REFUSED: "Clueless does not locate private homes or private people, so this photo was not located."
   };
+  // The footer scale bar: four alternating 100 km blocks, labelled 0, 200 and 400 km. pxPer100 is
+  // measured from the survey map when it is on the page, so the bar matches the map as drawn.
+  function drawScaleBar(pxPer100) {
+    const g = $("scalebar-bars"), NS = "http://www.w3.org/2000/svg", w = Math.max(18, Math.min(60, pxPer100 || 38)), x0 = 8;
+    const mk = (tag, a, t) => { const n = document.createElementNS(NS, tag); for (const k in a) n.setAttribute(k, a[k]); if (t != null) n.textContent = t; return n; };
+    g.replaceChildren();
+    for (let i = 0; i < 4; i++) g.append(mk("rect", { x: x0 + i * w, y: 15, width: w, height: 6, class: i % 2 ? "sb-hollow" : "sb-fill" }));
+    [[0, "0"], [2, "200"], [4, "400 km"]].forEach(([i, t]) => g.append(mk("text", { x: x0 + i * w, y: 11 }, t)));
+    $("scalebar").setAttribute("width", x0 * 2 + 4 * w + 14); $("scalebar").setAttribute("viewBox", "0 0 " + (x0 * 2 + 4 * w + 14) + " 26");
+  }
+
+  // Model server status for the footer. The page can only reach DemoServer, which serves "/" and
+  // "/api/locate" and has no health route, so there is nothing honest to poll yet and the dot stays
+  // neutral. To wire it, give DemoServer a GET route (say /api/health) that calls
+  // ModelServerClient.health(), and set HEALTH_URL to it: {"status": "ok"} shows green, anything
+  // else (or no answer) shows crimson.
+  const HEALTH_URL = null;
+  async function checkModelServer() {
+    if (!HEALTH_URL) return null;
+    try {
+      const r = await fetch(HEALTH_URL, { cache: "no-store" });
+      return r.ok && (await r.json()).status === "ok";
+    } catch (e) { return false; }
+  }
+  function showServerStatus(ok) {
+    $("srv-dot").dataset.state = ok === null ? "unknown" : ok ? "up" : "down";
+    $("srv-label").textContent = ok === null ? "Model server: not checked" : ok ? "Model server: answering" : "Model server: not answering";
+  }
+  checkModelServer().then(showServerStatus);
+  if (HEALTH_URL) setInterval(() => checkModelServer().then(showServerStatus), 30000);
+
   const STALE_YEARS = 5; // map data older than this is flagged, as the server's warnings do
+
+  drawScaleBar();
 
   function choose(file) {
     if (!file || !/^image\/(jpeg|png)$/.test(file.type)) { showError("Please choose a JPEG or PNG photo."); return; }
