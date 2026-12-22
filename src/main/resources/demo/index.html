@@ -87,7 +87,7 @@
   #drop:hover { background: rgba(120, 80, 30, .12); }
   #drop.over { background: var(--red-wash); outline: 1.5px dashed var(--red); }
   #drop strong { font: italic 400 26px/1.1 var(--serif); color: var(--ink); }
-  .drop-sub { font: 400 14px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+  .drop-sub { font: 400 16px/1.3 var(--mono); letter-spacing: .04em; color: var(--faint); }
   .crop { position: absolute; width: 26px; height: 26px; z-index: 1; background: linear-gradient(135deg, #3b2714, #1f140a); opacity: .9; }
   .crop.tl { top: 6px; left: 6px; clip-path: polygon(0 0, 100% 0, 0 100%); }
   .crop.tr { top: 6px; right: 6px; clip-path: polygon(0 0, 100% 0, 100% 100%); }
@@ -358,7 +358,7 @@
     <div id="drop" tabindex="0" role="button" aria-label="Choose a photo">
       <i class="crop tl"></i><i class="crop tr"></i><i class="crop bl"></i><i class="crop br"></i>
       <strong>Drop a photo here</strong>
-      <span class="drop-sub">click to choose, or paste &middot; JPEG or PNG</span>
+      <span class="drop-sub">or click to choose, or paste<br>JPEG or PNG</span>
       <img id="preview" alt="The photo you chose">
       <input id="file" type="file" accept="image/jpeg,image/png" hidden>
     </div>
