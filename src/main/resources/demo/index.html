@@ -201,6 +201,7 @@
   .ledger li { counter-increment: r; display: grid; grid-template-columns: 40px 1fr; padding: 7px 0; border-bottom: 1px dotted var(--rule-2); }
   .ledger li::before { content: "R" counter(r, decimal-leading-zero); color: var(--faint); }
   .ledger .kw { font-weight: 600; color: var(--red); }
+  .ledger .act { font-weight: 600; color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule-2); text-underline-offset: 3px; }
   .age { display: inline-block; margin-left: 10px; padding: 1px 6px; border: 1px solid var(--rule-2); font: 400 10.5px/1.5 var(--mono); color: var(--ink-2); vertical-align: 2px; }
   .age.old { border-color: var(--red); color: var(--red); }
   .gauge { width: 150px; white-space: nowrap; text-align: right; vertical-align: middle; }
@@ -487,10 +488,11 @@
     }
 
     list("fired", "firedBox", d.fired);
-    // Pick out the keywords of the rule language in each fired rule.
+    // Pick out the rule language (Rules.g4): its joining words in red, its actions in bold ink.
     for (const li of $("fired").children) {
-      const parts = li.textContent.split(/\b(when|then|and|or|not)\b/);
-      li.replaceChildren(...parts.map(p => /^(when|then|and|or|not)$/.test(p) ? el("b", p, "kw") : document.createTextNode(p)));
+      const parts = li.textContent.split(/\b(when|then|and|boost|restrict|lower|stop|refuse)\b/);
+      li.replaceChildren(...parts.map(p => /^(when|then|and)$/.test(p) ? el("b", p, "kw")
+        : /^(boost|restrict|lower|stop|refuse)$/.test(p) ? el("b", p, "act") : document.createTextNode(p)));
     }
     list("warnings", "warnBox", d.warnings);
     $("report").textContent = d.report.join("\n");
