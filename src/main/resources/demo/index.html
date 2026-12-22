@@ -162,6 +162,8 @@
   #map .leaflet-bar { border: 1px solid var(--ink); border-radius: 0; box-shadow: none; }
   #map .leaflet-bar a { border-radius: 0 !important; background: var(--paper); color: var(--ink); border-color: var(--ink); font: 500 16px/26px var(--mono); }
   #map .leaflet-bar a:hover { background: var(--paper-3); }
+  .fix { color: var(--red); filter: drop-shadow(0 0 1.5px var(--paper)) drop-shadow(0 0 1px var(--paper)); }
+  .fix svg { display: block; width: 44px; height: 44px; }
   #maplink { display: none; margin: 10px 0; }
   h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 18px 0 6px; }
   table { border-collapse: collapse; width: 100%; }
@@ -442,7 +444,12 @@
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "&copy; OpenStreetMap contributors" }).addTo(map);
     }
     if (layer) layer.remove();
-    layer = L.marker([where.lat, where.lon]).addTo(map).bindPopup(where.place).openPopup();
+    const icon = L.divIcon({
+      className: "fix", iconSize: [44, 44], iconAnchor: [22, 22],
+      html: '<svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="12" fill="none" stroke="currentColor" stroke-width="2"/>'
+          + '<path d="M22 0v14M22 30v14M0 22h14M30 22h14" stroke="currentColor" stroke-width="2"/><circle cx="22" cy="22" r="2.5" fill="currentColor"/></svg>'
+    });
+    layer = L.marker([where.lat, where.lon], { icon, title: where.place }).addTo(map);
     map.setView([where.lat, where.lon], zoom);
     setTimeout(() => map.invalidateSize(), 50);
   }
