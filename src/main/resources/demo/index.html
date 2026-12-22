@@ -265,9 +265,16 @@
     if (!chosen) return;
     go.disabled = true; go.textContent = "Looking…"; showError("");
     try {
-      const res = await fetch("/api/locate", { method: "POST", headers: { "Content-Type": chosen.type }, body: chosen });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || ("server answered " + res.status));
+      let res;
+      try {
+        res = await fetch("/api/locate", { method: "POST", headers: { "Content-Type": chosen.type }, body: chosen });
+      } catch (e) {
+        throw new Error("the demo server is not answering. Is it still running?");
+      }
+      const text = await res.text();
+      let data = null;
+      try { data = JSON.parse(text); } catch (e) { /* not JSON: report the status below */ }
+      if (!res.ok || !data) throw new Error((data && data.error) || ("the server answered " + res.status + " " + res.statusText));
       show(data);
     } catch (e) {
       showError("Could not locate the photo: " + e.message);
