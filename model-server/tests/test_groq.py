@@ -50,6 +50,15 @@ class TestAnswers:
         assert parts[0]["text"].startswith(PROMPT)
         assert parts[1]["image_url"]["url"].startswith("data:image/png;base64,")
 
+    def test_asks_for_at_most_the_output_tokens_groq_allows_a_minute(self):
+        # Groq's on-demand tier allows 1000 output tokens a minute; asking for the model's default
+        # 2048 is refused outright ("Request too large ... (OTPM)"), so cap the reply below that
+        client, router = app_with({A: [ok(GOOD)]})
+        read(client)
+        body = json.loads(router.requests[0].content)
+        assert body["max_tokens"] == GroqReader.max_output_tokens
+        assert 0 < GroqReader.max_output_tokens <= 1000
+
     def test_health_names_groq(self):
         client, _ = app_with({A: [ok(GOOD)]})
         assert client.get("/health").json()["sign_reader"]["name"] == "groq"
