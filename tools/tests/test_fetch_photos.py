@@ -221,6 +221,33 @@ class TestUploaderSplit:
         assert [r["id"] for r in rows] == ["mapillary-2"]
 
 
+class TestWriteCsv:
+    def test_a_replace_refused_for_a_moment_is_tried_again(self, tmp_path, monkeypatch):
+        # on Windows another program (a virus scanner, the search indexer) can hold a file just written
+        real, calls = fp.os.replace, []
+
+        def flaky(src, dst):
+            calls.append(dst)
+            if len(calls) < 3:
+                raise PermissionError(5, "Access is denied")
+            real(src, dst)
+
+        monkeypatch.setattr(fp.os, "replace", flaky)
+        monkeypatch.setattr(fp.time, "sleep", lambda s: None)
+        fp._write_csv(tmp_path / "x.csv", ["a"], [{"a": "1"}])
+        assert (tmp_path / "x.csv").read_text(encoding="utf-8") == "a\n1\n"
+        assert len(calls) == 3
+
+    def test_a_replace_refused_for_long_is_an_error(self, tmp_path, monkeypatch):
+        def refused(src, dst):
+            raise PermissionError(5, "Access is denied")
+
+        monkeypatch.setattr(fp.os, "replace", refused)
+        monkeypatch.setattr(fp.time, "sleep", lambda s: None)
+        with pytest.raises(PermissionError):
+            fp._write_csv(tmp_path / "x.csv", ["a"], [{"a": "1"}])
+
+
 class TestCallBudget:
     def test_wikimedia_is_asked_once_per_district_mapillary_once_per_point(self, tmp_path):
         adm2 = {"type": "FeatureCollection", "features": [
