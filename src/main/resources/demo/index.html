@@ -225,7 +225,8 @@
   .printout summary::before { content: "+"; display: inline-grid; place-items: center; width: 18px; height: 18px; border: 1px solid var(--ink); font-size: 13px; letter-spacing: 0; }
   .printout[open] summary::before { content: "\2212"; }
   .printout-bar { display: flex; justify-content: flex-end; margin-bottom: 6px; }
-  .printout-bar .textbtn { border-left: 0; }
+  .printout-bar .textbtn + .textbtn { margin-left: 8px; border-left: 1px solid var(--rule-2); }
+  .printout-bar .textbtn:first-child { border-left: 0; }
   /* The report on continuous paper: faint green bands, as from a line printer. */
   pre {
     margin: 0; padding: 14px 18px; white-space: pre-wrap; font: 400 12.5px/24px var(--mono); color: var(--ink);
@@ -323,7 +324,7 @@
     <div id="warnBox"><h2>Warnings</h2><ul id="warnings" class="margin-notes"></ul></div>
     <details class="printout">
       <summary>Full evidence report</summary>
-      <div class="printout-bar"><button id="copy" class="textbtn" type="button">Copy as text</button></div>
+      <div class="printout-bar"><button id="copy" class="textbtn" type="button">Copy as text</button><button id="save" class="textbtn" type="button">Save as .txt</button></div>
       <pre id="report"></pre>
     </details>
   </div>
@@ -369,6 +370,12 @@
     drop.focus();
   }
   $("clear").addEventListener("click", clearPhoto);
+  $("save").addEventListener("click", () => {
+    const blob = new Blob([$("report").textContent + "\n"], { type: "text/plain;charset=utf-8" });
+    const a = el("a"); a.href = URL.createObjectURL(blob);
+    a.download = "clueless-" + (lastId || "report") + ".txt";
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
   $("copy").addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText($("report").textContent);
@@ -378,7 +385,7 @@
     }
     setTimeout(() => { $("copy").textContent = "Copy as text"; }, 1800);
   });
-  let timer = null, hasResult = false, inflight = null;
+  let timer = null, hasResult = false, inflight = null, lastId = null;
   $("stop").addEventListener("click", () => inflight && inflight.abort());
   document.addEventListener("keydown", e => { if (e.key === "Escape" && inflight) inflight.abort(); });
   function setWorking(on) {
@@ -452,7 +459,7 @@
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 
   function show(d) {
-    hasResult = true;
+    hasResult = true; lastId = d.photoId;
     $("status").textContent = d.status; $("status").className = "chip " + d.status;
     // "Gulberg, Lahore, Punjab (area), agreed by TEXT and MAP": the place goes in the headline,
     // the agreement underneath with each type in its own ink.
