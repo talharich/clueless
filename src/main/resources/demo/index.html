@@ -190,9 +190,11 @@
   const $ = id => document.getElementById(id);
   const drop = $("drop"), input = $("file"), go = $("go");
   let chosen = null, map = null, layer = null;
+  const MAX_UPLOAD = 15 * 1024 * 1024; // DemoServer.DEFAULT_MAX_UPLOAD
 
   function choose(file) {
     if (!file || !/^image\/(jpeg|png)$/.test(file.type)) { showError("Please choose a JPEG or PNG photo."); return; }
+    if (file.size > MAX_UPLOAD) { showError("That photo is " + bytes(file.size) + ". The server takes photos up to 15 MB."); return; }
     chosen = file;
     if ($("preview").src) URL.revokeObjectURL($("preview").src);
     $("preview").src = URL.createObjectURL(file);
