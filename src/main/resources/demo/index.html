@@ -164,16 +164,23 @@
   #drop.has-photo strong, #drop.has-photo .drop-sub { display: none; }
   #drop.has-photo #preview { display: block; box-shadow: 0 1px 0 var(--rule-2), 0 6px 14px -8px rgba(40, 30, 10, .45); }
   button { font: inherit; color: inherit; cursor: pointer; }
+  /* The one call to action, inked like a wax stamp in the oxblood of the title's C: a pressed inner
+     rule, a lip of darker wax below it. Hover darkens it through an overlay (an opacity change), and
+     a press sinks it by one pixel. */
   #go {
-    display: flex; align-items: center; justify-content: space-between; width: 100%; margin-top: 16px; padding: 14px 16px;
-    border: 1px solid var(--ink); border-radius: 0; background: var(--ink); color: var(--paper);
-    font: 500 16px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase;
-    box-shadow: 3px 3px 0 var(--red); transition: transform .08s, box-shadow .08s;
+    position: relative; isolation: isolate; display: flex; align-items: center; justify-content: space-between;
+    width: 100%; margin-top: 18px; padding: 16px 18px 15px; border: 1px solid #4f0f0a; border-radius: 3px;
+    background: radial-gradient(ellipse 120% 160% at 30% 20%, #a82a1d, var(--red) 55%, #6e140d);
+    color: #f6e7cc; font: 400 18px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase;
+    text-shadow: 0 -1px 0 rgba(0, 0, 0, .35);
+    box-shadow: inset 0 0 0 3px rgba(255, 225, 190, .14), 0 2px 0 #4f0f0a, 0 7px 14px -8px rgba(60, 15, 5, .7);
+    transition: transform .08s;
   }
-  #go::after { content: "\2192"; font-size: 16px; letter-spacing: 0; }
-  #go:hover:not(:disabled) { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 var(--red); }
-  #go:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--red); }
-  #go:disabled { background: transparent; color: var(--faint); border-color: var(--rule-2); box-shadow: none; cursor: default; }
+  #go::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: #2e0805; opacity: 0; transition: opacity .15s; }
+  #go::after { content: "\2192"; font-size: 20px; letter-spacing: 0; }
+  #go:hover:not(:disabled)::before { opacity: .32; }
+  #go:active:not(:disabled) { transform: translateY(1px); box-shadow: inset 0 0 0 3px rgba(255, 225, 190, .1), 0 1px 0 #4f0f0a, 0 3px 6px -4px rgba(60, 15, 5, .6); }
+  #go:disabled { background: transparent; color: var(--faint); border: 1px dashed var(--rule-2); box-shadow: none; text-shadow: none; cursor: default; }
   .hint { margin: 16px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--faint); }
   kbd { display: inline-block; padding: 0 4px; border: 1px solid var(--rule-2); border-bottom-width: 2px; font: 500 13.5px/1.5 var(--mono); color: var(--ink-2); background: var(--paper); }
   #result { display: none; }
