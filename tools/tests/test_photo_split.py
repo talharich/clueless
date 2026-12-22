@@ -117,7 +117,7 @@ class TestPrepare:
         reasons = {r["id"]: r["reason"] for r in dropped}
         assert reasons["b1"].startswith("old test set retired")
         assert sum(v.startswith("over the cap") for v in reasons.values()) == 2
-        assert train_only == {"ann", "cat"}   # the retired test photo's uploader too only if kept elsewhere
+        assert train_only == {"ann", "bob", "cat"}   # every uploader in the old set, the retired test set's too
 
 
 def test_the_real_photo_set_has_no_uploader_sequence_or_point_in_two_splits():
