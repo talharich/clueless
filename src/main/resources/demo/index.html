@@ -458,8 +458,12 @@
       inner = L.circle([p.lat, p.lon], { radius: RING[p.level] || 2000, color: "#b3321d", weight: 1.25, dashArray: "5 5", fill: p === where, fillColor: "#b3321d", fillOpacity: .06, interactive: false }).addTo(layer);
     }
     L.marker([where.lat, where.lon], { icon, title: where.place }).addTo(layer);
-    if (inner) map.fitBounds(inner.getBounds().pad(0.6), { maxZoom: 14 }); else map.setView([where.lat, where.lon], zoom);
-    setTimeout(() => map.invalidateSize(), 50);
+    // The map is drawn while the findings are still hidden, so measure it and fit the view once it shows.
+    map.setView([where.lat, where.lon], zoom);
+    setTimeout(() => {
+      map.invalidateSize();
+      if (inner) map.fitBounds(inner.getBounds().pad(0.6), { maxZoom: 14, animate: false });
+    }, 50);
   }
 })();
 </script>
