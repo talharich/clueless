@@ -31,25 +31,33 @@
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  body {
-    display: flow-root; margin: 0; min-height: 100vh; font: 17px/1.5 var(--sans); color: var(--ink); background-color: var(--paper);
-    /* Parchment: fine fibre noise, large faint stains, and the rhumb lines of a portolan
-       chart, 32 bearings radiating from two compass points. */
+  /* Parchment, painted on the root so a separate layer can sit between it and the page.
+     Grain: one small tile of warm noise drawn once on a canvas by the script (--grain), so no
+     filter runs live and nothing large repeats. Stains: a few big soft blots that never tile. */
+  html {
+    min-height: 100%; background-color: var(--paper);
     background-image:
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .33 0 0 0 0 .2 0 0 0 0 .07 0 0 0 .2 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='900'%3E%3Cfilter id='s'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.0066667' numOctaves='4' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .28 0 0 0 0 .08 0 0 -.9 0 .4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23s)'/%3E%3C/svg%3E"),
+      var(--grain, linear-gradient(transparent, transparent)),
+      radial-gradient(ellipse 38% 30% at 16% 20%, rgba(150, 100, 40, .14), transparent 70%),
+      radial-gradient(ellipse 30% 40% at 80% 62%, rgba(150, 100, 40, .12), transparent 70%),
+      radial-gradient(ellipse 28% 22% at 48% 92%, rgba(130, 85, 30, .1), transparent 70%),
+      radial-gradient(ellipse 24% 26% at 94% 10%, rgba(150, 100, 40, .1), transparent 70%),
       repeating-conic-gradient(from 0deg at 82% 420px, rgba(85, 55, 25, .16) 0deg .09deg, transparent .09deg 11.25deg),
       repeating-conic-gradient(from 5.6deg at 10% 1500px, rgba(85, 55, 25, .1) 0deg .09deg, transparent .09deg 11.25deg);
-    background-attachment: scroll;
+    background-size: 256px 256px, 100% 100%, 100% 100%, 100% 100%, 100% 100%, auto, auto;
+    background-repeat: repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat;
+  }
+  body {
+    display: flow-root; margin: 0; min-height: 100vh; font: 17px/1.5 var(--sans); color: var(--ink);
     -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
   }
-  /* The edges of the sheet darkened by age and handling. Clicks pass straight through. */
+  /* The edges of the sheet darkened by age: one full-bleed radial wash, fixed to the window.
+     Clicks pass straight through. */
   body::after {
     content: ""; position: fixed; inset: 0; z-index: 2000; pointer-events: none;
-    box-shadow: inset 0 0 90px rgba(110, 70, 25, .35), inset 0 0 240px rgba(110, 70, 25, .22);
+    background: radial-gradient(ellipse 75% 70% at 50% 45%, transparent 55%, rgba(110, 70, 25, .16) 82%, rgba(90, 55, 18, .34) 100%);
     mix-blend-mode: multiply;
   }
-  html { background: var(--paper-edge); }
   a { color: inherit; text-decoration-color: var(--rule-2); text-underline-offset: 3px; }
   a:hover { text-decoration-color: var(--red); }
   :focus { outline: none; }
@@ -431,6 +439,20 @@
 <script>
 (() => {
   const $ = id => document.getElementById(id);
+  // Paper grain: one 256px tile of warm noise, drawn once and used as a CSS background. Random
+  // noise has no structure, so the tile repeats without a visible seam.
+  (function grain() {
+    try {
+      const c = document.createElement("canvas"); c.width = c.height = 256;
+      const g = c.getContext("2d"), img = g.createImageData(256, 256), px = img.data;
+      for (let i = 0; i < px.length; i += 4) {
+        const v = Math.random();
+        px[i] = 86; px[i + 1] = 55; px[i + 2] = 20; px[i + 3] = v < .45 ? 0 : Math.round((v - .45) * 48);
+      }
+      g.putImageData(img, 0, 0);
+      document.documentElement.style.setProperty("--grain", "url(" + c.toDataURL() + ")");
+    } catch (e) { /* no canvas: plain parchment */ }
+  })();
   const drop = $("drop"), input = $("file"), go = $("go");
   let chosen = null, map = null, layer = null;
   const MAX_UPLOAD = 15 * 1024 * 1024; // DemoServer.DEFAULT_MAX_UPLOAD
