@@ -86,6 +86,14 @@
   .tb-meta { display: flex; margin: 0; border: 3px double var(--ink); }
   .tb-meta div { padding: 5px 12px 6px; border-left: 1px solid var(--ink); }
   .tb-meta div:first-child { border-left: 0; }
+  /* The title block follows the chart: CHART names the fixed place, RULE flashes when it is met. */
+  .tb-meta div { position: relative; }
+  #tb-rule::after { content: ""; position: absolute; inset: 0; background: var(--red); opacity: 0; pointer-events: none; mix-blend-mode: multiply; }
+  #tb-rule.met::after { animation: ruleflash 2.6s ease-out; }
+  @keyframes ruleflash { 12% { opacity: .3; } 100% { opacity: 0; } }
+  .tb-met { color: var(--red); opacity: 0; transition: opacity .4s; }
+  #tb-rule.met .tb-met { opacity: 1; }
+  #tb-chart.fixed { color: var(--red); }
   .tb-meta dt { font: 500 12.5px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); }
   .tb-meta dd { margin: 4px 0 0; font: 500 16px/1 var(--mono); white-space: nowrap; }
   main { display: grid; grid-template-columns: minmax(300px, 400px) 1fr; margin: 0; border-bottom: 4px double var(--ink); }
@@ -514,8 +522,8 @@
   </div>
   <p class="tb-lede">Give it one photo. It reads the signs, looks at the scene and checks the map, and only names a place when two of the three kinds of evidence agree.</p>
   <dl class="tb-meta">
-    <div><dt>Chart</dt><dd>Pakistan</dd></div>
-    <div><dt>Rule</dt><dd>two of three</dd></div>
+    <div><dt>Chart</dt><dd id="tb-chart" aria-live="polite">Pakistan</dd></div>
+    <div id="tb-rule"><dt>Rule</dt><dd>two of three<span class="tb-met" aria-hidden="true"> &#10003;</span></dd></div>
     <div><dt>Datum</dt><dd>WGS 84</dd></div>
   </dl>
 </header>
@@ -878,6 +886,7 @@
     $("readers-note").hidden = on || hasResult;
     const phase = on ? "working" : hasResult ? "result" : "idle";
     renderReaders(phase, lastData); renderConsensus(phase, lastData); renderSurvey(phase, lastData);
+    if (phase !== "working") renderTitleBlock(phase, lastData);
     clearInterval(timer);
     if (on) {
       const started = Date.now(), two = n => String(n).padStart(2, "0");
@@ -1195,6 +1204,17 @@
     li.querySelector(".reader-state").textContent = on ? "traced on the map" : "tracing lifted";
   }));
 
+  // The title block: CHART names the city (or the province) once a place is fixed, RULE flashes
+  // and keeps a check mark while two of three agree.
+  function renderTitleBlock(phase, d) {
+    const result = phase === "result" && d, fixed = result && (d.status === "LOCKED" || d.status === "PARTIAL");
+    const path = fixed ? d.path || [] : [];
+    const place = path.find(p => p.level === "CITY") || path.find(p => p.level === "PROVINCE");
+    $("tb-chart").textContent = place ? place.place : "Pakistan";
+    $("tb-chart").classList.toggle("fixed", !!place);
+    const rule = $("tb-rule"), met = !!(fixed && (d.agreeing || []).length >= 2);
+    rule.classList.remove("met"); void rule.offsetWidth; rule.classList.toggle("met", met);
+  }
   renderReaders("idle", null);
   renderConsensus("idle", null);
   renderSurvey("idle", null);
