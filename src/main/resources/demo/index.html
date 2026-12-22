@@ -697,8 +697,12 @@
     let inner = null;
     for (const p of path) {
       if (p.lat == null) continue;
-      inner = L.circle([p.lat, p.lon], { radius: RING[p.level] || 2000, color: "#b3321d", weight: 1.25, dashArray: "5 5", fill: p === where, fillColor: "#b3321d", fillOpacity: .06, interactive: false }).addTo(layer);
+      inner = L.circle([p.lat, p.lon], { radius: RING[p.level] || 2000, color: "#553c22", weight: 1.25, dashArray: "6 5", fill: p === where, fillColor: "#8f1d14", fillOpacity: .07, interactive: false }).addTo(layer);
     }
+    // The trail: a dotted line from the province's centre to the city's to the area's,
+    // ending at the X, the way a route is drawn on a treasure map.
+    const trail = path.filter(p => p.lat != null).map(p => [p.lat, p.lon]);
+    if (trail.length > 1) L.polyline(trail, { color: "#8f1d14", weight: 3, dashArray: "1 8", lineCap: "round", interactive: false }).addTo(layer);
     L.marker([where.lat, where.lon], { icon, title: where.place }).addTo(layer);
     // The map is drawn while the findings are still hidden, so measure it and fit the view once it shows.
     map.setView([where.lat, where.lon], zoom);
