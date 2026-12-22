@@ -297,7 +297,7 @@
   .sv-outline { fill: none; stroke: var(--ink); stroke-width: 2.4; }
   .sv-provinces path { fill: #f0e3c2; stroke: var(--ink-2); stroke-width: .7; stroke-dasharray: 4 1.6 .7 1.6; }
   .sv-prov { font: 12px var(--mono); letter-spacing: .2em; text-transform: uppercase; fill: var(--ink-2); text-anchor: middle; opacity: .8; }
-  .sv-prov.sm { font-size: 10px; letter-spacing: .14em; }
+  .sv-prov.sm { font-size: 9.5px; letter-spacing: .08em; }
   .sv-sea { font: italic 16px var(--serif); fill: #3f6577; text-anchor: middle; letter-spacing: .1em; }
   .sv-nb { font: italic 14px var(--serif); fill: var(--faint); text-anchor: middle; letter-spacing: .06em; }
   .sv-city { fill: var(--ink); } .sv-city.cap { fill: none; stroke: var(--ink); stroke-width: 1; }
@@ -326,7 +326,7 @@
   .sv-pin { fill: var(--map); stroke: #4d300b; stroke-width: .9; }
   .sv-pin-eye { fill: var(--paper); }
   .sv-x { fill: var(--red); }
-  .sv-state { font: italic 17px var(--serif); fill: var(--ink-2); text-anchor: middle; }
+  .sv-state { font: italic 17px var(--serif); fill: var(--ink-2); text-anchor: end; }
   .survey-cap { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; max-width: 620px; margin-top: 8px; font: 13px/1.35 var(--mono); letter-spacing: .03em; color: var(--faint); }
   .venn-cap { margin: 10px 0 0; text-align: center; font: italic 15px/1.35 var(--sans); color: var(--ink-2); }
   .reader-rows li.fresh { animation: setdown .4s cubic-bezier(.2, .7, .2, 1) both; animation-delay: var(--d, 0s); }
@@ -658,7 +658,7 @@
         <text class="sv-prov" x="247.8" y="370">Sindh</text>
         <text class="sv-prov" x="346.3" y="259">Punjab</text>
         <text class="sv-prov sm" x="317.8" y="98.5">Khyber<tspan x="317.8" dy="11">Pakhtunkhwa</tspan></text>
-        <text class="sv-prov sm" x="444.8" y="60.4">Gilgit-Baltistan</text>
+        <text class="sv-prov sm" x="437.0" y="57.4">Gilgit-Baltistan</text>
         <text class="sv-sea" x="129.9" y="446.5">Arabian Sea</text>
         <text class="sv-nb" x="166.2" y="151">Afghanistan</text>
         <text class="sv-nb" x="54.7" y="331.0">Iran</text>
@@ -685,7 +685,7 @@
         <circle r="58"/><circle r="40" class="thin"/><circle r="61" class="ticks"/>
         <path d="M0 -74V-46M0 46V74M-74 0H-46M46 0H74"/><path class="thin" d="M-36 -36L-28 -28M36 -36L28 -28M-36 36L-28 28M36 36L28 28"/>
         <path class="north" d="M0 -74L-4 -62H4Z"/></g></g>
-        <text id="survey-state" class="sv-state" x="267.25" y="452.5">Awaiting bearing…</text>
+        <text id="survey-state" class="sv-state" x="494.0" y="455.5">Awaiting bearing…</text>
         </svg>
         <figcaption class="survey-cap"><span>Pakistan, provinces and territories &middot; WGS&nbsp;84 &middot; outlines: geoBoundaries</span><span id="survey-hint"></span></figcaption>
       </figure>
@@ -1183,18 +1183,18 @@
       const where = d.status !== "REFUSED" && d.path && d.path.length ? d.path[d.path.length - 1] : null;
       if (where && where.lat != null) xMark(lay("X"), where);
     }
-    setToggles(plotted);
+    setToggles(plotted, !!(d && d.status === "REFUSED"));
   }
   // The reader names toggle their tracing. A reader with nothing to plot keeps a disabled toggle
   // and says why; a new result lays every tracing back down.
-  function setToggles(plotted) {
+  function setToggles(plotted, refused) {
     document.querySelectorAll(".reader").forEach(li => {
       const t = li.dataset.type, btn = li.querySelector(".reader-toggle"), has = !!(plotted && plotted[t]);
       btn.disabled = !has;
       btn.setAttribute("aria-pressed", has ? "true" : "false");
       btn.setAttribute("aria-label", t + " tracing on the survey map" + (has ? "" : ": nothing to plot"));
       li.classList.remove("off"); $("lay-" + t).classList.remove("off");
-      li.querySelector(".reader-state").textContent = !plotted ? "" : has ? "traced on the map" : "no location to plot";
+      li.querySelector(".reader-state").textContent = !plotted || refused ? "" : has ? "traced on the map" : "no location to plot";
     });
     $("survey-hint").textContent = plotted && Object.values(plotted).some(Boolean) ? "Click a reader\u2019s name to lift its tracing" : "";
   }
