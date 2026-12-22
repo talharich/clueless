@@ -278,8 +278,9 @@
   @keyframes breathe { 50% { opacity: .35; } }
   /* The consensus rings: one per reader, dashed until it returns. A reader that voted is tinted, one
      that agrees is inked solid, and when two or more agree the centre is pressed into a wax seal. */
-  .instrument-grid { display: grid; grid-template-columns: 230px 1fr; gap: 30px; align-items: start; margin-top: 22px; }
-  .consensus { margin: 0; }
+  .instrument-grid { margin-top: 16px; }
+  /* In Column I the rings sit beside their caption, under a thin rule, filling the space below the hint. */
+  .consensus { display: grid; grid-template-columns: 150px 1fr; gap: 16px; align-items: center; margin: 18px 0 0; padding-top: 14px; border-top: 1px solid var(--rule); }
   .consensus svg { display: block; width: 100%; height: auto; overflow: visible; }
   .ring .ring-line { fill: none; stroke: currentColor; stroke-width: 1.3; stroke-dasharray: 4 4; }
   .ring .ring-fill { fill: currentColor; opacity: 0; transition: opacity .5s var(--d, 0s); }
@@ -301,8 +302,12 @@
   /* The engraved survey map: a degree-graduated frame, dotted graticule, water-lined coast,
      provinces in dash-dot boundaries, six cities. Idle it is etched faint under a turning reticle. */
   .survey { margin: 0; min-width: 0; }
-  .survey-svg { display: block; width: 100%; height: auto; max-width: 620px; }
-  @media (min-width: 1600px) { .survey-svg, .survey-cap { max-width: 760px; } }
+  /* The survey map takes the height the window leaves below the readers, so at laptop sizes the
+     whole sheet fits on one screen down to the bottom neatline. --map-k is the height of everything
+     else on the page, measured at 1280 to 1920 wide; the compact rules below lower it on short screens. */
+  .findings { --map-k: 662px; }
+  @media (min-width: 1400px) { .findings { --map-k: 640px; } }
+  .survey-svg { display: block; width: auto; max-width: 100%; height: clamp(200px, calc(100vh - var(--map-k)), 560px); margin: 0 auto; }
   .sv-band-bg { fill: var(--paper); stroke: var(--ink); stroke-width: .8; }
   .sv-band { fill: var(--ink); }
   .sv-neat { fill: none; stroke: var(--ink); stroke-width: .9; } .sv-neat.outer { stroke-width: .6; }
@@ -345,7 +350,8 @@
   .sv-x { fill: var(--red); }
   .sv-state { font: italic 17px var(--serif); fill: var(--ink-2); text-anchor: end; }
   .survey-cap { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; max-width: 620px; margin-top: 8px; font: 13px/1.35 var(--mono); letter-spacing: .03em; color: var(--faint); }
-  .venn-cap { margin: 10px 0 0; text-align: center; font: italic 15px/1.35 var(--sans); color: var(--ink-2); }
+  .venn-cap { margin: 0; font: italic 15px/1.35 var(--sans); color: var(--ink-2); }
+  .venn-cap b { display: block; margin-bottom: 4px; font: 400 15px/1 var(--mono); font-style: normal; letter-spacing: .1em; text-transform: uppercase; color: var(--ink); }
   .reader-rows li.fresh { animation: setdown .4s cubic-bezier(.2, .7, .2, 1) both; animation-delay: var(--d, 0s); }
   .idle-lede { margin: 0 0 22px; max-width: 46ch; font: italic 400 22px/1.3 var(--serif); color: var(--ink); }
   .glyph { display: inline-block; width: 19px; height: 19px; margin-right: 8px; vertical-align: -3px; flex: none; }
@@ -472,6 +478,27 @@
     .printout > *:not(summary) { display: block !important; }
     h2, .verdict-head, .mapfig, tr { break-inside: avoid; }
   }
+  /* Short laptop screens (up to 880 tall): tighter margins, a smaller drop zone and rings, closer
+     rows, and no idle lede (the title block says the same), so the map keeps a useful height. */
+  @media (max-height: 880px) and (min-width: 861px) {
+    .findings { --map-k: 428px; }
+    .chart { margin: 10px 14px 14px; padding: 18px 26px 8px; }
+    .titleblock { padding-bottom: 10px; gap: 24px; }
+    h1 { font-size: 46px; } .tb-mark { width: 60px; height: 60px; } .tb-lede { font-size: 15px; }
+    .card { padding: 14px 22px 14px; }
+    .panel-label { margin-bottom: 10px; }
+    #drop { min-height: 140px; padding: 16px; }
+    #drop.has-photo #preview { max-height: 240px; }
+    #go { margin-top: 12px; }
+    .hint { margin-top: 10px; font-size: 12px; }
+    .consensus { grid-template-columns: 108px 1fr; margin-top: 10px; padding-top: 10px; }
+    #idle .idle-lede { display: none; }
+    .instrument { margin-top: 4px; }
+    .reader { padding: 6px 0; } .reader-desc { font-size: 15.5px; line-height: 1.35; }
+    .idle-rule { margin-top: 8px; }
+    .instrument-grid { margin-top: 8px; }
+    .strip { padding: 8px 2px 0; }
+  }
   /* Narrow screens. Kept last so these rules win over the ones above. */
   @media (max-width: 860px) {
     main { grid-template-columns: 1fr; }
@@ -497,7 +524,8 @@
     #map { height: 260px; }
     .coords { flex-direction: column; gap: 4px; }
     .reader { grid-template-columns: 1fr; gap: 4px; }
-    .instrument-grid { grid-template-columns: 1fr; } .consensus { max-width: 250px; margin: 0 auto; }
+    .consensus { grid-template-columns: 130px 1fr; }
+    .survey-svg { width: 100%; height: auto; max-width: 560px; }
   }
 </style>
 </head>
@@ -560,6 +588,18 @@
     <div id="specimens" class="specimens" hidden><p class="specimens-label">Or try a specimen</p><div id="specimen-row" class="specimen-row"></div></div>
     <div id="error" role="alert"></div>
     <p class="hint">Takes up to a minute: the sign reader and the scene model run on the model server. <kbd>Ctrl</kbd>&thinsp;+&thinsp;<kbd>Enter</kbd> starts it from the keyboard. Hover over the photo to read small signs through the loupe.</p>
+    <figure id="consensus" class="consensus">
+      <svg id="venn" viewBox="0 0 220 222" role="img" aria-labelledby="venn-title"><title id="venn-title">Which readers agree</title>
+        <g class="ring t-TEXT" data-type="TEXT"><circle class="ring-fill" cx="84" cy="88" r="54"/><circle class="ring-line" cx="84" cy="88" r="54"/></g><g class="ring t-LOOK" data-type="LOOK"><circle class="ring-fill" cx="136" cy="88" r="54"/><circle class="ring-line" cx="136" cy="88" r="54"/></g><g class="ring t-MAP" data-type="MAP"><circle class="ring-fill" cx="110" cy="133" r="54"/><circle class="ring-line" cx="110" cy="133" r="54"/></g>
+        <text class="ring-tag t-TEXT" x="40" y="22">Text</text><text class="ring-tag t-LOOK" x="180" y="22">Look</text><text class="ring-tag t-MAP" x="110" y="216">Map</text>
+        <g class="slot" transform="translate(110 103)"><circle r="17"/><text y="5">?</text></g>
+        <g transform="translate(110 103)"><g class="seal">
+          <path class="seal-wax" d="M32.3 0.0L32.4 5.1L29.5 9.6L28.3 14.4L25.7 18.7L21.5 21.5L17.4 24.0L13.1 25.7L9.5 29.1L5.3 33.3L0.0 32.6L-4.8 30.4L-9.6 29.5L-13.8 27.0L-17.8 24.5L-21.2 21.2L-23.8 17.3L-28.8 14.7L-32.4 10.5L-31.2 4.9L-30.2 0.0L-29.4 -4.7L-28.4 -9.2L-27.7 -14.1L-24.6 -17.9L-21.6 -21.6L-19.6 -27.0L-15.0 -29.5L-9.4 -29.0L-4.6 -29.1L-0.0 -29.0L4.8 -30.3L10.0 -30.6L14.0 -27.5L18.5 -25.5L23.4 -23.4L25.5 -18.5L26.5 -13.5L27.4 -8.9L28.9 -4.6Z"/><circle class="seal-rim" r="24"/>
+          <text class="seal-text" y="-2" id="seal-l1">Location</text><text class="seal-text" y="10" id="seal-l2">Fixed</text>
+        </g></g>
+      </svg>
+      <figcaption class="venn-cap"><b>Consensus</b><span id="venn-cap">Two rings must meet on one place before it is named.</span></figcaption>
+    </figure>
   </section>
   <section class="card findings" id="findings" aria-labelledby="findings-label">
   <h2 class="panel-label" id="findings-label"><span class="idx">II</span>The findings</h2>
@@ -615,18 +655,6 @@
     <p id="work-note" class="work-note" hidden>The server answers once, when every stage is done, so each row is stamped only when that answer arrives. Nothing is shown before it is real.
       <button id="stop" class="textbtn" type="button">Stop waiting</button> <kbd>Esc</kbd></p>
     <div class="instrument-grid">
-      <figure id="consensus" class="consensus">
-        <svg id="venn" viewBox="0 0 220 222" role="img" aria-labelledby="venn-title"><title id="venn-title">Which readers agree</title>
-          <g class="ring t-TEXT" data-type="TEXT"><circle class="ring-fill" cx="84" cy="88" r="54"/><circle class="ring-line" cx="84" cy="88" r="54"/></g><g class="ring t-LOOK" data-type="LOOK"><circle class="ring-fill" cx="136" cy="88" r="54"/><circle class="ring-line" cx="136" cy="88" r="54"/></g><g class="ring t-MAP" data-type="MAP"><circle class="ring-fill" cx="110" cy="133" r="54"/><circle class="ring-line" cx="110" cy="133" r="54"/></g>
-          <text class="ring-tag t-TEXT" x="40" y="22">Text</text><text class="ring-tag t-LOOK" x="180" y="22">Look</text><text class="ring-tag t-MAP" x="110" y="216">Map</text>
-          <g class="slot" transform="translate(110 103)"><circle r="17"/><text y="5">?</text></g>
-          <g transform="translate(110 103)"><g class="seal">
-            <path class="seal-wax" d="M32.3 0.0L32.4 5.1L29.5 9.6L28.3 14.4L25.7 18.7L21.5 21.5L17.4 24.0L13.1 25.7L9.5 29.1L5.3 33.3L0.0 32.6L-4.8 30.4L-9.6 29.5L-13.8 27.0L-17.8 24.5L-21.2 21.2L-23.8 17.3L-28.8 14.7L-32.4 10.5L-31.2 4.9L-30.2 0.0L-29.4 -4.7L-28.4 -9.2L-27.7 -14.1L-24.6 -17.9L-21.6 -21.6L-19.6 -27.0L-15.0 -29.5L-9.4 -29.0L-4.6 -29.1L-0.0 -29.0L4.8 -30.3L10.0 -30.6L14.0 -27.5L18.5 -25.5L23.4 -23.4L25.5 -18.5L26.5 -13.5L27.4 -8.9L28.9 -4.6Z"/><circle class="seal-rim" r="24"/>
-            <text class="seal-text" y="-2" id="seal-l1">Location</text><text class="seal-text" y="10" id="seal-l2">Fixed</text>
-          </g></g>
-        </svg>
-        <figcaption id="venn-cap" class="venn-cap">Two rings must meet on one place before it is named.</figcaption>
-      </figure>
       <figure id="survey-fig" class="survey idle">
         <!-- Province and territory outlines: geoBoundaries gbOpen PAK ADM1 (public domain),
              projected equirectangular about 30.25°N on WGS 84 and simplified to about 900 points. -->
