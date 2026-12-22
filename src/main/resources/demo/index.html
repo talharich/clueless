@@ -877,6 +877,7 @@
     if (!on) inflight = null;
     $("clear").disabled = on;
     drop.classList.toggle("working", on);
+    if (on) hideLoupe();
     drop.setAttribute("aria-busy", on ? "true" : "false");
     $("working").hidden = !on;
     $("idle").hidden = on || hasResult;
