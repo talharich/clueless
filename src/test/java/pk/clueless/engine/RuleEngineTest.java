@@ -908,4 +908,32 @@ class RuleEngineTest {
             assertEquals(1.0, path.get(1).share(), EPS); // ICT has one city
         }
     }
+
+    /** The real constituencies.rules file. Partitions: a code on a poster | codes that only look close. */
+    @Nested
+    class ConstituenciesFile {
+        private List<Rule> constituencies() throws IOException {
+            ParseResult parsed = RuleFileParser.parse(Path.of("rules", "constituencies.rules"));
+            assertFalse(parsed.hasErrors());
+            return parsed.rules();
+        }
+
+        private boolean pointsToLahore(String signText) throws IOException {
+            EngineOutcome out = engine.apply(constituencies(), List.of(sign(signText)), new FakeGuessMap(places), places);
+            return out.fired().stream().anyMatch(f -> f.explanation().contains("boost city Lahore"));
+        }
+
+        @Test
+        void na125OnAPosterPointsToLahore() throws IOException {
+            assertTrue(pointsToLahore("Vote for NA-125"));
+            assertTrue(pointsToLahore("NA 125"));
+        }
+
+        @Test
+        void codesThatOnlyLookCloseDoNot() throws IOException {
+            assertFalse(pointsToLahore("NA-1250"));
+            assertFalse(pointsToLahore("NA-12"));
+            assertFalse(pointsToLahore("DNA-125"));
+        }
+    }
 }

@@ -81,7 +81,7 @@ Nothing clears the cache, not even a restart. Entries stay until you delete them
 These are asked for in the prompt and enforced again in code on every reply:
 
 - Nothing about people. The reply has no field for people or faces, and any extra field the model adds is dropped.
-- Number plates: only the city or region is kept. Plate numbers are stripped from `plate_cities`, and a sign that is only a plate number is dropped.
+- Number plates: only the city or region is kept. Plate numbers are stripped from `plate_cities`, and a sign that is only a plate number is dropped, unless it is an election constituency code from a poster (`NA`, `PP`, `PS`, `PK` or `PB` and up to three digits, such as `NA-125`). The prompt asks for posters, banners, billboards and wall paintings as well as signs.
 - Phone numbers: runs of 7 or more digits are cut out of sign text, and `phone_codes` keeps only area codes (0 and 2 to 4 digits) like `042` or `05828`.
 - Names of private people can't be spotted reliably in code, so that rule is in the prompt only.
 

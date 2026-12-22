@@ -1,0 +1,17 @@
+# Districts for names in constituency names that build_constituencies.py cannot match by itself,
+# reviewed by hand. Names are compared without case, spaces and punctuation. Districts are place
+# tree names, separated by ";". The tree uses geoBoundaries' older district boundaries, so a district
+# created later is given the tree district its main town lies in, by the OpenStreetMap town list
+# (data/towns.json). Districts with no such town (Washuk, Sherani, Kolai Palas) are left out on purpose:
+# their constituencies get no rule.
+published_name,districts,why
+Killa Saifullah,Qilla Saifullah,spelling of Qilla Saifullah
+Killa Abdullah,Qilla Abdullah,spelling of Qilla Abdullah
+Sibbi,Sibi,spelling of Sibi
+Jaffarabad,Jafarabad,spelling of Jafarabad
+Torghar,Mansehra,newer district; its headquarters Judba lies in the tree's Mansehra
+Taunsa,Dera Ghazi Khan,newer district; Taunsa Sharif lies in the tree's Dera Ghazi Khan
+Chaman,Qilla Abdullah,newer district; Chaman lies in the tree's Qilla Abdullah
+Usta Muhammad,Jafarabad,newer district; Usta Muhammad lies in the tree's Jafarabad
+Sohbat Pur,Jafarabad,newer district; Sohbatpur lies in the tree's Jafarabad
+Harnai,Sibi,newer district; Harnai lies in the tree's Sibi
