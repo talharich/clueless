@@ -6,6 +6,7 @@ Partitions:
   names      numbered (-IX, -I) | not numbered | two or three districts joined by -cum-
   pattern    NA-125, NA 125, NA125, inside a longer text, any case | NA-12, NA-1250, DNA-125 do not match
   build      one rule per (code, district) | unplaced name gets no rule and is listed | reviewed override
+             | a code listed under two names gets no rule
              | csv and rules name the source and revision | missing numbers in a run are listed
 """
 
@@ -115,6 +116,15 @@ class TestBuild:
         assert s.unplaced == [("PP-290", "Atlantis-I")]
         rules = (tmp_path / "rules" / "constituencies.rules").read_text(encoding="utf-8")
         assert "pp[ -]*290" not in rules
+
+    def test_code_listed_under_two_names_gets_no_rule(self, tmp_path):
+        data, wiki, ov = write_inputs(tmp_path, wikitext=WIKITEXT + "[[NA-125 Upper Chitral-I]]")
+        s = bc.build(wiki, data, ov, tmp_path, fetched="2026-12-22")
+        assert s.conflicts == [("NA-125", "Lahore-IX", "Upper Chitral-I")]
+        rules = (tmp_path / "rules" / "constituencies.rules").read_text(encoding="utf-8")
+        assert "na[ -]*125" not in rules
+        table = (tmp_path / "reference" / "constituencies.csv").read_text(encoding="utf-8")
+        assert "NA-125,Lahore-IX,,listed under two names" in table
 
     def test_reviewed_override_places_a_name(self, tmp_path):
         data, wiki, ov = write_inputs(tmp_path, overrides="Atlantis,Lahore,test override\n")
