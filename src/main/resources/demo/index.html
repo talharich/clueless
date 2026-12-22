@@ -197,6 +197,10 @@
   .clue q { quotes: "\201C" "\201D"; }
   .clue .to { margin: 0 8px; color: var(--faint); font-family: var(--sans); }
   .clue .place { font-style: italic; }
+  .ledger { list-style: none; margin: 0; padding: 0; counter-reset: r; font: 400 13px/1.5 var(--mono); }
+  .ledger li { counter-increment: r; display: grid; grid-template-columns: 40px 1fr; padding: 7px 0; border-bottom: 1px dotted var(--rule-2); }
+  .ledger li::before { content: "R" counter(r, decimal-leading-zero); color: var(--faint); }
+  .ledger .kw { font-weight: 600; color: var(--red); }
   .age { display: inline-block; margin-left: 10px; padding: 1px 6px; border: 1px solid var(--rule-2); font: 400 10.5px/1.5 var(--mono); color: var(--ink-2); vertical-align: 2px; }
   .age.old { border-color: var(--red); color: var(--red); }
   .gauge { width: 150px; white-space: nowrap; text-align: right; vertical-align: middle; }
@@ -296,7 +300,7 @@
     </div>
     <h2>Clues</h2>
     <table id="clues"></table>
-    <div id="firedBox"><h2>Rules that fired</h2><ul id="fired"></ul></div>
+    <div id="firedBox"><h2>Rules that fired</h2><ol id="fired" class="ledger"></ol></div>
     <div id="warnBox"><h2>Warnings</h2><ul id="warnings"></ul></div>
     <details><summary>Full evidence report</summary><pre id="report"></pre></details>
   </div>
@@ -483,6 +487,11 @@
     }
 
     list("fired", "firedBox", d.fired);
+    // Pick out the keywords of the rule language in each fired rule.
+    for (const li of $("fired").children) {
+      const parts = li.textContent.split(/\b(when|then|and|or|not)\b/);
+      li.replaceChildren(...parts.map(p => /^(when|then|and|or|not)$/.test(p) ? el("b", p, "kw") : document.createTextNode(p)));
+    }
     list("warnings", "warnBox", d.warnings);
     $("report").textContent = d.report.join("\n");
   }
