@@ -284,6 +284,7 @@
   /* Printing a verdict: white paper, no grid, no controls, the full report open. */
   @media print {
     html, body { background: #fff; }
+    body::after { display: none; }
     #go, .hint, #error, #clear, .printout-bar, .leaflet-control-container, #working, #idle { display: none !important; }
     main { grid-template-columns: 240px 1fr; }
     .card { padding: 14px 16px; }
