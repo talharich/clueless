@@ -32,3 +32,22 @@ The region is the bounding box of the photo's district (geoBoundaries ADM2). Can
 the nodes of a fixed 0.01-degree lattice (about 1 km) inside that box, so the true location is
 never used to place the grid. The question answered is: given the district, can the skyline find
 the spot? Horizons are computed out to 40 km, so elevation tiles cover each box plus 0.4 degrees.
+
+## Pass mark, written down before any matching
+
+For each photo, rank every grid point by how well its computed horizon matches the photo's
+skyline, and find the rank of the grid point nearest the true spot. Count the photos where that
+point is in the top 1% of its district's grid:
+
+- 5 or more of the 14 photos: **worth building**
+- 2 to 4: **unclear**
+- 0 or 1: **no**
+
+A photo whose skyline cannot be extracted, or whose elevation data has gaps, counts as a failure;
+it is not dropped.
+
+## Physical model
+
+Camera 2 m above the ground at the candidate point. A point at distance d appears lower by the
+Earth's curvature, less refraction: drop = d^2 / (2R) * (1 - k), with R = 6,371 km and the
+standard refraction coefficient k = 0.13.
