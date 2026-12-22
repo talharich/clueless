@@ -76,7 +76,7 @@
   /* The cartouche: compass and name on the left, the chart's particulars on the right. */
   .titleblock {
     display: grid; grid-template-columns: auto auto 1fr auto; align-items: end; gap: 32px;
-    margin: 28px 28px 0; padding: 0 0 16px; border-bottom: 4px double var(--ink);
+    margin: 0; padding: 0 0 16px; border-bottom: 4px double var(--ink);
   }
   .tb-mark { width: 78px; height: 78px; margin: -6px -20px -6px -6px; color: var(--ink); align-self: center; transform: rotate(-8deg); }
   h1 { margin: 0; font: italic 400 60px/0.9 var(--serif); letter-spacing: -.01em; }
@@ -88,7 +88,20 @@
   .tb-meta div:first-child { border-left: 0; }
   .tb-meta dt { font: 500 12.5px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); }
   .tb-meta dd { margin: 4px 0 0; font: 500 16px/1 var(--mono); white-space: nowrap; }
-  main { display: grid; grid-template-columns: minmax(300px, 400px) 1fr; margin: 0 28px 56px; border-bottom: 4px double var(--ink); }
+  main { display: grid; grid-template-columns: minmax(300px, 400px) 1fr; margin: 0; border-bottom: 4px double var(--ink); }
+  /* The chart's neatline: a 7px band graduated in alternating ink and parchment, like the degree
+     scale round the edge of an engraved chart, between an outer and an inner hairline. */
+  .chart { position: relative; margin: 22px 22px 40px; padding: 30px 34px 18px; }
+  .chart::before, .chart::after { content: ""; position: absolute; pointer-events: none; }
+  .chart::before {
+    inset: 0; border: 1px solid var(--ink);
+    background:
+      repeating-linear-gradient(90deg, var(--ink) 0 16px, transparent 16px 32px) top left / 100% 7px no-repeat,
+      repeating-linear-gradient(90deg, transparent 0 16px, var(--ink) 16px 32px) bottom left / 100% 7px no-repeat,
+      repeating-linear-gradient(180deg, transparent 0 16px, var(--ink) 16px 32px) top left / 7px 100% no-repeat,
+      repeating-linear-gradient(180deg, var(--ink) 0 16px, transparent 16px 32px) top right / 7px 100% no-repeat;
+  }
+  .chart::after { inset: 7px; border: 1px solid var(--ink); }
   /* Panels are areas of the sheet, divided by ink rules, not floating cards. */
   .card { padding: 22px 26px 28px; min-width: 0; }
   .card + .card { border-left: 1px solid var(--ink); }
@@ -321,7 +334,7 @@
     .tb-lede { grid-column: 1 / -1; grid-row: 2; }
   }
   @media (max-width: 640px) {
-    .titleblock, main { margin-left: 14px; margin-right: 14px; }
+    .chart { margin: 10px 8px 24px; padding: 20px 14px 14px; }
     .titleblock { grid-template-columns: auto 1fr; gap: 16px; }
     .tb-meta { grid-column: 1 / -1; }
     .tb-meta div { flex: 1; }
@@ -343,6 +356,7 @@
 </head>
 <body>
 <div class="rhumbs" aria-hidden="true"></div>
+<div class="chart">
 <header class="titleblock">
   <!-- A compass rose: 32 ticks on the ring, the four winds as long half-inked points, the
        four half-winds shorter behind them, and north tipped in red. -->
@@ -446,6 +460,7 @@
   </div>
   </section>
 </main>
+</div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>
 (() => {
