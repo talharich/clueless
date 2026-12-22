@@ -9,7 +9,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='6' fill='%23f1ece1'/%3E%3Ccircle cx='24' cy='24' r='15' fill='none' stroke='%231c1b18' stroke-width='3'/%3E%3Cpath d='M24 3v12M24 33v12M3 24h12M33 24h12' stroke='%231c1b18' stroke-width='3'/%3E%3Ccircle cx='24' cy='24' r='4' fill='%23b3321d'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400;1,6..72,500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=IM+Fell+English+SC&family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Courier+Prime&display=swap">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <style>
   /* An old sea chart: iron-gall ink gone brown on aged parchment, sealing-wax red for
@@ -22,15 +22,18 @@
     --text: #25506b; --look: #43602c; --map: #94601c;
     --bg: var(--paper); --card: var(--paper); --muted: var(--faint); --line: var(--rule);
     --accent: var(--ink); --locked: var(--red); --partial: var(--map); --unknown: var(--faint); --refused: var(--red);
-    --serif: "Newsreader", "Iowan Old Style", Georgia, serif;
-    --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
-    --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+    /* Old chart lettering: IM Fell (English printing of the 1600s) for titles, its small
+       caps for labels, Garamond for reading text, a typewriter face only for the log. */
+    --serif: "IM Fell English", "EB Garamond", Georgia, serif;
+    --sans: "EB Garamond", Georgia, serif;
+    --mono: "IM Fell English SC", "EB Garamond", Georgia, serif;
+    --log: "Courier Prime", "Courier New", monospace;
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   html { background: var(--paper-2); }
   body {
-    margin: 0; min-height: 100vh; font: 15px/1.55 var(--sans); color: var(--ink); background-color: var(--paper);
+    margin: 0; min-height: 100vh; font: 17px/1.5 var(--sans); color: var(--ink); background-color: var(--paper);
     /* A survey grid: fine lines every 24px, heavier ones every 120px. */
     background-image:
       linear-gradient(rgba(70, 90, 60, .09) 1px, transparent 1px),
@@ -243,7 +246,7 @@
   .printout-bar .textbtn:first-child { border-left: 0; }
   /* The report on continuous paper: faint green bands, as from a line printer. */
   pre {
-    margin: 0; padding: 14px 18px; white-space: pre-wrap; font: 400 12.5px/24px var(--mono); color: var(--ink);
+    margin: 0; padding: 14px 18px; white-space: pre-wrap; font: 400 12.5px/24px var(--log); color: var(--ink);
     background: repeating-linear-gradient(var(--paper) 0 24px, rgba(120, 150, 110, .1) 24px 48px);
     border: 1px solid var(--rule-2); background-position: 0 14px;
   }
