@@ -13,7 +13,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Tests for the command line. Partitions: help | no command | unknown command | run without
- * photos | bad option value | data folder missing.
+ * photos | bad option value | data folder missing | console stream encoding (Urdu, English).
  */
 class MainTest {
 
@@ -27,6 +27,15 @@ class MainTest {
 
     private String err() {
         return err.toString(StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void consoleStreamWritesUrduAsUtf8() {
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        PrintStream console = Main.utf8(bytes);
+        console.print("لیسکو LESCO");
+        console.flush();
+        assertTrue(java.util.Arrays.equals("لیسکو LESCO".getBytes(StandardCharsets.UTF_8), bytes.toByteArray()));
     }
 
     @Test

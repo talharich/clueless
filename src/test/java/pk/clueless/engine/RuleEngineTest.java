@@ -862,6 +862,32 @@ class RuleEngineTest {
 
     @Nested
     class CoreRulesFile {
+        /** True if the Islamabad sector rule of the real core.rules fires for this sign. */
+        private boolean sectorRuleFires(String signText) throws IOException {
+            List<Rule> core = RuleFileParser.parse(Path.of("rules", "core.rules")).rules();
+            EngineOutcome out = engine.apply(core, List.of(sign(signText)), new FakeGuessMap(places), places);
+            return out.fired().stream().anyMatch(f -> f.explanation().contains("sign matches pattern")
+                    && f.explanation().contains("boost city Islamabad"));
+        }
+
+        @Test
+        void sectorCodesStillPointToIslamabad() throws IOException {
+            assertTrue(sectorRuleFires("Street 5, G-9/4"));
+            assertTrue(sectorRuleFires("F-7 Markaz"));
+            assertTrue(sectorRuleFires("street 5, g-9/4"));
+            assertTrue(sectorRuleFires("Sector I-8"));
+            assertTrue(sectorRuleFires("E-11"));
+        }
+
+        @Test
+        void unionCouncilAndHouseNumbersAreNotSectors() throws IOException {
+            // "UC-46" on a Rawalpindi election poster boosted Islamabad through its "C-46"
+            assertFalse(sectorRuleFires("UC-46"));
+            assertFalse(sectorRuleFires("UC 46"));
+            assertFalse(sectorRuleFires("PC-1 Hotel"));
+            assertFalse(sectorRuleFires("House B-123, Block 13"));
+        }
+
         @Test
         void cdaSignAndSectorCodePointToIslamabad() throws IOException {
             ParseResult parsed = RuleFileParser.parse(Path.of("rules", "core.rules"));
