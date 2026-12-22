@@ -252,6 +252,29 @@
   .stamp.agree { color: var(--red); }
   .stamp.none { color: var(--faint); }
   @keyframes breathe { 50% { opacity: .35; } }
+  /* The consensus rings: one per reader, dashed until it returns. A reader that voted is tinted, one
+     that agrees is inked solid, and when two or more agree the centre is pressed into a wax seal. */
+  .instrument-grid { display: grid; grid-template-columns: 230px 1fr; gap: 30px; align-items: start; margin-top: 22px; }
+  .consensus { margin: 0; }
+  .consensus svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .ring .ring-line { fill: none; stroke: currentColor; stroke-width: 1.3; stroke-dasharray: 4 4; }
+  .ring .ring-fill { fill: currentColor; opacity: 0; transition: opacity .5s var(--d, 0s); }
+  .ring.voted .ring-fill { opacity: .13; }
+  .ring.agree .ring-fill { opacity: .2; }
+  .ring.agree .ring-line { stroke-dasharray: none; stroke-width: 2; }
+  .consensus.working .ring { animation: breathe 2.2s ease-in-out infinite; }
+  .consensus.working .ring.t-LOOK { animation-delay: .7s; } .consensus.working .ring.t-MAP { animation-delay: 1.4s; }
+  .ring-tag { font: 15px var(--mono); letter-spacing: .1em; text-transform: uppercase; fill: currentColor; text-anchor: middle; }
+  .slot circle { fill: none; stroke: var(--faint); stroke-width: 1; stroke-dasharray: 2 3; }
+  .slot text { font: italic 15px var(--serif); fill: var(--faint); text-anchor: middle; }
+  .slot { transition: opacity .3s; }
+  .seal { opacity: 0; transform: scale(.25) rotate(-40deg); transform-box: fill-box; transform-origin: center; transition: opacity .25s .7s, transform .55s .7s cubic-bezier(.3, 1.5, .5, 1); }
+  .seal-wax { fill: var(--red); filter: drop-shadow(0 2px 1px rgba(40, 10, 0, .45)); }
+  .seal-rim { fill: none; stroke: rgba(0, 0, 0, .28); stroke-width: 1.5; }
+  .seal-text { font: 9.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; fill: rgba(255, 232, 210, .92); text-anchor: middle; }
+  .consensus.fixed .seal { opacity: 1; transform: scale(1) rotate(-8deg); }
+  .consensus.fixed .slot { opacity: 0; }
+  .venn-cap { margin: 10px 0 0; text-align: center; font: italic 15px/1.35 var(--sans); color: var(--ink-2); }
   .reader-rows li.fresh { animation: setdown .4s cubic-bezier(.2, .7, .2, 1) both; animation-delay: var(--d, 0s); }
   .idle-lede { margin: 0 0 22px; max-width: 46ch; font: italic 400 22px/1.3 var(--serif); color: var(--ink); }
   .glyph { display: inline-block; width: 19px; height: 19px; margin-right: 8px; vertical-align: -3px; flex: none; }
@@ -403,6 +426,7 @@
     #map { height: 260px; }
     .coords { flex-direction: column; gap: 4px; }
     .reader { grid-template-columns: 1fr; gap: 4px; }
+    .instrument-grid { grid-template-columns: 1fr; } .consensus { max-width: 250px; margin: 0 auto; }
   }
 </style>
 </head>
@@ -519,6 +543,20 @@
     <p id="readers-note" class="idle-rule">A place is only named when <em>two of the three</em> agree on it. One loud clue is not enough.</p>
     <p id="work-note" class="work-note" hidden>The server answers once, when every stage is done, so each row is stamped only when that answer arrives. Nothing is shown before it is real.
       <button id="stop" class="textbtn" type="button">Stop waiting</button> <kbd>Esc</kbd></p>
+    <div class="instrument-grid">
+      <figure id="consensus" class="consensus">
+        <svg id="venn" viewBox="0 0 220 222" role="img" aria-labelledby="venn-title"><title id="venn-title">Which readers agree</title>
+          <g class="ring t-TEXT" data-type="TEXT"><circle class="ring-fill" cx="84" cy="88" r="54"/><circle class="ring-line" cx="84" cy="88" r="54"/></g><g class="ring t-LOOK" data-type="LOOK"><circle class="ring-fill" cx="136" cy="88" r="54"/><circle class="ring-line" cx="136" cy="88" r="54"/></g><g class="ring t-MAP" data-type="MAP"><circle class="ring-fill" cx="110" cy="133" r="54"/><circle class="ring-line" cx="110" cy="133" r="54"/></g>
+          <text class="ring-tag t-TEXT" x="40" y="22">Text</text><text class="ring-tag t-LOOK" x="180" y="22">Look</text><text class="ring-tag t-MAP" x="110" y="216">Map</text>
+          <g class="slot" transform="translate(110 103)"><circle r="17"/><text y="5">?</text></g>
+          <g transform="translate(110 103)"><g class="seal">
+            <path class="seal-wax" d="M32.3 0.0L32.4 5.1L29.5 9.6L28.3 14.4L25.7 18.7L21.5 21.5L17.4 24.0L13.1 25.7L9.5 29.1L5.3 33.3L0.0 32.6L-4.8 30.4L-9.6 29.5L-13.8 27.0L-17.8 24.5L-21.2 21.2L-23.8 17.3L-28.8 14.7L-32.4 10.5L-31.2 4.9L-30.2 0.0L-29.4 -4.7L-28.4 -9.2L-27.7 -14.1L-24.6 -17.9L-21.6 -21.6L-19.6 -27.0L-15.0 -29.5L-9.4 -29.0L-4.6 -29.1L-0.0 -29.0L4.8 -30.3L10.0 -30.6L14.0 -27.5L18.5 -25.5L23.4 -23.4L25.5 -18.5L26.5 -13.5L27.4 -8.9L28.9 -4.6Z"/><circle class="seal-rim" r="24"/>
+            <text class="seal-text" y="-2" id="seal-l1">Location</text><text class="seal-text" y="10" id="seal-l2">Fixed</text>
+          </g></g>
+        </svg>
+        <figcaption id="venn-cap" class="venn-cap">Two rings must meet on one place before it is named.</figcaption>
+      </figure>
+    </div>
   </div>
   <div id="detail" hidden>
     <figure id="mapfig" class="mapfig">
@@ -713,7 +751,8 @@
     $("detail").hidden = on || !hasResult;
     $("work-note").hidden = !on;
     $("readers-note").hidden = on || hasResult;
-    renderReaders(on ? "working" : hasResult ? "result" : "idle", lastData);
+    const phase = on ? "working" : hasResult ? "result" : "idle";
+    renderReaders(phase, lastData); renderConsensus(phase, lastData);
     clearInterval(timer);
     if (on) {
       const started = Date.now(), two = n => String(n).padStart(2, "0");
@@ -894,7 +933,29 @@
       if ((d.agreeing || []).includes(t)) row("Agrees", "agree", "Part of the agreement behind the verdict.", delay + .12);
     });
   }
+  // The consensus rings follow the same three phases as the reader rows.
+  function renderConsensus(phase, d) {
+    const box = $("consensus"), result = phase === "result" && d;
+    const agree = new Set(result ? d.agreeing || [] : []);
+    box.classList.toggle("working", phase === "working");
+    box.querySelectorAll(".ring").forEach((g, i) => {
+      const t = g.dataset.type;
+      g.style.setProperty("--d", (.15 + i * .18) + "s");
+      g.classList.toggle("voted", !!(result && ((d.votes || {})[t] || []).length));
+      g.classList.toggle("agree", agree.has(t));
+    });
+    const fixed = !!(result && agree.size >= 2 && (d.status === "LOCKED" || d.status === "PARTIAL"));
+    $("seal-l1").textContent = result && d.status === "PARTIAL" ? "Province" : "Location";
+    box.classList.remove("fixed"); void box.offsetWidth; box.classList.toggle("fixed", fixed);
+    const names = [...agree].join(" and ");
+    $("venn-cap").textContent = phase === "working" ? "Waiting for the readers to return."
+      : !result ? "Two rings must meet on one place before it is named."
+      : d.status === "REFUSED" ? "Not read: the photo was refused."
+      : fixed ? names + " agree: " + (d.status === "PARTIAL" ? "province fixed." : "location fixed.")
+      : "No two rings meet on one place: no fix.";
+  }
   renderReaders("idle", null);
+  renderConsensus("idle", null);
 
   function dms(x, pos, neg) {
     // Round to whole seconds first, so 31.999999 reads 32°00′00″ and never 31°59′60″.
