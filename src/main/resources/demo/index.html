@@ -40,9 +40,10 @@
   a:hover { text-decoration-color: var(--red); }
   /* The title block of a drawing: name on the left, the sheet's particulars on the right. */
   .titleblock {
-    display: grid; grid-template-columns: auto 1fr auto; align-items: end; gap: 32px;
+    display: grid; grid-template-columns: auto auto 1fr auto; align-items: end; gap: 32px;
     margin: 28px 28px 0; padding: 0 0 14px; border-bottom: 2px solid var(--ink);
   }
+  .tb-mark { width: 52px; height: 52px; margin-right: -18px; color: var(--ink); align-self: center; }
   h1 { margin: 0; font: italic 500 46px/0.95 var(--serif); letter-spacing: -.02em; }
   .tb-sub { margin: 6px 0 0; font: 500 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
   .tb-lede { margin: 0; max-width: 52ch; color: var(--ink-2); font-size: 14px; }
@@ -85,6 +86,12 @@
 </head>
 <body>
 <header class="titleblock">
+  <svg class="tb-mark" viewBox="0 0 48 48" aria-hidden="true">
+    <circle cx="24" cy="24" r="17" fill="none" stroke="currentColor" stroke-width="1.5"/>
+    <circle cx="24" cy="24" r="9" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="2 2.4"/>
+    <path d="M24 2v12M24 34v12M2 24h12M34 24h12" stroke="currentColor" stroke-width="1.5"/>
+    <circle cx="24" cy="24" r="2.6" fill="var(--red)"/>
+  </svg>
   <div class="tb-name">
     <h1>Clueless</h1>
     <p class="tb-sub">Where in Pakistan was this taken?</p>
