@@ -64,7 +64,7 @@ The demo server (`DemoServer`) serves one page, `src/main/resources/demo/index.h
 - Drop, choose or paste (Ctrl+V) a JPEG or PNG up to 15 MB, then press the button or Ctrl+Enter. Esc stops waiting.
 - The findings show the verdict, the zoom from province to area, the answer on the map with its coordinates, which kinds of evidence agree, every vote and clue, the rules that fired and any warnings.
 - The full evidence report can be copied or saved as a text file, and the page prints as one sheet.
-- The page is styled as a survey sheet. The three kinds of evidence keep the same ink everywhere: blue for TEXT, green for LOOK, brown for MAP. Red is kept for what the system concludes.
+- The page is styled as an old sea chart: parchment with rhumb lines, a compass rose, the answer marked with an X at the end of a dotted trail, and the verdict sealed in wax. The three kinds of evidence keep the same ink everywhere: blue for TEXT, green for LOOK, ochre for MAP. Red is kept for what the system concludes.
 
 ## Working on the repo
 
