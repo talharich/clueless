@@ -65,7 +65,24 @@ class DemoServerTest {
                 Set.of(EvidenceType.TEXT, EvidenceType.MAP), List.of("TEXT and MAP agree"));
         Clue sign = new Clue(EvidenceType.TEXT, ClueKind.SIGN_TEXT, "Gourmet Bakers", Optional.empty(),
                 Optional.empty(), 0.9, OptionalDouble.empty());
-        return new PhotoResult(id, v, List.of(), List.of("when sign has code 042"), List.of(sign));
+        return new PhotoResult(id, v, List.of(), List.of("when sign has code 042"), List.of(sign), Optional.empty(),
+                Set.of("Gourmet Bakers"));
+    }
+
+    @Test
+    void signTextThatFiredNothingIsNotSent() throws Exception {
+        Clue name = new Clue(EvidenceType.TEXT, ClueKind.SIGN_TEXT, "Malik Shakeel Ahmed", Optional.empty(),
+                Optional.empty(), 0.9, OptionalDouble.empty());
+        start(photo -> {
+            PhotoResult r = lahore(photo.id());
+            List<Clue> clues = new java.util.ArrayList<>(r.clues());
+            clues.add(name);
+            return new PhotoResult(r.photoId(), r.verdict(), r.warnings(), r.firedRules(), clues, r.bestGuess(),
+                    r.ruleTexts());
+        });
+        String body = post("/api/locate", new byte[] {(byte) 0xff, (byte) 0xd8, 1}).body();
+        assertFalse(body.contains("Malik"), body);
+        assertEquals(1, JSON.readTree(body).get("hiddenSigns").asInt());
     }
 
     private static PhotoResult unknownWithGuess(String id) {

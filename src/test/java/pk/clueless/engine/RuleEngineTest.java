@@ -39,6 +39,8 @@ import pk.clueless.geo.ScoredPlace;
  *   | unknown places | input lists unchanged | fired-rule explanations | the real core.rules file
  *   | the real place-names.rules file (a place name on a sign, the same name as a plate city)
  *   | support trail: clue boosts and rule boosts, with no, one and several source signs
+ *   | fired-rule texts: boost, restrict and stop rules on signs; a sign with and without a source
+ *     text; a rule about the clues as a whole
  */
 class RuleEngineTest {
 
@@ -965,6 +967,41 @@ class RuleEngineTest {
                     List.of(clue(EvidenceType.LOOK, ClueKind.SCENE_KIND, "private_house", 0.9),
                             placeClue(EvidenceType.LOOK, "Lahore", Level.CITY, 0.9)));
             assertEquals(List.of(), out.support());
+        }
+    }
+
+    @Nested
+    class FiredRuleTexts {
+        @Test
+        void boostRuleRecordsTheSignThatFiredIt() {
+            EngineOutcome out = run("when sign shows \"Gourmet\" then boost city Lahore by 0.6",
+                    List.of(sign("Gourmet Bakers"), sign("Malik Shakeel Ahmed")));
+            assertEquals(Set.of("Gourmet Bakers"), out.fired().get(0).texts());
+        }
+
+        @Test
+        void textOfASignWithASourceIsTheSign() {
+            EngineOutcome out = run("when sign shows \"ملتان\" then boost city Lahore by 0.6",
+                    List.of(fromSign(ClueKind.SIGN_TEXT, "ملتان سویٹس", "Multan Sweets")));
+            assertEquals(Set.of("Multan Sweets"), out.fired().get(0).texts());
+        }
+
+        @Test
+        void restrictAndStopRulesRecordTheirSignsToo() {
+            EngineOutcome out = run("""
+                    when sign shows "SSGC" then restrict province to Sindh, Balochistan
+                    when sign shows "M-2" then stop at city
+                    """, List.of(sign("SSGC Office"), sign("M-2 Motorway")));
+            assertEquals(Set.of("SSGC Office"), out.fired().get(0).texts());
+            assertEquals(Set.of("M-2 Motorway"), out.fired().get(1).texts());
+        }
+
+        @Test
+        void ruleAboutTheCluesAsAWholeHasNoTexts() {
+            EngineOutcome out = run("when strong clues disagree at province then stop at province",
+                    List.of(placeClue(EvidenceType.TEXT, "Lahore", Level.CITY, 0.9),
+                            placeClue(EvidenceType.LOOK, "Karachi", Level.CITY, 0.9)));
+            assertEquals(Set.of(), out.fired().get(0).texts());
         }
     }
 

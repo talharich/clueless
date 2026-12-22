@@ -45,6 +45,51 @@ class EvidenceReportTest {
         return new PhotoResult("p1", v, warnings, fired, clues);
     }
 
+    /** Sign text that fired no rule and matched nothing is not shown: poster names stay out. */
+    @Nested
+    class OnlyUsedSignText {
+        private Clue text(ClueKind kind, String value, String from) {
+            return new Clue(EvidenceType.TEXT, kind, value, Optional.empty(), Optional.empty(), 0.9,
+                    OptionalDouble.empty(), Optional.of(from));
+        }
+
+        private final Clue mapMatch = new Clue(EvidenceType.MAP, ClueKind.MAP_MATCH,
+                "sign \"Hafiz Halwa\" matches Hafiz Halwa (shop=confectionery)", Optional.of("Lahore"),
+                Optional.of(Level.CITY), 0.95, OptionalDouble.empty(), Optional.of("Hafiz Halwa"));
+
+        private final PhotoResult result = new PhotoResult("p1",
+                new Verdict(Verdict.Status.UNKNOWN, List.of(), Map.of(), Set.of(), List.of()), List.of(), List.of(),
+                List.of(text(ClueKind.SIGN_TEXT, "Malik Shakeel Ahmed", "Malik Shakeel Ahmed"),
+                        text(ClueKind.SIGN_TEXT, "Gourmet Bakers", "Gourmet Bakers"),
+                        text(ClueKind.SIGN_TEXT, "گورمے بیکرز", "Gourmet Bakers"),
+                        text(ClueKind.SIGN_TEXT, "Hafiz Halwa", "Hafiz Halwa"),
+                        text(ClueKind.SCRIPT, "Urdu", "Malik Shakeel Ahmed"),
+                        text(ClueKind.PHONE_CODE, "051", "051"), mapMatch),
+                Optional.empty(), Set.of("Gourmet Bakers"));
+
+        @Test
+        void signThatFiredNothingIsNotShownAnywhere() {
+            EvidenceReport r = EvidenceReport.of(result);
+            assertFalse(r.lines().stream().anyMatch(l -> l.contains("Malik")), r.lines().toString());
+            assertTrue(r.lines().contains("  (1 other sign text not shown: it fired no rule and matched nothing on the map)"),
+                    r.lines().toString());
+        }
+
+        @Test
+        void signsThatFiredARuleOrMatchedTheMapAreShown() {
+            List<String> shown = EvidenceReport.shownClues(result).stream().map(Clue::value).toList();
+            assertEquals(List.of("Gourmet Bakers", "گورمے بیکرز", "Hafiz Halwa", "Urdu", "051", mapMatch.value()), shown);
+        }
+
+        @Test
+        void nothingHiddenNoNote() {
+            PhotoResult all = new PhotoResult("p1", result.verdict(), List.of(), List.of(),
+                    List.of(text(ClueKind.SIGN_TEXT, "Gourmet Bakers", "Gourmet Bakers")), Optional.empty(),
+                    Set.of("Gourmet Bakers"));
+            assertFalse(EvidenceReport.of(all).lines().stream().anyMatch(l -> l.contains("not shown")));
+        }
+    }
+
     @Nested
     class BestGuessSection {
         private final BestGuess guess = new BestGuess(
