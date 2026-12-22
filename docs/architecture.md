@@ -272,10 +272,29 @@ on training photos only; the test photos were not looked at.
   (`TextAgent.PLATE_CITY_STRENGTH`), which no sign rule and no map match sees: cars travel, and a
   Lahore plate used to fire the Lahore place-name rule at 0.9.
 
+### Measured on the validation photos (23 December 2026, older code)
+
+**Measured on older code:** this branch's code before develop's later fixes were merged in (the
+Islamabad sector pattern that fired on "UC-46", the constituency rules, the Gemini time limit). The
+numbers are a record, not the current state; the next measurement replaces them.
+
+- **The run:** the 77 cleaned validation photos, with signs read by Gemini `gemini-3.1-flash-lite`
+  (with the poster prompt). The test photos were not opened or evaluated.
+- **Result: 1 of 77 answered (1%).** LOCKED 0, PARTIAL 1, UNKNOWN 71, REFUSED 5. Province right on
+  1 of 1 answer (Punjab, for a photo in Sargodha, agreed by TEXT, LOOK and MAP); city right on 0 of
+  0 locked. Within 200 km: 1 of 77. The 5 refusals came from the privacy check, not the vote.
+- **Groq was not measured to the end:** its daily token limit left 2 of the 77 photos unread, and
+  the run was stopped.
+- **Readers compared** on the 74 photos both read: Gemini found text on 35 (Groq 17) and read 74
+  signs (Groq 49). Checked by eye, the extra text was real (a "Maryam Memorial Hospital" road sign,
+  "Hamdard University" on a van). But only 1 photo for each reader had direct place evidence (its
+  true district named, or that district's phone code). Most validation photos are dashcam views of
+  roads with little readable text.
+
 ## Still to decide
 
 - [x] Agree the scoring maths above (Talha + Rafay)
-- [x] Which sign reader evaluation runs with: Groq (`SIGN_READER=groq`, default model `qwen/qwen3.8-27b`), the only one with free quota. The free OpenRouter models are rate-limited upstream and the Gemini project needs billing; both stay selectable. Rafay's 20-photo comparison of readers is not written up yet
+- [ ] Which sign reader evaluation runs with. Groq (`qwen/qwen3.8-27b`) runs out of its daily token limit within one validation run. Since 23 December the Gemini key works: `gemini-3.1-flash-lite` read all 77 validation photos and found text on about twice as many as Groq (see above), while `gemini-3.8-flash` was busy. Not yet decided; the free OpenRouter models were unavailable upstream
 - [x] Which base image model the looks-like agent starts from: CLIP ViT-B/32 (`openai/clip-vit-base-patch32`) image features, with a linear province classifier trained on them (see above)
 - [x] Vote thresholds: a type votes for a place with a share of at least 0.5, or at least twice its best sibling's (`VOTE_LEAD`), and only with a boost of at least 0.5 behind it (`VOTE_MIN_STRENGTH`); classifier guesses count from 70% (`CLASSIFIER_MIN_SCORE`). Set on training and validation photos only
 - [ ] Search thresholds: the 0.3 search cut-off (`ZoomSearch.MIN_SHARE`) and the top-2 search width (`TOP_K`) are still the starting values and have not been tuned
