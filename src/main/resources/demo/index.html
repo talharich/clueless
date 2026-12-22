@@ -219,8 +219,19 @@
   li { margin: 3px 0; }
   .muted { color: var(--muted); }
   .bar { display: inline-block; height: 6px; border-radius: 3px; background: currentColor; opacity: .55; vertical-align: middle; margin-left: 6px; }
-  details { margin-top: 14px; }
-  pre { white-space: pre-wrap; background: #f6f8fa; border-radius: 8px; padding: 10px; font-size: 12.5px; }
+  .printout { margin-top: 34px; border-top: 1px solid var(--ink); }
+  .printout summary { display: flex; align-items: center; gap: 10px; padding: 12px 0; cursor: pointer; list-style: none; font: 500 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; }
+  .printout summary::-webkit-details-marker { display: none; }
+  .printout summary::before { content: "+"; display: inline-grid; place-items: center; width: 18px; height: 18px; border: 1px solid var(--ink); font-size: 13px; letter-spacing: 0; }
+  .printout[open] summary::before { content: "\2212"; }
+  .printout-bar { display: flex; justify-content: flex-end; margin-bottom: 6px; }
+  .printout-bar .textbtn { border-left: 0; }
+  /* The report on continuous paper: faint green bands, as from a line printer. */
+  pre {
+    margin: 0; padding: 14px 18px; white-space: pre-wrap; font: 400 12.5px/24px var(--mono); color: var(--ink);
+    background: repeating-linear-gradient(var(--paper) 0 24px, rgba(120, 150, 110, .1) 24px 48px);
+    border: 1px solid var(--rule-2); background-position: 0 14px;
+  }
   #error {
     display: none; margin-top: 14px; padding: 10px 12px 10px 14px; border-left: 3px solid var(--red);
     background: var(--red-wash); color: var(--ink); font-size: 13.5px;
@@ -310,7 +321,11 @@
     <table id="clues"></table>
     <div id="firedBox"><h2>Rules that fired</h2><ol id="fired" class="ledger"></ol></div>
     <div id="warnBox"><h2>Warnings</h2><ul id="warnings" class="margin-notes"></ul></div>
-    <details><summary>Full evidence report</summary><pre id="report"></pre></details>
+    <details class="printout">
+      <summary>Full evidence report</summary>
+      <div class="printout-bar"><button id="copy" class="textbtn" type="button">Copy as text</button></div>
+      <pre id="report"></pre>
+    </details>
   </div>
   </section>
 </main>
@@ -354,6 +369,15 @@
     drop.focus();
   }
   $("clear").addEventListener("click", clearPhoto);
+  $("copy").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText($("report").textContent);
+      $("copy").textContent = "Copied";
+    } catch (e) {
+      $("copy").textContent = "Copy failed: select the text instead";
+    }
+    setTimeout(() => { $("copy").textContent = "Copy as text"; }, 1800);
+  });
   let timer = null, hasResult = false, inflight = null;
   $("stop").addEventListener("click", () => inflight && inflight.abort());
   document.addEventListener("keydown", e => { if (e.key === "Escape" && inflight) inflight.abort(); });
