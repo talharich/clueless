@@ -2,7 +2,9 @@ package pk.clueless.verdict;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -53,9 +55,7 @@ public record EvidenceReport(String photoId, String headline, List<String> lines
             lines.add("Votes:");
             for (EvidenceType type : EvidenceType.values()) {
                 List<ScoredPlace> votes = v.votes().getOrDefault(type, List.of());
-                lines.add("  " + type + ": " + (votes.isEmpty() ? "no vote"
-                        : votes.stream().map(p -> p.place() + " " + Math.round(p.share() * 100) + "%")
-                                .collect(Collectors.joining(" > "))));
+                lines.add("  " + type + ": " + (votes.isEmpty() ? "no vote" : votesLine(votes)));
             }
         }
         section(lines, "Clues:", result.clues().stream().map(EvidenceReport::clue).toList());
@@ -63,6 +63,16 @@ public record EvidenceReport(String photoId, String headline, List<String> lines
         section(lines, "Notes:", v.explanation());
         section(lines, "Warnings:", result.warnings());
         return new EvidenceReport(result.photoId(), headline, lines);
+    }
+
+    /** "Punjab 95% > Lahore 90%"; places tied at one level are joined with "or". */
+    private static String votesLine(List<ScoredPlace> votes) {
+        Map<Level, List<String>> byLevel = new LinkedHashMap<>();
+        for (ScoredPlace p : votes) {
+            byLevel.computeIfAbsent(p.level(), k -> new ArrayList<>())
+                    .add(p.place() + " " + Math.round(p.share() * 100) + "%");
+        }
+        return byLevel.values().stream().map(l -> String.join(" or ", l)).collect(Collectors.joining(" > "));
     }
 
     private static String headline(Verdict v) {
