@@ -2,6 +2,7 @@ package pk.clueless.verdict;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -12,6 +13,7 @@ import java.util.stream.Collectors;
 
 import pk.clueless.dsl.ast.Level;
 import pk.clueless.dto.Clue;
+import pk.clueless.dto.ClueKind;
 import pk.clueless.dto.EvidenceType;
 import pk.clueless.geo.ScoredPlace;
 import pk.clueless.stream.PhotoResult;
@@ -65,11 +67,52 @@ public record EvidenceReport(String photoId, String headline, List<String> lines
             lines.add("  districts: " + (g.districts().isEmpty() ? "none (no evidence at district level)"
                     : places(g.districts())));
         });
-        section(lines, "Clues:", result.clues().stream().map(EvidenceReport::clue).toList());
+        List<String> clueLines = new ArrayList<>(shownClues(result).stream().map(EvidenceReport::clue).toList());
+        int hidden = hiddenSignCount(result);
+        if (hidden > 0) {
+            clueLines.add("  (" + hidden + (hidden == 1 ? " other sign text not shown: it fired"
+                    : " other sign texts not shown: they fired") + " no rule and matched nothing on the map)");
+        }
+        section(lines, "Clues:", clueLines);
         section(lines, "Rules fired:", result.firedRules());
         section(lines, "Notes:", v.explanation());
         section(lines, "Warnings:", result.warnings());
         return new EvidenceReport(result.photoId(), headline, lines);
+    }
+
+    /**
+     * The clues a report may show: every clue except sign text that fired no rule and matched
+     * nothing on the map, so names on posters and other text that played no part are left out. A
+     * sign text is known by its source text (its own value if it has none); it is shown if that is
+     * among the result's rule texts or is the source text of a map match.
+     *
+     * @param result the photo's result; not null
+     * @return the clues to show, in the result's order; unmodifiable
+     * @throws NullPointerException if result is null
+     */
+    public static List<Clue> shownClues(PhotoResult result) {
+        Set<String> used = usedTexts(Objects.requireNonNull(result, "result must not be null"));
+        return result.clues().stream()
+                .filter(c -> c.kind() != ClueKind.SIGN_TEXT || used.contains(c.sourceText().orElse(c.value())))
+                .toList();
+    }
+
+    /**
+     * How many sign texts {@link #shownClues} leaves out.
+     *
+     * @param result the photo's result; not null
+     * @return the number of clues left out, 0 or more
+     * @throws NullPointerException if result is null
+     */
+    public static int hiddenSignCount(PhotoResult result) {
+        return result.clues().size() - shownClues(result).size();
+    }
+
+    private static Set<String> usedTexts(PhotoResult result) {
+        Set<String> used = new HashSet<>(result.ruleTexts());
+        result.clues().stream().filter(c -> c.kind() == ClueKind.MAP_MATCH)
+                .forEach(c -> c.sourceText().ifPresent(used::add));
+        return used;
     }
 
     /**

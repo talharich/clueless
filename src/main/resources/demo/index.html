@@ -161,6 +161,13 @@
       tr.append(td); clues.append(tr);
     }
 
+    if (d.hiddenSigns) {
+      const tr = el("tr"); tr.append(el("td", ""));
+      tr.append(el("td", d.hiddenSigns + (d.hiddenSigns === 1 ? " other sign text not shown: it fired" : " other sign texts not shown: they fired")
+        + " no rule and matched nothing on the map", "muted"));
+      clues.append(tr);
+    }
+
     list("fired", "firedBox", d.fired);
     list("warnings", "warnBox", d.warnings);
     $("report").textContent = d.report.join("\n");

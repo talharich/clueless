@@ -210,7 +210,8 @@ public final class DemoServer implements AutoCloseable {
             guess.put("districts", g.districts().stream().map(this::place).toList());
             out.put("bestGuess", guess);
         });
-        out.put("clues", r.clues().stream().map(DemoServer::clue).toList());
+        out.put("clues", EvidenceReport.shownClues(r).stream().map(DemoServer::clue).toList());
+        out.put("hiddenSigns", EvidenceReport.hiddenSignCount(r));
         out.put("fired", r.firedRules());
         out.put("notes", v.explanation());
         out.put("warnings", r.warnings());
