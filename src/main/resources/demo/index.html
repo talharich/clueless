@@ -113,6 +113,16 @@
   .hint { margin: 16px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--faint); }
   kbd { display: inline-block; padding: 0 4px; border: 1px solid var(--rule-2); border-bottom-width: 2px; font: 500 10.5px/1.5 var(--mono); color: var(--ink-2); background: var(--paper); }
   #result { display: none; }
+  /* Each part of a new verdict is set down in turn; the stamp lands last. */
+  #result.reveal > * { animation: setdown .45s cubic-bezier(.2, .7, .2, 1) both; }
+  #result.reveal > :nth-child(2) { animation-delay: .06s; } #result.reveal > :nth-child(3) { animation-delay: .12s; }
+  #result.reveal > :nth-child(4) { animation-delay: .18s; } #result.reveal > :nth-child(n+5) { animation-delay: .24s; }
+  #result.reveal .chip { animation: stamp .35s .45s cubic-bezier(.3, 1.6, .5, 1) both; }
+  @keyframes setdown { from { opacity: 0; transform: translateY(6px); } }
+  @keyframes stamp { from { opacity: 0; transform: rotate(-3deg) scale(1.6); } }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .001s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; }
+  }
   .work-head { display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 18px; padding-bottom: 12px; border-bottom: 1px solid var(--ink); }
   .work-title { font: italic 400 28px/1 var(--serif); }
   .work-title::after { content: "\2026"; display: inline-block; width: 1ch; overflow: hidden; vertical-align: bottom; animation: dots 1.4s steps(4) infinite; }
@@ -478,6 +488,7 @@
 
   function show(d) {
     hasResult = true; lastId = d.photoId;
+    const r = $("result"); r.classList.remove("reveal"); void r.offsetWidth; r.classList.add("reveal");
     $("status").textContent = d.status; $("status").className = "chip " + d.status;
     // "Gulberg, Lahore, Punjab (area), agreed by TEXT and MAP": the place goes in the headline,
     // the agreement underneath with each type in its own ink.
