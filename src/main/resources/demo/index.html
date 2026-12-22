@@ -306,7 +306,7 @@
   .sv-nb { font: italic 14px var(--serif); fill: var(--faint); text-anchor: middle; letter-spacing: .06em; }
   .sv-city { fill: var(--ink); } .sv-city.cap { fill: none; stroke: var(--ink); stroke-width: 1; }
   .sv-city-label { font: italic 13.5px var(--serif); fill: var(--ink); }
-  .sv-reticle-pos { transition: opacity .5s; }
+  .sv-reticle-pos { opacity: .4; transition: opacity .5s; } /* behind the cartography, not across it */
   .sv-reticle * { fill: none; stroke: var(--red); stroke-width: .8; vector-effect: non-scaling-stroke; }
   .sv-reticle .thin { stroke-width: .5; stroke-dasharray: 2 3; }
   .sv-reticle .ticks { stroke-width: 4; stroke-dasharray: .6 5.75; vector-effect: none; }
