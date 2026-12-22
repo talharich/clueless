@@ -155,7 +155,13 @@
   .descent li:last-child .pl { color: var(--red); }
   .descent .sh { display: flex; align-items: center; gap: 8px; font: 400 11px/1 var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
   .descent .sh i { flex: 1; max-width: 90px; height: 3px; background: linear-gradient(90deg, var(--ink) var(--w), var(--rule) var(--w)); }
-  #map { height: 300px; border-radius: 8px; margin: 14px 0; border: 1px solid var(--line); }
+  #map { height: 340px; margin: 0; border: 1px solid var(--ink); background: var(--paper-2); font-family: var(--sans); }
+  /* Tiles in greyscale with a little warmth, so the map reads as part of the sheet and the red marks stand out. */
+  #map .leaflet-tile-pane { filter: grayscale(1) sepia(.28) contrast(.92) brightness(1.04); mix-blend-mode: multiply; }
+  #map .leaflet-control-attribution { background: rgba(241, 236, 225, .85); font: 10px var(--mono); color: var(--ink-2); }
+  #map .leaflet-bar { border: 1px solid var(--ink); border-radius: 0; box-shadow: none; }
+  #map .leaflet-bar a { border-radius: 0 !important; background: var(--paper); color: var(--ink); border-color: var(--ink); font: 500 16px/26px var(--mono); }
+  #map .leaflet-bar a:hover { background: var(--paper-3); }
   #maplink { display: none; margin: 10px 0; }
   h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 18px 0 6px; }
   table { border-collapse: collapse; width: 100%; }
