@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -58,11 +59,37 @@ public record EvidenceReport(String photoId, String headline, List<String> lines
                 lines.add("  " + type + ": " + (votes.isEmpty() ? "no vote" : votesLine(votes)));
             }
         }
+        shownBestGuess(result).ifPresent(g -> {
+            lines.add("Best guess, not confirmed:");
+            lines.add("  provinces: " + places(g.provinces()));
+            lines.add("  districts: " + (g.districts().isEmpty() ? "none (no evidence at district level)"
+                    : places(g.districts())));
+        });
         section(lines, "Clues:", result.clues().stream().map(EvidenceReport::clue).toList());
         section(lines, "Rules fired:", result.firedRules());
         section(lines, "Notes:", v.explanation());
         section(lines, "Warnings:", result.warnings());
         return new EvidenceReport(result.photoId(), headline, lines);
+    }
+
+    /**
+     * The best guess to show for a result: its best guess if the vote did not lock (PARTIAL or
+     * UNKNOWN), else empty. A best guess is never shown for a LOCKED or REFUSED photo.
+     *
+     * @param result the photo's result; not null
+     * @return the best guess to show, labelled {@value BestGuess#LABEL} wherever it is shown
+     * @throws NullPointerException if result is null
+     */
+    public static Optional<BestGuess> shownBestGuess(PhotoResult result) {
+        Verdict.Status s = Objects.requireNonNull(result, "result must not be null").verdict().status();
+        return s == Verdict.Status.PARTIAL || s == Verdict.Status.UNKNOWN ? result.bestGuess()
+                : Optional.empty();
+    }
+
+    /** "Punjab 89%, Islamabad Capital Territory 9%". */
+    private static String places(List<ScoredPlace> places) {
+        return places.stream().map(p -> p.place() + " " + Math.round(p.share() * 100) + "%")
+                .collect(Collectors.joining(", "));
     }
 
     /** "Punjab 95% > Lahore 90%"; places tied at one level are joined with "or". */

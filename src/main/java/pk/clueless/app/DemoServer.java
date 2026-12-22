@@ -25,6 +25,7 @@ import pk.clueless.dto.Photo;
 import pk.clueless.geo.FilePlaceTree;
 import pk.clueless.geo.ScoredPlace;
 import pk.clueless.stream.PhotoResult;
+import pk.clueless.verdict.BestGuess;
 import pk.clueless.verdict.EvidenceReport;
 import pk.clueless.verdict.Verdict;
 
@@ -202,6 +203,13 @@ public final class DemoServer implements AutoCloseable {
         }
         out.put("votes", votes);
         out.put("agreeing", v.agreeing().stream().sorted().map(Enum::name).toList());
+        EvidenceReport.shownBestGuess(r).ifPresent(g -> {
+            Map<String, Object> guess = new LinkedHashMap<>();
+            guess.put("label", BestGuess.LABEL);
+            guess.put("provinces", g.provinces().stream().map(this::place).toList());
+            guess.put("districts", g.districts().stream().map(this::place).toList());
+            out.put("bestGuess", guess);
+        });
         out.put("clues", r.clues().stream().map(DemoServer::clue).toList());
         out.put("fired", r.firedRules());
         out.put("notes", v.explanation());

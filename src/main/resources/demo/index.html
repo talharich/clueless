@@ -70,6 +70,7 @@
     <div id="path"></div>
     <div id="map"></div>
     <a id="maplink" target="_blank" rel="noopener">Open this place on OpenStreetMap</a>
+    <div id="guessBox"><h2>Best guess, not confirmed</h2><p class="hint">The vote did not agree on a place; these are only the most likely places from the evidence.</p><div id="guess"></div></div>
     <h2>Votes</h2>
     <table id="votes"></table>
     <h2>Clues</h2>
@@ -137,9 +138,15 @@
     const votes = $("votes"); votes.replaceChildren();
     for (const [type, places] of Object.entries(d.votes)) {
       const tr = el("tr"); tr.append(el("td", type, "t-" + type));
-      tr.append(el("td", places.length ? places.map(p => p.place + " " + pct(p.share)).join("  ›  ") : "no vote", places.length ? "" : "muted"));
+      tr.append(el("td", places.length ? byLevel(places) : "no vote", places.length ? "" : "muted"));
       votes.append(tr);
     }
+
+    const g = d.bestGuess;
+    $("guessBox").style.display = g ? "block" : "none";
+    $("guess").textContent = g ? "Provinces: " + g.provinces.map(p => p.place + " " + pct(p.share)).join(", ")
+        + "   Districts: " + (g.districts.length ? g.districts.map(p => p.place + " " + pct(p.share)).join(", ")
+        : "none (no evidence at district level)") : "";
 
     const clues = $("clues"); clues.replaceChildren();
     if (!d.clues.length) { const tr = el("tr"); tr.append(el("td", "")); tr.append(el("td", "none", "muted")); clues.append(tr); }
@@ -157,6 +164,16 @@
     list("fired", "firedBox", d.fired);
     list("warnings", "warnBox", d.warnings);
     $("report").textContent = d.report.join("\n");
+  }
+
+  // tied places at one level are joined with "or", levels with "›"
+  function byLevel(places) {
+    const levels = [];
+    for (const p of places) {
+      const last = levels[levels.length - 1];
+      if (last && last.level === p.level) last.items.push(p); else levels.push({ level: p.level, items: [p] });
+    }
+    return levels.map(l => l.items.map(p => p.place + " " + pct(p.share)).join(" or ")).join("  ›  ");
   }
 
   function list(id, box, items) {
