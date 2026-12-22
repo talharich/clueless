@@ -98,7 +98,8 @@
   #go:hover:not(:disabled) { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 var(--red); }
   #go:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--red); }
   #go:disabled { background: transparent; color: var(--faint); border-color: var(--rule-2); box-shadow: none; cursor: default; }
-  .hint { font-size: 13px; color: var(--muted); margin-top: 10px; }
+  .hint { margin: 16px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--faint); }
+  kbd { display: inline-block; padding: 0 4px; border: 1px solid var(--rule-2); border-bottom-width: 2px; font: 500 10.5px/1.5 var(--mono); color: var(--ink-2); background: var(--paper); }
   #result { display: none; }
   .idle-lede { margin: 0 0 22px; max-width: 46ch; font: italic 400 22px/1.3 var(--serif); color: var(--ink); }
   .legend { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); max-width: 620px; }
@@ -162,7 +163,7 @@
     <p id="caption" class="caption" hidden><span id="cap-name"></span><span id="cap-dims"></span><span id="cap-size"></span><button id="clear" class="textbtn" type="button">Remove</button></p>
     <button id="go" disabled>Where was this taken?</button>
     <div id="error"></div>
-    <p class="hint">Takes up to a minute: the sign reader and the scene model run on the model server.</p>
+    <p class="hint">Takes up to a minute: the sign reader and the scene model run on the model server. <kbd>Ctrl</kbd>&thinsp;+&thinsp;<kbd>Enter</kbd> starts it from the keyboard.</p>
   </section>
   <section class="card findings" aria-labelledby="findings-label">
   <h2 class="panel-label" id="findings-label"><span class="idx">B</span>Findings</h2>
@@ -239,6 +240,9 @@
   ["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
   ["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("over"); }));
   drop.addEventListener("drop", e => choose(e.dataTransfer.files[0]));
+  document.addEventListener("keydown", e => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !go.disabled) { e.preventDefault(); go.click(); }
+  });
   // A photo dropped anywhere else on the page is taken too, instead of the browser leaving the page to show it.
   ["dragover", "drop"].forEach(t => window.addEventListener(t, e => {
     if (!e.dataTransfer || ![...e.dataTransfer.types].includes("Files")) return;
