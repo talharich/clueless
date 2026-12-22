@@ -145,6 +145,10 @@
   #headline { margin: 0; font: 400 40px/1.08 var(--serif); letter-spacing: -.015em; text-wrap: balance; }
   .agreed { margin: 10px 0 0; font: 400 12px/1.4 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
   .agreed b { font-weight: 600; }
+  /* A refused photo was never read, so there is no zoom, no vote and no clue to show. */
+  #result[data-status="REFUSED"] .descent, #result[data-status="REFUSED"] .evidence { display: none; }
+  #result[data-status="REFUSED"] .verdict-head { border-bottom: 0; }
+  #result[data-status="REFUSED"] #headline { color: var(--red); }
   .meaning { margin: 10px 0 0; max-width: 60ch; font-size: 14px; color: var(--ink-2); }
   /* The zoom from country to area, one step per column, each a little further down the sheet. */
   .descent { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--rule); }
@@ -315,6 +319,7 @@
       <figcaption class="coords"><span id="coords"></span><a id="maplink" target="_blank" rel="noopener">Open on OpenStreetMap &#8599;</a></figcaption>
     </figure>
     <div id="notesBox"><h2>Why this answer</h2><ul id="notes" class="notes"></ul></div>
+    <div class="evidence">
     <h2>Votes</h2>
     <div class="votes-grid">
       <svg id="triad" class="triad" viewBox="0 0 280 236" role="img" aria-labelledby="triad-title"><title id="triad-title">Which kinds of evidence agree</title></svg>
@@ -322,6 +327,7 @@
     </div>
     <h2>Clues</h2>
     <table id="clues"></table>
+    </div>
     <div id="firedBox"><h2>Rules that fired</h2><ol id="fired" class="ledger"></ol></div>
     <div id="warnBox"><h2>Warnings</h2><ul id="warnings" class="margin-notes"></ul></div>
     <details class="printout">
@@ -483,6 +489,7 @@
       });
     }
     $("meaning").textContent = MEANING[d.status] || "";
+    $("result").dataset.status = d.status;
     const step = (level, place, share) => {
       const li = el("li"); li.append(el("span", level, "lv"), el("span", place, "pl"));
       const sh = el("span", null, "sh");
