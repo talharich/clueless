@@ -82,6 +82,15 @@
   .caption { display: flex; gap: 0; margin: 8px 0 0; font: 400 11px/1.4 var(--mono); color: var(--ink-2); }
   .caption span { padding: 0 8px; border-left: 1px solid var(--rule-2); white-space: nowrap; }
   .caption span:first-child { padding-left: 0; border-left: 0; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; color: var(--ink); }
+  /* While the photo is being read, a red survey line sweeps down it. */
+  #drop.working { pointer-events: none; }
+  #drop.working #preview { filter: saturate(.35) contrast(1.05); transition: filter .4s; }
+  #drop.working::after {
+    content: ""; position: absolute; left: 18px; right: 18px; top: 18px; height: 2px;
+    background: var(--red); box-shadow: 0 0 0 1px rgba(179, 50, 29, .15), 0 -24px 24px -12px rgba(179, 50, 29, .22);
+    animation: sweep 2.6s cubic-bezier(.45, 0, .55, 1) infinite alternate;
+  }
+  @keyframes sweep { to { top: calc(100% - 20px); } }
   .textbtn { padding: 0 0 0 8px; border: 0; border-left: 1px solid var(--rule-2); background: none; font: 500 11px/1.4 var(--mono); color: var(--red); text-decoration: underline; text-underline-offset: 3px; }
   .textbtn:hover { color: var(--ink); }
   #drop.has-photo { padding: 18px; min-height: 0; background: var(--paper-3); }
@@ -235,6 +244,10 @@
     drop.focus();
   }
   $("clear").addEventListener("click", clearPhoto);
+  function setWorking(on) {
+    drop.classList.toggle("working", on);
+    drop.setAttribute("aria-busy", on ? "true" : "false");
+  }
   function bytes(n) { return n < 1024 * 1024 ? Math.max(1, Math.round(n / 1024)) + " KB" : (n / 1024 / 1024).toFixed(1) + " MB"; }
   function showError(msg) { $("error").textContent = msg; $("error").style.display = msg ? "block" : "none"; }
 
@@ -264,6 +277,7 @@
   go.addEventListener("click", async () => {
     if (!chosen) return;
     go.disabled = true; go.textContent = "Looking…"; showError("");
+    setWorking(true);
     try {
       let res;
       try {
@@ -279,6 +293,7 @@
     } catch (e) {
       showError("Could not locate the photo: " + e.message);
     } finally {
+      setWorking(false);
       go.disabled = false; go.textContent = "Where was this taken?";
     }
   });
