@@ -21,6 +21,7 @@ import pytest
 
 import fetch_photos as fp
 import photo_check as pc
+from test_fetch_photos import PLACES, FakeWeb, mly
 
 GROUND = pc.GROUND_LABELS
 REJECT = list(pc.REJECT_LABELS)
@@ -197,12 +198,11 @@ class TestFetchChecks:
         adm2 = {"type": "FeatureCollection", "features": [
             {"type": "Feature", "properties": {"shapeName": "Lahore"}, "geometry": square(74, 31, 75, 32)}]}
         (tmp_path / "geoBoundaries-PAK-ADM2.geojson").write_text(json.dumps(adm2), encoding="utf-8")
-        places = [p for p in __import__("test_fetch_photos").PLACES if p["name"] in ("Pakistan", "Punjab", "Lahore")]
+        places = [p for p in PLACES if p["name"] in ("Pakistan", "Punjab", "Lahore")]
         (tmp_path / "places.json").write_text(json.dumps(places), encoding="utf-8")
         (tmp_path / "towns.json").write_text("[]", encoding="utf-8")
 
     def test_rejected_new_photo_is_dropped_and_never_fetched_again(self, tmp_path):
-        from test_fetch_photos import FakeWeb, mly
         self.setup_data(tmp_path)
         web = FakeWeb([mly("1", "S1"), mly("2", "S2")], {})
         out = tmp_path / "photos"
