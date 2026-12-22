@@ -197,6 +197,8 @@
   .clue q { quotes: "\201C" "\201D"; }
   .clue .to { margin: 0 8px; color: var(--faint); font-family: var(--sans); }
   .clue .place { font-style: italic; }
+  .age { display: inline-block; margin-left: 10px; padding: 1px 6px; border: 1px solid var(--rule-2); font: 400 10.5px/1.5 var(--mono); color: var(--ink-2); vertical-align: 2px; }
+  .age.old { border-color: var(--red); color: var(--red); }
   .gauge { width: 150px; white-space: nowrap; text-align: right; vertical-align: middle; }
   .gauge i { display: inline-block; width: 4px; height: 13px; margin-left: 3px; background: var(--rule); vertical-align: middle; }
   .gauge i.f { background: currentColor; }
@@ -311,6 +313,7 @@
   const drop = $("drop"), input = $("file"), go = $("go");
   let chosen = null, map = null, layer = null;
   const MAX_UPLOAD = 15 * 1024 * 1024; // DemoServer.DEFAULT_MAX_UPLOAD
+  const STALE_YEARS = 5; // map data older than this is flagged, as the server's warnings do
 
   function choose(file) {
     if (!file || !/^image\/(jpeg|png)$/.test(file.type)) { showError("Please choose a JPEG or PNG photo."); return; }
@@ -461,7 +464,12 @@
       const v = el("span", null, "val"); v.append(el("q", c.value));
       if (c.place) v.append(el("span", "\u2192", "to"), el("span", c.place, "place"));
       td.append(v);
-      if (c.ageYears != null) td.append(el("span", "  (map data " + c.ageYears.toFixed(1) + " years old)", "muted"));
+      if (c.ageYears != null) {
+        const old = c.ageYears > STALE_YEARS;
+        const tag = el("span", "map data " + c.ageYears.toFixed(1) + " yr" + (old ? " \u00b7 stale" : ""), "age" + (old ? " old" : ""));
+        tag.title = "How long ago this place was last edited on OpenStreetMap";
+        td.append(tag);
+      }
       // Strength as ten ticks, filled in the reader's ink.
       const gauge = el("td", null, "gauge t-" + c.type);
       const filled = Math.round(c.strength * 10);
