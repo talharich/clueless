@@ -764,7 +764,7 @@
   // The footer scale bar: four alternating 100 km blocks, labelled 0, 200 and 400 km. pxPer100 is
   // measured from the survey map when it is on the page, so the bar matches the map as drawn.
   function drawScaleBar(pxPer100) {
-    const g = $("scalebar-bars"), NS = "http://www.w3.org/2000/svg", w = Math.max(18, Math.min(60, pxPer100 || 38)), x0 = 8;
+    const g = $("scalebar-bars"), NS = "http://www.w3.org/2000/svg", w = Math.max(12, Math.min(60, pxPer100 || 38)), x0 = 8;
     const mk = (tag, a, t) => { const n = document.createElementNS(NS, tag); for (const k in a) n.setAttribute(k, a[k]); if (t != null) n.textContent = t; return n; };
     g.replaceChildren();
     for (let i = 0; i < 4; i++) g.append(mk("rect", { x: x0 + i * w, y: 15, width: w, height: 6, class: i % 2 ? "sb-hollow" : "sb-fill" }));
@@ -1215,6 +1215,14 @@
     const rule = $("tb-rule"), met = !!(fixed && (d.agreeing || []).length >= 2);
     rule.classList.remove("met"); void rule.offsetWidth; rule.classList.toggle("met", met);
   }
+  // Keep the footer scale bar true to the survey map as drawn: 100 km is 100 / 111.32 of a degree
+  // of latitude, at 30 map units a degree, times the map's on-screen scale.
+  (function scaleToSurvey() {
+    const svg = $("survey"); if (!svg) return;
+    const measure = () => { const w = svg.getBoundingClientRect().width; if (w) drawScaleBar(100 / 111.32 * SV.s * w / svg.viewBox.baseVal.width); };
+    measure();
+    if ("ResizeObserver" in window) new ResizeObserver(measure).observe(svg); else window.addEventListener("resize", measure);
+  })();
   renderReaders("idle", null);
   renderConsensus("idle", null);
   renderSurvey("idle", null);
