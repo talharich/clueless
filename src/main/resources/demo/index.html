@@ -31,18 +31,25 @@
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  html { background: var(--paper-2); }
   body {
     margin: 0; min-height: 100vh; font: 17px/1.5 var(--sans); color: var(--ink); background-color: var(--paper);
-    /* A survey grid: fine lines every 24px, heavier ones every 120px. */
+    /* Parchment: fine fibre noise, large faint stains, and the rhumb lines of a portolan
+       chart, 32 bearings radiating from two compass points. */
     background-image:
-      linear-gradient(rgba(70, 90, 60, .09) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(70, 90, 60, .09) 1px, transparent 1px),
-      linear-gradient(rgba(70, 90, 60, .045) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(70, 90, 60, .045) 1px, transparent 1px);
-    background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .33 0 0 0 0 .2 0 0 0 0 .07 0 0 0 .2 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='900'%3E%3Cfilter id='s'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.006' numOctaves='4' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .28 0 0 0 0 .08 0 0 -1.6 0 .9'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23s)'/%3E%3C/svg%3E"),
+      repeating-conic-gradient(from 0deg at 82% 14%, rgba(85, 55, 25, .16) 0deg .09deg, transparent .09deg 11.25deg),
+      repeating-conic-gradient(from 5.6deg at 12% 88%, rgba(85, 55, 25, .1) 0deg .09deg, transparent .09deg 11.25deg);
+    background-attachment: scroll, scroll, fixed, fixed;
     -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
   }
+  /* The edges of the sheet darkened by age and handling. Clicks pass straight through. */
+  body::after {
+    content: ""; position: fixed; inset: 0; z-index: 2000; pointer-events: none;
+    box-shadow: inset 0 0 90px rgba(110, 70, 25, .35), inset 0 0 240px rgba(110, 70, 25, .22);
+    mix-blend-mode: multiply;
+  }
+  html { background: var(--paper-edge); }
   a { color: inherit; text-decoration-color: var(--rule-2); text-underline-offset: 3px; }
   a:hover { text-decoration-color: var(--red); }
   :focus { outline: none; }
