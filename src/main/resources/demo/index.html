@@ -197,6 +197,9 @@
   .clue q { quotes: "\201C" "\201D"; }
   .clue .to { margin: 0 8px; color: var(--faint); font-family: var(--sans); }
   .clue .place { font-style: italic; }
+  .notes { list-style: none; margin: 0; padding: 0; max-width: 64ch; }
+  .notes li { position: relative; margin: 0 0 6px; padding-left: 22px; font: 400 18px/1.4 var(--serif); }
+  .notes li::before { content: "\2014"; position: absolute; left: 0; color: var(--red); }
   .ledger { list-style: none; margin: 0; padding: 0; counter-reset: r; font: 400 13px/1.5 var(--mono); }
   .ledger li { counter-increment: r; display: grid; grid-template-columns: 40px 1fr; padding: 7px 0; border-bottom: 1px dotted var(--rule-2); }
   .ledger li::before { content: "R" counter(r, decimal-leading-zero); color: var(--faint); }
@@ -294,6 +297,7 @@
       <div id="map"></div>
       <figcaption class="coords"><span id="coords"></span><a id="maplink" target="_blank" rel="noopener">Open on OpenStreetMap &#8599;</a></figcaption>
     </figure>
+    <div id="notesBox"><h2>Why this answer</h2><ul id="notes" class="notes"></ul></div>
     <h2>Votes</h2>
     <div class="votes-grid">
       <svg id="triad" class="triad" viewBox="0 0 280 236" role="img" aria-labelledby="triad-title"><title id="triad-title">Which kinds of evidence agree</title></svg>
@@ -487,6 +491,7 @@
       tr.append(td, gauge); clues.append(tr);
     }
 
+    list("notes", "notesBox", d.notes || []);
     list("fired", "firedBox", d.fired);
     // Pick out the rule language (Rules.g4): its joining words in red, its actions in bold ink.
     for (const li of $("fired").children) {
