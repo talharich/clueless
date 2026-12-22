@@ -11,7 +11,8 @@ Reads:
 
 The district comes from the name: the numbering ("-IX") is dropped, and "-cum-" joins several
 districts ("Upper Chitral-cum-Lower Chitral"). Names are placed with build_reference.Matcher. Nothing
-is guessed: a name that matches no district gets no rule and is listed for review.
+is guessed: a name that matches no district gets no rule and is listed for review, and so does a
+code the page lists under two different names.
 
 Writes, under the output folder (the project root unless told otherwise):
   reference/constituencies.csv   code, name, districts, how each was matched
@@ -93,7 +94,11 @@ def build(wikipedia_path: Path, data_dir: Path, overrides_path: Path, out_dir: P
     seats, conflicts = read_wikitext(page["wikitext"])
     s = Summary(seats=len(seats), conflicts=conflicts)
     rows, rules = [], []
+    clashing = {code for code, _, _ in conflicts}
     for code, name in seats:
+        if code in clashing:  # the page lists it under two names: no way to tell which is right
+            rows.append([code, name, "", "listed under two names"])
+            continue
         districts, hows = [], []
         for part in name_parts(name):
             found, how = matcher.match(part)
@@ -150,7 +155,7 @@ def main(argv=None) -> int:
         if ns:
             print(f"  {p}: numbers missing from the page: {', '.join(map(str, ns))}")
     for code, first, other in s.conflicts:
-        print(f"  {code} appears as both {first!r} and {other!r}; kept the first")
+        print(f"  {code} appears as both {first!r} and {other!r}: no rule written")
     if s.unplaced:
         print("no district found (no rule written; add a reviewed row to the overrides file):")
         for code, name in s.unplaced:
