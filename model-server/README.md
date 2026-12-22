@@ -60,7 +60,7 @@ With the reading cache, each photo costs one request once, so about 100 new phot
 
 `POST /province-scores` (body `{"image": ...}`) answers one probability per province, adding up to 1. The scores come from a small classifier trained on CLIP image features of the **training photos** fetched by `tools/fetch_photos.py` at the repo root. If no classifier has been trained, it answers `503`, and the Java looks-like agent falls back to the old zero-shot labels.
 
-Why: asking CLIP how well "a street in Punjab, Pakistan" fits a photo was right only 29% of the time on the training photos, while always answering the most common province gets 47%. The trained classifier gets 62% on photos it never saw, and 93% when it is at least 70% sure.
+Why: asking CLIP how well "a street in Punjab, Pakistan" fits a photo was right only 29% of the time on the training photos, while always answering the most common province gets 47%. The trained classifier gets 54 of 77 validation photos right (70%; always answering Sindh gets 55% there), and 28 of 30 (93%) when it is at least 70% sure. These are after `tools/photo_check.py` removed photos that show no place (see `tools/README.md`).
 
 Train it (about a minute) from this folder, after fetching photos:
 
