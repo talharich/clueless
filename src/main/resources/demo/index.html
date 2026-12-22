@@ -436,7 +436,8 @@
   }
 
   function dms(x, pos, neg) {
-    const a = Math.abs(x), d = Math.floor(a), m = Math.floor((a - d) * 60), s = Math.round(((a - d) * 60 - m) * 60);
+    // Round to whole seconds first, so 31.999999 reads 32°00′00″ and never 31°59′60″.
+    const t = Math.round(Math.abs(x) * 3600), d = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60;
     return d + "\u00b0" + String(m).padStart(2, "0") + "\u2032" + String(s).padStart(2, "0") + "\u2033" + (x >= 0 ? pos : neg);
   }
   const RING = { PROVINCE: 160000, CITY: 12000, AREA: 1800, ROUTE: 800 }; // metres
