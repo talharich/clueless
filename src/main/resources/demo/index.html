@@ -373,7 +373,8 @@
     // "Gulberg, Lahore, Punjab (area), agreed by TEXT and MAP": the place goes in the headline,
     // the agreement underneath with each type in its own ink.
     const cut = d.headline.search(/,\s*agreed by /);
-    $("headline").textContent = cut >= 0 ? d.headline.slice(0, cut) : d.headline;
+    // The level in brackets is left out: the steps below already show how deep the search went.
+    $("headline").textContent = (cut >= 0 ? d.headline.slice(0, cut) : d.headline).replace(/\s*\((province|city|area|route)\)$/i, "");
     const agreed = $("agreed"); agreed.replaceChildren();
     if (d.agreeing && d.agreeing.length) {
       agreed.append("Agreed by ");
@@ -385,7 +386,7 @@
     const step = (level, place, share) => {
       const li = el("li"); li.append(el("span", level, "lv"), el("span", place, "pl"));
       const sh = el("span", null, "sh");
-      if (share != null) { const bar = el("i"); bar.style.setProperty("--w", pct(share)); sh.append(bar, pct(share)); } else sh.append("search area");
+      if (share != null) { const bar = el("i"); bar.style.setProperty("--w", pct(share)); sh.append(bar, pct(share)); } else sh.append("where it starts");
       li.append(sh); return li;
     };
     $("path").replaceChildren(step("Country", "Pakistan", null), ...d.path.map(p => step(p.level.toLowerCase(), p.place, p.share)));
