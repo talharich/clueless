@@ -239,6 +239,13 @@ on training photos only; the test photos were not looked at.
   training photos (see the next point), is right on 54 of the 77 validation photos (70%; always
   answering Sindh gets 42, 55%), and on 28 of the 30 where it is at least 70% sure (93%). Only those
   sure guesses become clues (`LooksLikeAgent.CLASSIFIER_MIN_SCORE`).
+- **The looks-like agent's province guess is off by default** (`--look-province` turns it on). The
+  photo set's split kept sample points apart but not uploaders: 57 of the 77 validation photos
+  share an uploader with the classifier's training photos, one uploader has 132 of the 235 train
+  and validation photos, and with uploaders kept apart the classifier is right on 54 of 235, and on
+  8 of 93 when at least 70% sure. Its 70% mostly came from recognising one uploader's photos. The
+  zero-shot fallback was right 29% of the time. Both are behind the one setting; the scene clues
+  (`scene shows`, `scene is`, including the private-house refusal) stay on.
 - **Only ground-level photos of places** (`tools/photo_check.py`). The photo fetch took every
   geotagged photo near a sample point, and 53 of 333 showed no place: 29 NASA photos from space
   (tagged with the ground point below the station), 8 of people, 7 of objects or paintings, 5
