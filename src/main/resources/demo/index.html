@@ -82,6 +82,8 @@
   .caption { display: flex; gap: 0; margin: 8px 0 0; font: 400 11px/1.4 var(--mono); color: var(--ink-2); }
   .caption span { padding: 0 8px; border-left: 1px solid var(--rule-2); white-space: nowrap; }
   .caption span:first-child { padding-left: 0; border-left: 0; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; color: var(--ink); }
+  .textbtn { padding: 0 0 0 8px; border: 0; border-left: 1px solid var(--rule-2); background: none; font: 500 11px/1.4 var(--mono); color: var(--red); text-decoration: underline; text-underline-offset: 3px; }
+  .textbtn:hover { color: var(--ink); }
   #drop.has-photo { padding: 18px; min-height: 0; background: var(--paper-3); }
   #drop.has-photo strong, #drop.has-photo .drop-sub { display: none; }
   #drop.has-photo #preview { display: block; box-shadow: 0 1px 0 var(--rule-2), 0 6px 14px -8px rgba(40, 30, 10, .45); }
@@ -157,7 +159,7 @@
       <img id="preview" alt="The photo you chose">
       <input id="file" type="file" accept="image/jpeg,image/png" hidden>
     </div>
-    <p id="caption" class="caption" hidden><span id="cap-name"></span><span id="cap-dims"></span><span id="cap-size"></span></p>
+    <p id="caption" class="caption" hidden><span id="cap-name"></span><span id="cap-dims"></span><span id="cap-size"></span><button id="clear" class="textbtn" type="button">Remove</button></p>
     <button id="go" disabled>Where was this taken?</button>
     <div id="error"></div>
     <p class="hint">Takes up to a minute: the sign reader and the scene model run on the model server.</p>
@@ -217,6 +219,17 @@
     go.disabled = false;
     showError("");
   }
+  function clearPhoto() {
+    chosen = null;
+    if ($("preview").src) URL.revokeObjectURL($("preview").src);
+    $("preview").removeAttribute("src");
+    drop.classList.remove("has-photo");
+    $("caption").hidden = true;
+    input.value = "";
+    go.disabled = true;
+    drop.focus();
+  }
+  $("clear").addEventListener("click", clearPhoto);
   function bytes(n) { return n < 1024 * 1024 ? Math.max(1, Math.round(n / 1024)) + " KB" : (n / 1024 / 1024).toFixed(1) + " MB"; }
   function showError(msg) { $("error").textContent = msg; $("error").style.display = msg ? "block" : "none"; }
 
