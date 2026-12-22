@@ -1,0 +1,15 @@
+id,source,hfov_long_side_deg,hfov_from
+wikimedia-53263423,wikimedia,,"unknown: try 45, 55, 65, 75 (panorama: 100, 140, 180)"
+wikimedia-48999131,wikimedia,,"unknown: try 45, 55, 65, 75 (panorama: 100, 140, 180)"
+wikimedia-48754611,wikimedia,63.7,EXIF FocalLengthIn35mmFilm
+mapillary-532325802756271,mapillary,63.7,Mapillary camera_parameters (focal / larger side)
+wikimedia-54728204,wikimedia,,"unknown: try 45, 55, 65, 75 (panorama: 100, 140, 180)"
+mapillary-108292534669004,mapillary,62.6,Mapillary camera_parameters (focal / larger side)
+mapillary-134460538675768,mapillary,61.0,Mapillary camera_parameters (focal / larger side)
+mapillary-4234985533233797,mapillary,63.6,Mapillary camera_parameters (focal / larger side)
+wikimedia-69102125,wikimedia,67.4,EXIF FocalLengthIn35mmFilm
+wikimedia-58681602,wikimedia,54.4,EXIF FocalLengthIn35mmFilm
+mapillary-1707104746706394,mapillary,65.2,Mapillary camera_parameters (focal / larger side)
+wikimedia-40107060,wikimedia,,"unknown: try 45, 55, 65, 75 (panorama: 100, 140, 180)"
+wikimedia-40107066,wikimedia,,"unknown: try 45, 55, 65, 75 (panorama: 100, 140, 180)"
+wikimedia-42228408,wikimedia,65.5,EXIF FocalLengthIn35mmFilm
