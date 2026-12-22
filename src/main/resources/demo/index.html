@@ -140,7 +140,11 @@
   }
   .chip.LOCKED { color: var(--locked); } .chip.PARTIAL { color: var(--partial); } .chip.UNKNOWN { color: var(--unknown); }
   .chip.REFUSED { color: var(--paper); background: var(--refused); border-color: var(--refused); outline-color: var(--refused); }
-  #headline { font-size: 20px; font-weight: 650; margin: 8px 0 4px; }
+  .verdict-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--ink); }
+  .verdict-head .chip { flex: none; margin-top: 8px; }
+  #headline { margin: 0; font: 400 40px/1.08 var(--serif); letter-spacing: -.015em; text-wrap: balance; }
+  .agreed { margin: 10px 0 0; font: 400 12px/1.4 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+  .agreed b { font-weight: 600; }
   #path { color: var(--muted); }
   #map { height: 300px; border-radius: 8px; margin: 14px 0; border: 1px solid var(--line); }
   #maplink { display: none; margin: 10px 0; }
@@ -222,8 +226,13 @@
       <button id="stop" class="textbtn" type="button">Stop waiting</button> <kbd>Esc</kbd></p>
   </div>
   <div id="result" aria-live="polite">
-    <span id="status" class="chip"></span>
-    <div id="headline"></div>
+    <div class="verdict-head">
+      <div>
+        <h3 id="headline"></h3>
+        <p id="agreed" class="agreed"></p>
+      </div>
+      <span id="status" class="chip"></span>
+    </div>
     <div id="path"></div>
     <div id="map"></div>
     <a id="maplink" target="_blank" rel="noopener">Open this place on OpenStreetMap</a>
@@ -352,7 +361,18 @@
   function show(d) {
     hasResult = true;
     $("status").textContent = d.status; $("status").className = "chip " + d.status;
-    $("headline").textContent = d.headline;
+    // "Gulberg, Lahore, Punjab (area), agreed by TEXT and MAP": the place goes in the headline,
+    // the agreement underneath with each type in its own ink.
+    const cut = d.headline.search(/,\s*agreed by /);
+    $("headline").textContent = cut >= 0 ? d.headline.slice(0, cut) : d.headline;
+    const agreed = $("agreed"); agreed.replaceChildren();
+    if (d.agreeing && d.agreeing.length) {
+      agreed.append("Agreed by ");
+      d.agreeing.forEach((t, i) => {
+        if (i) agreed.append(i === d.agreeing.length - 1 ? " and " : ", ");
+        agreed.append(el("b", t, "t-" + t));
+      });
+    }
     $("path").textContent = d.path.map(p => p.place + " " + pct(p.share)).join("  ›  ");
 
     const where = d.path.length ? d.path[d.path.length - 1] : null;
