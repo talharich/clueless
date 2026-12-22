@@ -97,6 +97,36 @@ distribution licensing page for GEPCO, FESCO, PESCO, HESCO, SEPCO, QESCO and TES
 territory maps in the licences (Schedule-I) for LESCO, IESCO, HAZECO, K-Electric and MEPCO. Every
 row has its source and page; the notes at the top of the file say how each list was read.
 
+## Election constituency codes on posters
+
+Election posters and banners show a constituency code, such as `NA-125` (National Assembly) or
+`PP-160`, `PS-12`, `PK-30`, `PB-5` (the Punjab, Sindh, Khyber Pakhtunkhwa and Balochistan
+assemblies), and each code belongs to a district. `build_constituencies.py` turns them into
+`reference/constituencies.csv` and `rules/constituencies.rules` (one rule per code and district, at
+0.6, like a district name on a sign).
+
+The source is the Election Commission of Pakistan's final delimitation of 30 November 2023. Its own
+Form-7 lists are scanned images that a script cannot read, so the script reads Wikipedia's
+"List of constituencies of Pakistan", which follows them. Save the page with its revision number:
+
+```
+curl -o constituencies.json "https://en.wikipedia.org/w/api.php?action=parse&page=List_of_constituencies_of_Pakistan&prop=wikitext|revid&format=json&formatversion=2"
+.venv\Scripts\python build_constituencies.py --wikipedia constituencies.json
+```
+
+The district comes from the constituency's name ("Lahore-IX"; "-cum-" joins several districts) and
+is placed like the phone code areas. [constituency_overrides.csv](constituency_overrides.csv) holds
+reviewed spellings and districts newer than the place tree, each given the tree district its main
+town lies in. Names that still cannot be placed get no rule and are printed, and so does a code the
+page lists under two names. In the 22 December 2026 build, 846 of 852 constituencies were placed (863
+rules); Kolai Palas, Sherani and Washuk have no town in the OpenStreetMap list to place them by, and
+PS-45 appears under two names. The page has no PS-40 and no PK-21, 94 to 96, 103 or 104.
+
+Codes changed with the 2023 delimitation, so a poster left over from 2018 can point to the wrong
+district; that is one reason the strength is moderate. The sign reader is asked for posters and keeps
+a bare code like `NA-125` (it would otherwise be dropped as a number plate). Readings cached before
+that change were made without asking for posters: delete them from `data/cache/signs/` to read again.
+
 ## Photos for training and testing
 
 `fetch_photos.py` downloads openly licensed, geotagged photos from all over Pakistan into

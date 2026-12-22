@@ -238,6 +238,10 @@ on training photos only; the test photos were not looked at.
   signs, and one-letter differences in words under six letters. "Jazz" appears in one city in
   OpenStreetMap but is on every second street, "232" matched a house number, and "Kiran Motors"
   matched "Miran Motors".
+- **Posters are evidence too.** Election posters show a constituency code (`NA-125`, `PP-160`)
+  that belongs to a district. The sign reader is asked for posters and banners, the plate filter no
+  longer drops a bare code, and `rules/constituencies.rules` (863 rules for 846 of the 852
+  constituencies of the 2023 delimitation, from `tools/build_constituencies.py`) boosts its district.
 - **Tuning uses a validation set:** a third of the training sample points, held back from the
   classifier (`data/photos/validation/`). The test set is for the final run only.
 
