@@ -94,6 +94,8 @@
   @keyframes sweep { to { top: calc(100% - 20px); } }
   .textbtn { padding: 0 0 0 8px; border: 0; border-left: 1px solid var(--rule-2); background: none; font: 500 11px/1.4 var(--mono); color: var(--red); text-decoration: underline; text-underline-offset: 3px; }
   .textbtn:hover { color: var(--ink); }
+  .textbtn:disabled { color: var(--faint); text-decoration: none; cursor: default; }
+  .work-note .textbtn { margin-left: 6px; border-left: 0; padding: 0; font-size: 12px; }
   #drop.has-photo { padding: 18px; min-height: 0; background: var(--paper-3); }
   #drop.has-photo strong, #drop.has-photo .drop-sub { display: none; }
   #drop.has-photo #preview { display: block; box-shadow: 0 1px 0 var(--rule-2), 0 6px 14px -8px rgba(40, 30, 10, .45); }
@@ -210,7 +212,8 @@
       <li><b>Map check</b>Top places are checked against OpenStreetMap.</li>
       <li><b>Verdict</b>Locks only where two of three agree.</li>
     </ol>
-    <p class="work-note">The server answers once, at the end, so this is the route the photo takes rather than a live progress bar.</p>
+    <p class="work-note">The server answers once, at the end, so this is the route the photo takes rather than a live progress bar.
+      <button id="stop" class="textbtn" type="button">Stop waiting</button> <kbd>Esc</kbd></p>
   </div>
   <div id="result" aria-live="polite">
     <span id="status" class="chip"></span>
@@ -267,8 +270,12 @@
     drop.focus();
   }
   $("clear").addEventListener("click", clearPhoto);
-  let timer = null, hasResult = false;
+  let timer = null, hasResult = false, inflight = null;
+  $("stop").addEventListener("click", () => inflight && inflight.abort());
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && inflight) inflight.abort(); });
   function setWorking(on) {
+    if (!on) inflight = null;
+    $("clear").disabled = on;
     drop.classList.toggle("working", on);
     drop.setAttribute("aria-busy", on ? "true" : "false");
     $("working").hidden = !on;
@@ -313,9 +320,11 @@
     setWorking(true);
     try {
       let res;
+      inflight = new AbortController();
       try {
-        res = await fetch("/api/locate", { method: "POST", headers: { "Content-Type": chosen.type }, body: chosen });
+        res = await fetch("/api/locate", { method: "POST", headers: { "Content-Type": chosen.type }, body: chosen, signal: inflight.signal });
       } catch (e) {
+        if (e.name === "AbortError") throw new Error("you stopped waiting. The server may still finish this photo in the background.");
         throw new Error("the demo server is not answering. Is it still running?");
       }
       const text = await res.text();
