@@ -142,11 +142,14 @@
   .crop.br { bottom: 6px; right: 6px; clip-path: polygon(100% 0, 100% 100%, 0 100%); }
   #drop.has-photo .crop.tl, #drop.has-photo .crop.tr { top: 12px; } #drop.has-photo .crop.bl, #drop.has-photo .crop.br { bottom: 12px; }
   #drop.has-photo .crop.tl, #drop.has-photo .crop.bl { left: 12px; } #drop.has-photo .crop.tr, #drop.has-photo .crop.br { right: 12px; }
-  #drop.has-photo { transform: rotate(-1.2deg); outline: 0; }
+  #drop.has-photo { transform: rotate(-.6deg); outline: 0; }
   #preview { display: none; width: 100%; max-height: 420px; object-fit: contain; }
-  .caption { display: flex; gap: 0; margin: 8px 0 0; font: 400 14px/1.4 var(--mono); color: var(--ink-2); }
-  .caption span { padding: 0 8px; border-left: 1px solid var(--rule-2); white-space: nowrap; }
-  .caption span:first-child { padding-left: 0; border-left: 0; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; color: var(--ink); }
+  /* The catalogue label, pencilled under the mount in graphite: plate number, file, size. */
+  .caption { display: flex; align-items: baseline; gap: 10px; margin: 10px 2px 0; color: #5a554c; }
+  .plate { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: italic 15px/1.4 var(--sans); letter-spacing: .02em; opacity: .9; }
+  .plate b { font: 400 15px/1 var(--mono); letter-spacing: .06em; font-style: normal; }
+  #cap-size { font: 13.5px/1.4 var(--mono); white-space: nowrap; }
+  .caption .textbtn { border-left: 1px solid var(--rule-2); }
   /* While the photo is being read, a line of red ink sweeps down it. */
   #drop.working { pointer-events: none; }
   #drop.working #preview { filter: saturate(.35) contrast(1.05); transition: filter .4s; }
@@ -162,7 +165,8 @@
   .work-note .textbtn { margin-left: 6px; border-left: 0; padding: 0; font-size: 12px; }
   #drop.has-photo { padding: 18px; min-height: 0; background: var(--paper-3); }
   #drop.has-photo strong, #drop.has-photo .drop-sub { display: none; }
-  #drop.has-photo #preview { display: block; box-shadow: 0 1px 0 var(--rule-2), 0 6px 14px -8px rgba(40, 30, 10, .45); }
+  /* Soft paper shadow: the print lifts a little off the album page. */
+  #drop.has-photo #preview { display: block; box-shadow: 0 0 0 1px rgba(60, 40, 15, .25), 0 2px 3px rgba(50, 30, 10, .2), 0 10px 22px -10px rgba(50, 30, 10, .55); }
   button { font: inherit; color: inherit; cursor: pointer; }
   /* The one call to action, inked like a wax stamp in the oxblood of the title's C: a pressed inner
      rule, a lip of darker wax below it. Hover darkens it through an overlay (an opacity change), and
@@ -420,7 +424,7 @@
       <img id="preview" alt="The photo you chose">
       <input id="file" type="file" accept="image/jpeg,image/png" hidden>
     </div>
-    <p id="caption" class="caption" hidden><span id="cap-name"></span><span id="cap-dims"></span><span id="cap-size"></span><button id="clear" class="textbtn" type="button">Remove</button></p>
+    <p id="caption" class="caption" hidden><span class="plate"><b id="cap-plate">Plate I</b> &middot; <span id="cap-name"></span><span id="cap-dims"></span></span><span id="cap-size"></span><button id="clear" class="textbtn" type="button">Remove</button></p>
     <button id="go" disabled>Where was this taken?</button>
     <div id="error" role="alert"></div>
     <p class="hint">Takes up to a minute: the sign reader and the scene model run on the model server. <kbd>Ctrl</kbd>&thinsp;+&thinsp;<kbd>Enter</kbd> starts it from the keyboard.</p>
@@ -568,6 +572,12 @@
 
   drawScaleBar();
 
+  // Each photo chosen in this visit is the next plate in the catalogue: Plate I, II, III...
+  let plates = 0;
+  function roman(n) {
+    const r = [[1000, "M"], [900, "CM"], [500, "D"], [400, "CD"], [100, "C"], [90, "XC"], [50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]];
+    let out = ""; for (const [v, s] of r) while (n >= v) { out += s; n -= v; } return out;
+  }
   function choose(file) {
     if (!file || !/^image\/(jpeg|png)$/.test(file.type)) { showError("Please choose a JPEG or PNG photo."); return; }
     if (file.size > MAX_UPLOAD) { showError("That photo is " + bytes(file.size) + ". The server takes photos up to 15 MB."); return; }
@@ -575,11 +585,13 @@
     if ($("preview").src) URL.revokeObjectURL($("preview").src);
     $("preview").src = URL.createObjectURL(file);
     drop.classList.add("has-photo");
+    plates++;
+    $("cap-plate").textContent = "Plate " + roman(plates);
     $("cap-name").textContent = file.name || "pasted photo";
     $("cap-name").title = file.name || "";
     $("cap-size").textContent = bytes(file.size);
     $("cap-dims").textContent = "";
-    $("preview").onload = () => { $("cap-dims").textContent = $("preview").naturalWidth + " \u00d7 " + $("preview").naturalHeight; };
+    $("preview").onload = () => { $("cap-dims").textContent = " \u00b7 " + $("preview").naturalWidth + "\u00d7" + $("preview").naturalHeight; };
     $("caption").hidden = false;
     go.disabled = false;
     showError("");
