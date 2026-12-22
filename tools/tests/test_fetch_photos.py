@@ -126,9 +126,11 @@ class TestGroundTruth:
 class FakeWeb:
     def __init__(self, mapillary, wikimedia):
         self.mapillary, self.wikimedia, self.downloads, self.calls = mapillary, wikimedia, [], []
+        self.params = []
 
     def json(self, url, params, headers=None):
         self.calls.append(url)
+        self.params.append(params)
         return {"data": self.mapillary} if "mapillary" in url else {"query": {"pages": self.wikimedia}}
 
     def download(self, url, path):
@@ -214,6 +216,24 @@ class TestUploaderSplit:
         rows = self.run(tmp_path, [self.img("1", "S1", "ann"), self.img("2", "S2", "bob"),
                                    self.img("3", "S3", "ann")], lambda key: split[key])
         assert [r["id"] for r in rows] == ["mapillary-1", "mapillary-3"]
+
+    def test_mapillary_is_asked_for_many_images_per_point(self, tmp_path):
+        # with 50, most points showed one uploader; with 2000, Lahore showed 14
+        self.setup(tmp_path)
+        web = FakeWeb([], {})
+        fp.run(tmp_path, tmp_path / "photos", web, per_district_points=1, mapillary_per_point=3,
+               wikimedia_per_district=0, sources=("mapillary",), progress=False,
+               uploader_split=lambda key: "train", max_per_uploader=10)
+        assert web.params[0]["limit"] == fp.MAPILLARY_LIMIT == 2000
+
+    def test_uploaders_with_fewer_photos_in_the_set_are_tried_first(self, tmp_path):
+        self.setup(tmp_path)
+        self.run(tmp_path, [self.img("1", "S1", "ann"), self.img("2", "S2", "ann")], lambda key: "train")
+        rows = self.run(tmp_path, [self.img("3", "S3", "ann"), self.img("4", "S4", "bob")],
+                        lambda key: "train", cap=10)
+        # one more photo is wanted at the point (mapillary_per_point is 10, but only bob's is new to the set first)
+        new = [r["id"] for r in rows][2:]
+        assert new[0] == "mapillary-4"
 
     def test_a_photo_with_no_uploader_name_is_skipped(self, tmp_path):
         self.setup(tmp_path)
