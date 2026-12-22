@@ -259,6 +259,18 @@
   .colophon p { margin: 0; }
   .colophon b { display: block; margin-bottom: 4px; font: 500 10px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); }
   @media (max-width: 860px) { .colophon { grid-template-columns: 1fr; gap: 12px; } }
+  /* Printing a verdict: white paper, no grid, no controls, the full report open. */
+  @media print {
+    html, body { background: #fff; }
+    #go, .hint, #error, #clear, .printout-bar, .leaflet-control-container, #working, #idle { display: none !important; }
+    main { grid-template-columns: 240px 1fr; }
+    .card { padding: 14px 16px; }
+    #result { display: block; }
+    #result.reveal > *, #result.reveal .chip { animation: none !important; }
+    .printout summary::before { display: none; }
+    .printout > *:not(summary) { display: block !important; }
+    h2, .verdict-head, .mapfig, tr { break-inside: avoid; }
+  }
   /* Narrow screens. Kept last so these rules win over the ones above. */
   @media (max-width: 860px) {
     main { grid-template-columns: 1fr; }
