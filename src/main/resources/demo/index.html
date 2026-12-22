@@ -127,7 +127,11 @@
   .bar { display: inline-block; height: 6px; border-radius: 3px; background: currentColor; opacity: .55; vertical-align: middle; margin-left: 6px; }
   details { margin-top: 14px; }
   pre { white-space: pre-wrap; background: #f6f8fa; border-radius: 8px; padding: 10px; font-size: 12.5px; }
-  #error { display: none; color: var(--refused); margin-top: 10px; }
+  #error {
+    display: none; margin-top: 14px; padding: 10px 12px 10px 14px; border-left: 3px solid var(--red);
+    background: var(--red-wash); color: var(--ink); font-size: 13.5px;
+  }
+  #error::before { content: "Correction"; display: block; margin-bottom: 3px; font: 600 10px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--red); }
   footer { padding: 0 28px 24px; color: var(--muted); font-size: 12.5px; }
 </style>
 </head>
@@ -162,7 +166,7 @@
     </div>
     <p id="caption" class="caption" hidden><span id="cap-name"></span><span id="cap-dims"></span><span id="cap-size"></span><button id="clear" class="textbtn" type="button">Remove</button></p>
     <button id="go" disabled>Where was this taken?</button>
-    <div id="error"></div>
+    <div id="error" role="alert"></div>
     <p class="hint">Takes up to a minute: the sign reader and the scene model run on the model server. <kbd>Ctrl</kbd>&thinsp;+&thinsp;<kbd>Enter</kbd> starts it from the keyboard.</p>
   </section>
   <section class="card findings" aria-labelledby="findings-label">
