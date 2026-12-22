@@ -84,7 +84,7 @@ public final class RuleEngine {
         for (Rule rule : ruleList) {
             if (rule.action() instanceof Action.Refuse && allHold(rule, found, places)) {
                 return new EngineOutcome(true, Optional.empty(), Set.of(),
-                        List.of(new FiredRule(rule, Explain.rule(rule))), List.of());
+                        List.of(new FiredRule(rule, Explain.rule(rule), textsBehind(rule, found))), List.of());
             }
         }
 
@@ -104,9 +104,11 @@ public final class RuleEngine {
         Set<String> routes = new LinkedHashSet<>();
         for (Rule rule : ruleList) {
             if (rule.action() instanceof Action.Boost boost && allHold(rule, lowered, places)) {
-                applyBoost(rule, boost, signsBehind(rule, lowered), map, places, fired, warnings, support);
+                applyBoost(rule, boost, signsBehind(rule, lowered), textsBehind(rule, lowered), map, places, fired,
+                        warnings, support);
             } else if (rule.action() instanceof Action.Restrict restrict && allHold(rule, lowered, places)) {
-                applyRestrict(rule, restrict, signsBehind(rule, lowered), map, places, routes, fired, warnings);
+                applyRestrict(rule, restrict, signsBehind(rule, lowered), textsBehind(rule, lowered), map, places,
+                        routes, fired, warnings);
             }
         }
 
@@ -114,7 +116,7 @@ public final class RuleEngine {
         Optional<Level> stopAt = Optional.empty();
         for (Rule rule : ruleList) {
             if (rule.action() instanceof Action.StopAt stop && allHold(rule, lowered, places)) {
-                fired.add(new FiredRule(rule, Explain.rule(rule)));
+                fired.add(new FiredRule(rule, Explain.rule(rule), textsBehind(rule, lowered)));
                 if (stopAt.isEmpty() || stop.level().ordinal() < stopAt.get().ordinal()) {
                     stopAt = Optional.of(stop.level());
                 }
@@ -135,6 +137,20 @@ public final class RuleEngine {
                     .forEach(clue -> clue.sourceText().ifPresent(signs::add)));
         }
         return signs;
+    }
+
+    /**
+     * The texts of the clues that make the rule's clue conditions true, in clue order: a clue's
+     * source text if it has one, else its own value. Reports show only sign text found here or
+     * in a map match.
+     */
+    private static Set<String> textsBehind(Rule rule, List<Clue> clues) {
+        Set<String> texts = new LinkedHashSet<>();
+        for (Condition c : rule.conditions()) {
+            ConditionCheck.clueTest(c).ifPresent(test -> clues.stream().filter(test)
+                    .forEach(clue -> texts.add(clue.sourceText().orElse(clue.value()))));
+        }
+        return texts;
     }
 
     /** "" for no signs, else " (from sign "A")" or " (from signs "A", "B")". */
@@ -160,7 +176,8 @@ public final class RuleEngine {
                         count++;
                     }
                 }
-                fired.add(new FiredRule(rule, Explain.rule(rule) + " (" + count + (count == 1 ? " clue)" : " clues)")));
+                fired.add(new FiredRule(rule, Explain.rule(rule) + " (" + count + (count == 1 ? " clue)" : " clues)"),
+                        textsBehind(rule, found)));
             }
         }
         List<Clue> result = new ArrayList<>(found.size());
@@ -219,7 +236,7 @@ public final class RuleEngine {
         }
     }
 
-    private static void applyBoost(Rule rule, Action.Boost boost, Set<String> signs, GuessMap map,
+    private static void applyBoost(Rule rule, Action.Boost boost, Set<String> signs, Set<String> texts, GuessMap map,
                                    PlaceTree places, List<FiredRule> fired, List<String> warnings,
                                    List<Support> support) {
         if (boost.level() == Level.ROUTE) {
@@ -229,17 +246,17 @@ public final class RuleEngine {
                     + Explain.level(boost.level()));
         } else {
             map.boost(boost.level(), boost.place(), boost.strength());
-            fired.add(new FiredRule(rule, Explain.rule(rule) + fromSigns(signs)));
+            fired.add(new FiredRule(rule, Explain.rule(rule) + fromSigns(signs), texts));
             support.add(new Support(boost.level(), boost.place(), boost.strength(), signs));
         }
     }
 
-    private static void applyRestrict(Rule rule, Action.Restrict restrict, Set<String> signs, GuessMap map,
-                                      PlaceTree places, Set<String> routes, List<FiredRule> fired,
+    private static void applyRestrict(Rule rule, Action.Restrict restrict, Set<String> signs, Set<String> texts,
+                                      GuessMap map, PlaceTree places, Set<String> routes, List<FiredRule> fired,
                                       List<String> warnings) {
         if (restrict.level() == Level.ROUTE) {
             routes.addAll(restrict.places()); // routes live outside the tree, so no existence check
-            fired.add(new FiredRule(rule, Explain.rule(rule) + fromSigns(signs)));
+            fired.add(new FiredRule(rule, Explain.rule(rule) + fromSigns(signs), texts));
             return;
         }
         List<String> unknown = restrict.places().stream().filter(p -> !isAt(p, restrict.level(), places)).toList();
@@ -249,7 +266,7 @@ public final class RuleEngine {
             return;
         }
         map.restrict(restrict.level(), restrict.places());
-        fired.add(new FiredRule(rule, Explain.rule(rule) + fromSigns(signs)));
+        fired.add(new FiredRule(rule, Explain.rule(rule) + fromSigns(signs), texts));
     }
 
     /** True if the place is in the tree at exactly this level (the guess map rejects anything else). */
