@@ -9,6 +9,10 @@ JSON, other errors give 502). What differs:
   only means "not this minute": 503 now, try again on the next photo. The server spaces calls
   25 seconds apart for Groq (SIGN_MIN_INTERVAL_S), so the minute limit is rarely hit; if Groq
   says it clears within MAX_SHORT_WAIT_S, the reader waits that long and asks the same model once more.
+- Output tokens. Groq's on-demand tier allows 1,000 output tokens a minute and refuses a request
+  whose possible reply is bigger ("Request too large ... (OTPM)"), before reading anything. With no
+  max_tokens a request counts the model's default 2,048, so every one was refused. A reading is a
+  short JSON reply, so each request asks for at most max_output_tokens (900).
 - Image size. Groq takes base64 images of at most 4 MB, so a photo bigger than MAX_IMAGE_BYTES
   is sent as a smaller JPEG: at most MAX_SIDE pixels on its long side, then lower quality,
   then smaller again until it fits.
@@ -44,6 +48,7 @@ class GroqReader(ChatCompletionsReader):
     daily_tail = "Groq's free tier allows about 100 photos a day on a vision model"
     limited_lead = "every model in GROQ_MODELS is rate-limited right now"
     all_out_tail = "try again in a minute, or raise SIGN_MIN_INTERVAL_S"
+    max_output_tokens = 900   # under Groq's 1,000 output tokens a minute; a reading needs far fewer
 
     def _short_wait(self, message: str) -> float | None:
         """Groq says how long a per-minute limit lasts ("Please try again in 480ms"). If that is at
