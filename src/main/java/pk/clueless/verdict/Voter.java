@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Supplier;
@@ -199,6 +200,61 @@ public final class Voter {
         }
         Verdict.Status status = lockDepth >= SCORED.indexOf(Level.CITY) ? Verdict.Status.LOCKED : Verdict.Status.PARTIAL;
         return new Verdict(status, lockedPath, votes, agreeing, explanation);
+    }
+
+    /**
+     * The most likely provinces and districts for a photo, from the combined map (every clue and
+     * rule), for showing when the vote does not lock. Only places with evidence behind them are
+     * listed: some boost, of any strength, for the place or a place inside it. So an even spread
+     * over untouched districts never shows up as a guess.
+     *
+     * @param result     the zoom search result; not null
+     * @param rules      the rules to rebuild the combined map with; not null, no null elements
+     * @param mapFactory makes a fresh guess map over the same place tree; not null
+     * @return up to {@value BestGuess#TOP} provinces and districts, most likely first (a district's
+     *         share is its province's share times its own within the province); empty if the
+     *         search refused or no clue or rule boosted any place
+     * @throws NullPointerException if an argument is null or the factory returns null
+     */
+    public Optional<BestGuess> bestGuess(SearchResult result, List<Rule> rules, Supplier<GuessMap> mapFactory) {
+        Objects.requireNonNull(result, "result must not be null");
+        Objects.requireNonNull(rules, "rules must not be null");
+        Objects.requireNonNull(mapFactory, "mapFactory must not be null");
+        if (result.refused()) {
+            return Optional.empty();
+        }
+        GuessMap combined = Objects.requireNonNull(mapFactory.get(), "mapFactory returned null");
+        EngineOutcome outcome = engine.apply(rules, result.allClues(), combined, places);
+        if (outcome.refused() || outcome.support().isEmpty()) {
+            return Optional.empty();
+        }
+        Set<String> provincesWithEvidence = new TreeSet<>();
+        Set<String> districtsWithEvidence = new TreeSet<>();
+        for (Support s : outcome.support()) {
+            places.ancestorAt(s.place(), Level.PROVINCE).ifPresent(provincesWithEvidence::add);
+            places.ancestorAt(s.place(), Level.CITY).ifPresent(districtsWithEvidence::add);
+        }
+        Map<String, Double> provinceShares = combined.childShares(ROOT);
+        List<ScoredPlace> provinces = new ArrayList<>();
+        List<ScoredPlace> districts = new ArrayList<>();
+        for (String province : provincesWithEvidence) {
+            double share = provinceShares.getOrDefault(province, 0.0);
+            provinces.add(new ScoredPlace(province, Level.PROVINCE, share));
+            for (Map.Entry<String, Double> d : combined.childShares(province).entrySet()) {
+                if (districtsWithEvidence.contains(d.getKey())) {
+                    districts.add(new ScoredPlace(d.getKey(), Level.CITY, share * d.getValue()));
+                }
+            }
+        }
+        Comparator<ScoredPlace> best = Comparator.comparingDouble(ScoredPlace::share).reversed()
+                .thenComparing(ScoredPlace::place);
+        provinces.sort(best);
+        districts.sort(best);
+        if (provinces.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(new BestGuess(provinces.subList(0, Math.min(BestGuess.TOP, provinces.size())),
+                districts.subList(0, Math.min(BestGuess.TOP, districts.size()))));
     }
 
     /** True if a place at this depth lies inside parent (every province lies inside the root). */
