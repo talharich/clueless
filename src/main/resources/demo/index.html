@@ -53,7 +53,7 @@
      own between the parchment and the page. It ignores the pointer, and when motion is allowed the
      script drifts it a few pixels against the mouse, like a loose tracing laid over the chart. */
   .rhumbs {
-    position: fixed; inset: -16px; z-index: -1; pointer-events: none;
+    position: fixed; inset: 0; z-index: -1; pointer-events: none;
     background:
       repeating-conic-gradient(from 3.2deg at 80% 28%, rgba(85, 55, 25, .16) 0deg .09deg, transparent .09deg 11.25deg),
       repeating-conic-gradient(from 7.9deg at 12% 84%, rgba(85, 55, 25, .1) 0deg .09deg, transparent .09deg 11.25deg);
@@ -246,6 +246,7 @@
   .reader-toggle:not(:disabled):hover .reader-name { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
   .reader-state { flex-basis: 100%; padding-left: 27px; font: 13.5px/1.2 var(--mono); letter-spacing: .04em; text-transform: none; color: var(--faint); }
   .reader.off .reader-toggle .glyph, .reader.off .reader-name { opacity: .4; }
+  .reader > * { min-width: 0; }
   .reader-body { color: var(--ink-2); }
   .reader-body .vpath { color: var(--ink); }
   .reader-desc { margin: 0; }
