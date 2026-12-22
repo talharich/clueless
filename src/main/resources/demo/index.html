@@ -252,6 +252,8 @@
   .reader-rows { list-style: none; margin: 0; padding: 0; }
   .reader-rows li { display: flex; align-items: baseline; gap: 10px; padding: 2px 0; }
   .reader-rows .vpath { font-size: 17px; }
+  .reader-rows li > :last-child { min-width: 0; }
+  .reader-rows .vstep { white-space: nowrap; }
   /* Ledger stamps: a small inked box, slightly askew. Pending ones breathe until the answer comes. */
   .stamp { flex: none; display: inline-block; min-width: 74px; padding: 2px 6px 1px; border: 1.5px solid currentColor; transform: rotate(-2deg);
     font: 12.5px/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; text-align: center; }
