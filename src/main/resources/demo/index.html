@@ -144,7 +144,7 @@
     <div id="drop" tabindex="0" role="button" aria-label="Choose a photo">
       <i class="crop tl"></i><i class="crop tr"></i><i class="crop bl"></i><i class="crop br"></i>
       <strong>Drop a photo here</strong>
-      <span class="drop-sub">or click to choose &middot; JPEG or PNG</span>
+      <span class="drop-sub">click to choose, or paste &middot; JPEG or PNG</span>
       <img id="preview" alt="The photo you chose">
       <input id="file" type="file" accept="image/jpeg,image/png" hidden>
     </div>
@@ -217,6 +217,13 @@
   ["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
   ["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("over"); }));
   drop.addEventListener("drop", e => choose(e.dataTransfer.files[0]));
+  // A photo copied to the clipboard (a screenshot, an image copied from a browser) can be pasted anywhere on the page.
+  document.addEventListener("paste", e => {
+    const item = [...(e.clipboardData?.items || [])].find(i => i.kind === "file" && i.type.startsWith("image/"));
+    if (!item) return;
+    e.preventDefault();
+    choose(item.getAsFile());
+  });
 
   go.addEventListener("click", async () => {
     if (!chosen) return;
