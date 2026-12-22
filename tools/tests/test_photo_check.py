@@ -223,3 +223,19 @@ class TestFetchChecks:
                sources=("mapillary",), progress=False, check=check)
         assert web2.downloads == []
         assert asked == ["mapillary-1", "mapillary-2"]
+
+
+def test_a_rejected_list_write_refused_for_a_moment_is_tried_again(tmp_path, monkeypatch):
+    real, calls = pc.os.replace, []
+
+    def flaky(src, dst):
+        calls.append(dst)
+        if len(calls) < 2:
+            raise PermissionError(5, "Access is denied")
+        real(src, dst)
+
+    monkeypatch.setattr(pc.os, "replace", flaky)
+    monkeypatch.setattr(pc.time, "sleep", lambda s: None)
+    pc.add_rejected(tmp_path, [{"id": "x", "split": "train", "source": "mapillary", "reason": "person",
+                                "ground_share": ""}])
+    assert pc.rejected_ids(tmp_path) == {"x"}
