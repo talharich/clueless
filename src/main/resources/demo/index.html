@@ -322,7 +322,7 @@
     <div class="evidence">
     <h2>Votes</h2>
     <div class="votes-grid">
-      <svg id="triad" class="triad" viewBox="0 0 280 236" role="img" aria-labelledby="triad-title"><title id="triad-title">Which kinds of evidence agree</title></svg>
+      <svg id="triad" class="triad" viewBox="0 0 280 270" role="img" aria-labelledby="triad-title"><title id="triad-title">Which kinds of evidence agree</title></svg>
       <table id="votes"></table>
     </div>
     <h2>Clues</h2>
@@ -563,7 +563,7 @@
 
   // The three kinds of evidence as the corners of a triangle. An edge is drawn in red when both of
   // its ends are among the types that agree, so a locked verdict always shows at least one red edge.
-  const TRIAD = { TEXT: { x: 140, y: 34, c: "T", up: true }, LOOK: { x: 34, y: 178, c: "L" }, MAP: { x: 246, y: 178, c: "M" } };
+  const TRIAD = { TEXT: { x: 140, y: 74, c: "T", up: true }, LOOK: { x: 34, y: 206, c: "L" }, MAP: { x: 246, y: 206, c: "M" } };
   function drawTriad(votes, agreeing) {
     const svg = $("triad"), NS = "http://www.w3.org/2000/svg", on = new Set(agreeing);
     const mk = (tag, attrs, text) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (text != null) n.textContent = text; return n; };
@@ -573,8 +573,8 @@
       const a = TRIAD[types[i]], b = TRIAD[types[j]];
       svg.append(mk("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: "edge" + (on.has(types[i]) && on.has(types[j]) ? " on" : "") }));
     }
-    svg.append(mk("text", { x: 140, y: 138, class: "count" }, on.size + "/3"));
-    svg.append(mk("text", { x: 140, y: 156, class: "count-sub" }, "AGREE"));
+    svg.append(mk("text", { x: 140, y: 166, class: "count" }, on.size + "/3"));
+    svg.append(mk("text", { x: 140, y: 184, class: "count-sub" }, "AGREE"));
     for (const t of types) {
       const p = TRIAD[t], g = mk("g", { class: p.c });
       const list = votes[t] || [], deepest = list.length ? list[list.length - 1].place : "no vote";
