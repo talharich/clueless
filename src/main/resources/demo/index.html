@@ -245,9 +245,20 @@
   .reader-toggle { display: flex; align-items: center; flex-wrap: wrap; gap: 0; align-self: start; padding: 2px 6px 2px 2px; margin: -2px 0 0 -2px;
     border: 0; background: none; color: var(--ink-r); text-align: left; font: 400 17px/1.6 var(--mono); letter-spacing: .1em; text-transform: uppercase; }
   .reader-toggle:disabled { cursor: default; }
-  .reader-toggle:not(:disabled):hover .reader-name { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
   .reader-state { flex-basis: 100%; padding-left: 27px; font: 13.5px/1.2 var(--mono); letter-spacing: .04em; text-transform: none; color: var(--faint); }
+  /* A reader with a tracing on the map reads as a control: dotted underline, an ink swatch that is
+     filled while the tracing is down and hollow once it is lifted, and a tint under the row on hover.
+     A lifted tracing dims the whole row. */
+  .reader-toggle .swatch { display: none; flex: none; width: 11px; height: 11px; margin: 0 9px 0 -2px; border: 1.5px solid currentColor; order: 3; }
+  .reader-toggle .reader-name { order: 2; } .reader-toggle .glyph { order: 1; } .reader-toggle .reader-state { order: 4; }
+  .reader-toggle:not(:disabled) { cursor: pointer; }
+  .reader-toggle:not(:disabled) .swatch { display: inline-block; margin-left: 9px; }
+  .reader-toggle[aria-pressed="true"]:not(:disabled) .swatch { background: currentColor; }
+  .reader-toggle:not(:disabled) .reader-name { text-decoration: underline dotted currentColor; text-decoration-thickness: 1.5px; text-underline-offset: 5px; }
+  .reader:has(.reader-toggle:not(:disabled)):hover { background: color-mix(in srgb, var(--ink-r) 8%, transparent); }
   .reader.off .reader-toggle .glyph, .reader.off .reader-name { opacity: .4; }
+  .reader.off .reader-body { opacity: .45; }
+  .reader.off .reader-name { text-decoration-style: dashed; }
   .reader > * { min-width: 0; }
   .reader-body { color: var(--ink-2); }
   .reader-body .vpath { color: var(--ink); }
@@ -574,7 +585,7 @@
     <ol class="readers" aria-label="The three readers">
       <li class="reader t-TEXT" data-type="TEXT">
         <button type="button" class="reader-toggle" aria-pressed="true" aria-controls="lay-TEXT" disabled>
-          <svg class="glyph" aria-hidden="true"><use href="#g-TEXT"/></svg><span class="reader-name">Text</span><span class="reader-state"></span>
+          <svg class="glyph" aria-hidden="true"><use href="#g-TEXT"/></svg><span class="swatch" aria-hidden="true"></span><span class="reader-name">Text</span><span class="reader-state"></span>
         </button>
         <div class="reader-body">
           <p class="reader-desc">Words on signs, phone area codes, the electricity company on a billboard, the script it is written in.</p>
@@ -583,7 +594,7 @@
       </li>
       <li class="reader t-LOOK" data-type="LOOK">
         <button type="button" class="reader-toggle" aria-pressed="true" aria-controls="lay-LOOK" disabled>
-          <svg class="glyph" aria-hidden="true"><use href="#g-LOOK"/></svg><span class="reader-name">Look</span><span class="reader-state"></span>
+          <svg class="glyph" aria-hidden="true"><use href="#g-LOOK"/></svg><span class="swatch" aria-hidden="true"></span><span class="reader-name">Look</span><span class="reader-state"></span>
         </button>
         <div class="reader-body">
           <p class="reader-desc">What the scene looks like: terrain, plants, buildings, the kind of street.</p>
@@ -592,7 +603,7 @@
       </li>
       <li class="reader t-MAP" data-type="MAP">
         <button type="button" class="reader-toggle" aria-pressed="true" aria-controls="lay-MAP" disabled>
-          <svg class="glyph" aria-hidden="true"><use href="#g-MAP"/></svg><span class="reader-name">Map</span><span class="reader-state"></span>
+          <svg class="glyph" aria-hidden="true"><use href="#g-MAP"/></svg><span class="swatch" aria-hidden="true"></span><span class="reader-name">Map</span><span class="reader-state"></span>
         </button>
         <div class="reader-body">
           <p class="reader-desc">Names from the photo checked against OpenStreetMap, place by place.</p>
@@ -1200,6 +1211,7 @@
       btn.setAttribute("aria-pressed", has ? "true" : "false");
       btn.setAttribute("aria-label", t + " tracing on the survey map" + (has ? "" : ": nothing to plot"));
       li.classList.remove("off"); $("lay-" + t).classList.remove("off");
+      btn.title = has ? "Lift this tracing off the map" : "";
       li.querySelector(".reader-state").textContent = !plotted || refused ? "" : has ? "traced on the map" : "no location to plot";
     });
     $("survey-hint").textContent = plotted && Object.values(plotted).some(Boolean) ? "Click a reader\u2019s name to lift its tracing" : "";
@@ -1209,6 +1221,7 @@
     btn.setAttribute("aria-pressed", on ? "true" : "false");
     li.classList.toggle("off", !on); $("lay-" + t).classList.toggle("off", !on);
     li.querySelector(".reader-state").textContent = on ? "traced on the map" : "tracing lifted";
+    btn.title = on ? "Lift this tracing off the map" : "Lay this tracing back on the map";
   }));
 
   // The title block: CHART names the city (or the province) once a place is fixed, RULE flashes
