@@ -267,11 +267,14 @@
   .printout-bar { display: flex; justify-content: flex-end; margin-bottom: 6px; }
   .printout-bar .textbtn + .textbtn { margin-left: 8px; border-left: 1px solid var(--rule-2); }
   .printout-bar .textbtn:first-child { border-left: 0; }
-  /* The report on continuous paper: faint green bands, as from a line printer. */
+  /* The report as a page of a ship's log: ruled brown lines and a red margin rule. */
   pre {
-    margin: 0; padding: 14px 18px; white-space: pre-wrap; font: 400 12.5px/24px var(--log); color: var(--ink);
-    background: repeating-linear-gradient(var(--paper) 0 24px, rgba(120, 150, 110, .1) 24px 48px);
-    border: 1px solid var(--rule-2); background-position: 0 14px;
+    margin: 0; padding: 14px 18px 14px 58px; white-space: pre-wrap; font: 400 12.5px/24px var(--log); color: var(--ink);
+    background:
+      linear-gradient(90deg, transparent 40px, rgba(143, 29, 20, .45) 40px 41px, transparent 41px 44px, rgba(143, 29, 20, .45) 44px 45px, transparent 45px),
+      repeating-linear-gradient(transparent 0 23px, rgba(85, 55, 25, .28) 23px 24px),
+      rgba(255, 248, 228, .35);
+    border: 1px solid var(--rule-2); background-position: 0 0, 0 14px, 0 0;
   }
   #error {
     display: none; margin-top: 14px; padding: 10px 12px 10px 14px; border-left: 3px solid var(--red);
