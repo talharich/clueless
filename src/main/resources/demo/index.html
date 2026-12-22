@@ -252,10 +252,6 @@
     background: var(--red-wash); color: var(--ink); font-size: 13.5px;
   }
   #error::before { content: "Correction"; display: block; margin-bottom: 3px; font: 600 10px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--red); }
-  .colophon { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin: 0 28px; padding: 14px 0 28px; font-size: 12px; line-height: 1.5; color: var(--ink-2); }
-  .colophon p { margin: 0; }
-  .colophon b { display: block; margin-bottom: 4px; font: 500 10px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); }
-  @media (max-width: 860px) { .colophon { grid-template-columns: 1fr; gap: 12px; } }
   /* Printing a verdict: white paper, no grid, no controls, the full report open. */
   @media print {
     html, body { background: #fff; }
@@ -277,7 +273,7 @@
     .tb-lede { grid-column: 1 / -1; grid-row: 2; }
   }
   @media (max-width: 640px) {
-    .titleblock, main, .colophon { margin-left: 14px; margin-right: 14px; }
+    .titleblock, main { margin-left: 14px; margin-right: 14px; }
     .titleblock { grid-template-columns: auto 1fr; gap: 16px; }
     .tb-meta { grid-column: 1 / -1; }
     .tb-meta div { flex: 1; }
@@ -330,6 +326,7 @@
     <button id="go" disabled>Where was this taken?</button>
     <div id="error" role="alert"></div>
     <p class="hint">Takes up to a minute: the sign reader and the scene model run on the model server. <kbd>Ctrl</kbd>&thinsp;+&thinsp;<kbd>Enter</kbd> starts it from the keyboard.</p>
+    <p class="hint">The photo goes only to this computer's server and the model server, though the sign reader there may use an online AI service.</p>
   </section>
   <section class="card findings" aria-labelledby="findings-label">
   <h2 class="panel-label" id="findings-label"><span class="idx">B</span>Findings</h2>
@@ -389,11 +386,6 @@
   </div>
   </section>
 </main>
-<footer class="colophon">
-  <p><b>Sources</b>Map data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors (ODbL); district boundaries from geoBoundaries.</p>
-  <p><b>Privacy</b>The photo is sent only to this computer's server and the model server; the model server's sign reader may use an online AI service.</p>
-  <p><b>Made by</b>Talha Ameer Malik and Rafay &middot; Software Construction, NUST SEECS</p>
-</footer>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>
 (() => {
@@ -658,7 +650,7 @@
     if ($("map").hidden) return;
     if (!map) {
       map = L.map("map");
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "&copy; OpenStreetMap contributors" }).addTo(map);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors (ODbL) &middot; districts: geoBoundaries' }).addTo(map);
     }
     if (layer) layer.remove();
     const icon = L.divIcon({
