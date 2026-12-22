@@ -68,7 +68,7 @@ Train it (about a minute) from this folder, after fetching photos:
 .venv\Scripts\python -m tools.train_province_probe
 ```
 
-It uses only `train` photos. About a third of their sample points are held back, and it reports accuracy on those. It writes them to `data/photos/validation/` for tuning the whole system (`clueless evaluate --photos data/photos/validation --split all`), and the classifier to `data/models/province-probe.json` (move it with `PROVINCE_PROBE_FILE`). The server loads it at startup. `/health` shows `"province_probe": true`. Retrain after fetching more photos or changing `CLIP_MODEL`; a classifier trained on another CLIP model is not used.
+It is fitted on the `train` photos and scored on the `validation` photos, which come from other uploaders (the set is split by uploader, see `tools/README.md`; the figures above were measured on the earlier split, which shared uploaders). It prints right out of total, the average over provinces, how often it is right when at least 70% sure, and the same for always guessing the most common train province. The test photos are never looked at. It writes the validation photos to `data/photos/validation/` for tuning the whole system (`clueless evaluate --photos data/photos/validation --split all`), and the classifier to `data/models/province-probe.json` (move it with `PROVINCE_PROBE_FILE`). The server loads it at startup. `/health` shows `"province_probe": true`. Retrain after fetching more photos or changing `CLIP_MODEL`; a classifier trained on another CLIP model is not used.
 
 ## Reading cache
 
