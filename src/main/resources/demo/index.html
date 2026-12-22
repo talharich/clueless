@@ -164,7 +164,9 @@
   #map .leaflet-bar a:hover { background: var(--paper-3); }
   .fix { color: var(--red); filter: drop-shadow(0 0 1.5px var(--paper)) drop-shadow(0 0 1px var(--paper)); }
   .fix svg { display: block; width: 44px; height: 44px; }
-  #maplink { display: none; margin: 10px 0; }
+  .mapfig { margin: 22px 0 0; }
+  .coords { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0 0; font: 400 11.5px/1.4 var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .coords a { color: var(--ink); white-space: nowrap; }
   h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 18px 0 6px; }
   table { border-collapse: collapse; width: 100%; }
   td { padding: 6px 8px; border-top: 1px solid var(--line); vertical-align: top; }
@@ -251,8 +253,10 @@
       <span id="status" class="chip"></span>
     </div>
     <ol id="path" class="descent" aria-label="How far the search zoomed in"></ol>
-    <div id="map"></div>
-    <a id="maplink" target="_blank" rel="noopener">Open this place on OpenStreetMap</a>
+    <figure id="mapfig" class="mapfig">
+      <div id="map"></div>
+      <figcaption class="coords"><span id="coords"></span><a id="maplink" target="_blank" rel="noopener">Open on OpenStreetMap &#8599;</a></figcaption>
+    </figure>
     <h2>Votes</h2>
     <table id="votes"></table>
     <h2>Clues</h2>
@@ -431,15 +435,21 @@
     $(box).style.display = items.length ? "block" : "none";
   }
 
+  function dms(x, pos, neg) {
+    const a = Math.abs(x), d = Math.floor(a), m = Math.floor((a - d) * 60), s = Math.round(((a - d) * 60 - m) * 60);
+    return d + "\u00b0" + String(m).padStart(2, "0") + "\u2032" + String(s).padStart(2, "0") + "\u2033" + (x >= 0 ? pos : neg);
+  }
   const RING = { PROVINCE: 160000, CITY: 12000, AREA: 1800, ROUTE: 800 }; // metres
   function drawMap(path) {
     const where = path.length ? path[path.length - 1] : null, depth = path.length;
-    const link = $("maplink");
-    if (!where || where.lat == null) { $("map").style.display = "none"; link.style.display = "none"; return; }
+    if (!where || where.lat == null) { $("mapfig").hidden = true; return; }
+    $("mapfig").hidden = false;
     const zoom = depth >= 3 ? 13 : depth === 2 ? 10 : 7;
-    link.href = `https://www.openstreetmap.org/?mlat=${where.lat}&mlon=${where.lon}#map=${zoom}/${where.lat}/${where.lon}`;
-    if (typeof L === "undefined") { $("map").style.display = "none"; link.style.display = "inline-block"; return; }
-    $("map").style.display = "block"; link.style.display = "none";
+    $("maplink").href = `https://www.openstreetmap.org/?mlat=${where.lat}&mlon=${where.lon}#map=${zoom}/${where.lat}/${where.lon}`;
+    $("coords").textContent = where.place + " \u00b7 " + dms(where.lat, "N", "S") + "  " + dms(where.lon, "E", "W") + " \u00b7 centre of the " + where.level.toLowerCase();
+    // Without Leaflet (offline), the coordinates and the link still give the answer.
+    $("map").hidden = typeof L === "undefined";
+    if ($("map").hidden) return;
     if (!map) {
       map = L.map("map");
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "&copy; OpenStreetMap contributors" }).addTo(map);
