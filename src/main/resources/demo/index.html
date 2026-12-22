@@ -546,8 +546,11 @@
     // Pick out the rule language (Rules.g4): its joining words in red, its actions in bold ink.
     for (const li of $("fired").children) {
       const parts = li.textContent.split(/\b(when|then|and|boost|restrict|lower|stop|refuse)\b/);
-      li.replaceChildren(...parts.map(p => /^(when|then|and)$/.test(p) ? el("b", p, "kw")
+      // One wrapper, so the rule stays one cell of the ledger's grid instead of a cell per word.
+      const line = el("span");
+      line.append(...parts.map(p => /^(when|then|and)$/.test(p) ? el("b", p, "kw")
         : /^(boost|restrict|lower|stop|refuse)$/.test(p) ? el("b", p, "act") : document.createTextNode(p)));
+      li.replaceChildren(line);
     }
     list("warnings", "warnBox", d.warnings);
     $("report").textContent = d.report.join("\n");
