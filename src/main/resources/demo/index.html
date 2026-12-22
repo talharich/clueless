@@ -456,7 +456,10 @@
     }
 
     const clues = $("clues"); clues.replaceChildren();
-    if (!d.clues.length) { const tr = el("tr"); tr.append(el("td", "")); tr.append(el("td", "none", "muted")); clues.append(tr); }
+    if (!d.clues.length) {
+      const tr = el("tr"), td = el("td", "No clues were read from this photo.", "vpath muted");
+      td.colSpan = 3; tr.append(td); clues.append(tr);
+    }
     for (const c of d.clues) {
       const tr = el("tr"); tr.append(el("td", c.type, "t-" + c.type));
       const td = el("td", null, "clue");
