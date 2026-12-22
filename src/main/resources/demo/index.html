@@ -201,7 +201,7 @@
   #map .leaflet-bar a { border-radius: 0 !important; background: var(--paper); color: var(--ink); border-color: var(--ink); font: 500 16px/26px var(--mono); }
   #map .leaflet-bar a:hover { background: var(--paper-3); }
   .fix { color: var(--red); filter: drop-shadow(0 0 1.5px var(--paper)) drop-shadow(0 0 1px var(--paper)); }
-  .fix svg { display: block; width: 44px; height: 44px; }
+  .fix svg { display: block; width: 44px; height: 44px; transform: rotate(4deg); }
   .mapfig { margin: 22px 0 0; }
   .coords { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0 0; font: 400 14.5px/1.4 var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
   .coords a { color: var(--ink); white-space: nowrap; }
@@ -685,10 +685,12 @@
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors (ODbL) &middot; districts: geoBoundaries' }).addTo(map);
     }
     if (layer) layer.remove();
+    // X marks the spot: two tapering strokes of red ink, as if brushed on by hand.
     const icon = L.divIcon({
       className: "fix", iconSize: [44, 44], iconAnchor: [22, 22],
-      html: '<svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="12" fill="none" stroke="currentColor" stroke-width="2"/>'
-          + '<path d="M22 0v14M22 30v14M0 22h14M30 22h14" stroke="currentColor" stroke-width="2"/><circle cx="22" cy="22" r="2.5" fill="currentColor"/></svg>'
+      html: '<svg viewBox="0 0 44 44" aria-hidden="true">'
+          + '<path d="M6.5 9.5 Q7.5 5.5 11.5 7.5 L38.5 33 Q40 38.5 34.5 37.5 Z" fill="currentColor"/>'
+          + '<path d="M36 6 Q39.5 7.5 37.5 11.5 L12 38 Q6.5 39.5 7.5 34 Z" fill="currentColor"/></svg>'
     });
     // One dashed ring per level of the zoom, roughly the size of a province, a city and an area.
     layer = L.layerGroup().addTo(map);
