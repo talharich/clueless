@@ -291,10 +291,65 @@ numbers are a record, not the current state; the next measurement replaces them.
   true district named, or that district's phone code). Most validation photos are dashcam views of
   roads with little readable text.
 
+### Better answers (23 December 2026)
+
+- **A type may support two tied places** (`Voter.MAX_PLACES_PER_LEVEL` = 2). At each level a type
+  supports its top place, or the top two if they tie and together stand out (together at least
+  half, or each at least twice the next place), each backed by a boost of at least 0.5. Code 051
+  serves Rawalpindi and Islamabad alike, so TEXT supports both; with LOOK on Punjab the photo is now
+  partial Punjab instead of unknown. A level locks only if exactly one place gets two votes, so the
+  same tie in two types locks nothing, and one sign still never counts as both TEXT and MAP.
+- **A best guess when the vote does not lock** (`BestGuess`): the top three provinces and districts
+  of the combined map that have evidence behind them. Shown only for partial and unknown photos,
+  labelled "best guess, not confirmed", never as the answer; none for refused photos or photos with
+  no evidence. `clueless evaluate` scores it (top-1, top-3) over all photos.
+- **Reports show only sign text that fired a rule or matched the map** (`EvidenceReport.shownClues`).
+  Names read off election posters are no longer displayed; the report says how many texts it left
+  out.
+
+### Measured on the validation photos (23 December 2026, current code)
+
+The code of `feature/better-answers` (all of the above). Validation photos only; the test photos
+were not opened or evaluated.
+
+- **Readings:** Gemini `gemini-3.1-flash-lite`, current prompt, fresh cache, each photo sent once,
+  88 calls to Gemini in all. The key is on Google's **free tier** (its quota refusal names
+  `GenerateRequestsPerMinutePerProjectPerModel-FreeTier`, 15 requests a minute): 72 of 77 photos
+  were read, 5 were refused by that per-minute limit and left unread.
+- **All 77 photos:** answered 1 (1%), province right on 1 of 1 answer. LOCKED 0, PARTIAL 1,
+  UNKNOWN 71, REFUSED 5. Best guess: province top-1 31 of 77 (40%), top-3 33 of 77 (43%); district
+  top-1 2 of 77 (3%), top-3 2 of 77 (3%). Always guessing Sindh: 42 of 77 (55%). The best guess is
+  below that baseline: 33 photos have no evidence at all and count as misses; of the 44 with a best
+  guess, 31 are right (70%).
+- **The 33 photos where Gemini found any sign text** (chosen by that rule only): answered 1 (3%),
+  LOCKED 0, PARTIAL 1, UNKNOWN 31, REFUSED 1. Best guess: province top-1 13 of 33 (39%), top-3 15 of
+  33 (45%); district top-1 2 of 33 (6%), top-3 2 of 33 (6%). Always guessing Sindh: 15 of 33 (45%).
+- **Refused photos, checked by eye:** 2 of the 5 were really homes (a walled courtyard, a mud house
+  courtyard). The other 3 were an orchard photographed twice (privacy scores 0.52 and 0.63) and a
+  shopfront (refused by the `scene is private_house` rule from the looks-like agent, not the privacy
+  check).
+- **Uploader leakage** (from the CSV files only). The split is by sample point, so one uploader can
+  be on both sides. 57 of the 77 validation photos (74%) share an uploader with the classifier's
+  training photos, 48 of them one Mapillary uploader; 41 of the 45 test photos (91%) do. No
+  capture sequence is shared (the fetcher takes one photo per sequence).
+- **The province classifier with no shared uploaders** (report only; the split and the live
+  classifier are unchanged): 5-fold cross-validation over the 235 train and validation photos,
+  grouped so no uploader or sequence is on both sides. Right on 54 of 235 (23%); when at least 70%
+  sure, 8 of 93 (9%). Each fold guessing its training photos' most common province: 22 of 235 (9%).
+  One uploader has 132 of the 235 photos (112 of them in Sindh): with that uploader held out the
+  classifier is right on 11 of 132; on the other 103 photos, 43. Grouped by sample point only (as
+  the live split), the same procedure gives 161 of 235 (69%). So the live classifier's 70% mostly
+  reflects recognising one uploader's photos, and its sure guesses on a new uploader are mostly
+  wrong. Uploaders per province (train and validation): Sindh 9 (124 photos), Punjab 23 (63),
+  Gilgit-Baltistan 6 (15), Balochistan 8 (14), Khyber Pakhtunkhwa 8 (14), Islamabad Capital
+  Territory 2 (3), Azad Kashmir 1 (2).
+
 ## Still to decide
 
 - [x] Agree the scoring maths above (Talha + Rafay)
-- [ ] Which sign reader evaluation runs with. Groq (`qwen/qwen3.8-27b`) runs out of its daily token limit within one validation run. Since 23 December the Gemini key works: `gemini-3.1-flash-lite` read all 77 validation photos and found text on about twice as many as Groq (see above), while `gemini-3.8-flash` was busy. Not yet decided; the free OpenRouter models were unavailable upstream
+- [ ] Which sign reader evaluation runs with. Groq (`qwen/qwen3.8-27b`) runs out of its daily token limit within one validation run. The Gemini key is on the free tier, 15 requests a minute for `gemini-3.1-flash-lite`, which found text on about twice as many photos as Groq; `gemini-3.8-flash` was busy. Not yet decided; the free OpenRouter models were unavailable upstream
+- [ ] How to split and train so that no uploader is on both sides: 74% of validation and 91% of test photos share an uploader with the classifier's training photos, and with uploaders kept apart the classifier is right on 54 of 235 (see above). Needs more uploaders per province, and fewer photos from any one uploader
+- [ ] The privacy threshold: 3 of the 5 validation refusals were not homes (an orchard at 0.52 and 0.63, a shopfront from the scene rule)
 - [x] Which base image model the looks-like agent starts from: CLIP ViT-B/32 (`openai/clip-vit-base-patch32`) image features, with a linear province classifier trained on them (see above)
 - [x] Vote thresholds: a type votes for a place with a share of at least 0.5, or at least twice its best sibling's (`VOTE_LEAD`), and only with a boost of at least 0.5 behind it (`VOTE_MIN_STRENGTH`); classifier guesses count from 70% (`CLASSIFIER_MIN_SCORE`). Set on training and validation photos only
 - [ ] Search thresholds: the 0.3 search cut-off (`ZoomSearch.MIN_SHARE`) and the top-2 search width (`TOP_K`) are still the starting values and have not been tuned
