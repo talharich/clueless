@@ -38,9 +38,19 @@
   }
   a { color: inherit; text-decoration-color: var(--rule-2); text-underline-offset: 3px; }
   a:hover { text-decoration-color: var(--red); }
-  header { padding: 20px 28px 8px; }
-  h1 { margin: 0; font-size: 22px; }
-  header p { margin: 4px 0 0; color: var(--muted); }
+  /* The title block of a drawing: name on the left, the sheet's particulars on the right. */
+  .titleblock {
+    display: grid; grid-template-columns: auto 1fr auto; align-items: end; gap: 32px;
+    margin: 28px 28px 0; padding: 0 0 14px; border-bottom: 2px solid var(--ink);
+  }
+  h1 { margin: 0; font: italic 500 46px/0.95 var(--serif); letter-spacing: -.02em; }
+  .tb-sub { margin: 6px 0 0; font: 500 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
+  .tb-lede { margin: 0; max-width: 52ch; color: var(--ink-2); font-size: 14px; }
+  .tb-meta { display: flex; margin: 0; border: 1px solid var(--ink); }
+  .tb-meta div { padding: 5px 12px 6px; border-left: 1px solid var(--ink); }
+  .tb-meta div:first-child { border-left: 0; }
+  .tb-meta dt { font: 500 9.5px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); }
+  .tb-meta dd { margin: 4px 0 0; font: 500 13px/1 var(--mono); white-space: nowrap; }
   main { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 20px; padding: 16px 28px 28px; }
   @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
@@ -74,9 +84,17 @@
 </style>
 </head>
 <body>
-<header>
-  <h1>Clueless</h1>
-  <p>Drop a photo taken in Pakistan. It reads the signs, looks at the scene and checks the map, and only names a place when two kinds of evidence agree.</p>
+<header class="titleblock">
+  <div class="tb-name">
+    <h1>Clueless</h1>
+    <p class="tb-sub">Where in Pakistan was this taken?</p>
+  </div>
+  <p class="tb-lede">Give it one photo. It reads the signs, looks at the scene and checks the map, and only names a place when two of the three kinds of evidence agree.</p>
+  <dl class="tb-meta">
+    <div><dt>Sheet</dt><dd>PK&#8209;01</dd></div>
+    <div><dt>Rule</dt><dd>2 of 3 agree</dd></div>
+    <div><dt>Datum</dt><dd>WGS 84</dd></div>
+  </dl>
 </header>
 <main>
   <section class="card">
