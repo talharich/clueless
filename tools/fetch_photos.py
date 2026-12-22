@@ -127,13 +127,15 @@ class Record:
 
 
 def pick_mapillary(images: list[dict], used_sequences: set, n: int) -> list[dict]:
-    """At most n images, no panoramas, no image without a thumbnail, one per sequence never used before."""
+    """At most n images, no panoramas, none without a thumbnail or a location, one per sequence never
+    used before."""
     out = []
     for img in images:
         seq = img.get("sequence") or img["id"]
         if len(out) >= n:
             break
-        if img.get("is_pano") or not img.get("thumb_1024_url") or seq in used_sequences:
+        if (img.get("is_pano") or not img.get("thumb_1024_url") or seq in used_sequences
+                or not (img.get("computed_geometry") or {}).get("coordinates")):
             continue
         used_sequences.add(seq)
         out.append(img)
