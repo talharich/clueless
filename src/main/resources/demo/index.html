@@ -60,33 +60,6 @@
   .tb-meta dt { font: 500 9.5px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); }
   .tb-meta dd { margin: 4px 0 0; font: 500 13px/1 var(--mono); white-space: nowrap; }
   main { display: grid; grid-template-columns: minmax(300px, 400px) 1fr; margin: 0 28px; border-bottom: 1px solid var(--ink); }
-  @media (max-width: 860px) {
-    main { grid-template-columns: 1fr; }
-    .card + .card { border-left: 0; border-top: 1px solid var(--ink); }
-  }
-  @media (max-width: 1100px) {
-    .titleblock { grid-template-columns: auto 1fr auto; }
-    .tb-lede { grid-column: 1 / -1; grid-row: 2; }
-  }
-  @media (max-width: 640px) {
-    .titleblock, main, .colophon { margin-left: 14px; margin-right: 14px; }
-    .titleblock { grid-template-columns: auto 1fr; gap: 16px; }
-    .tb-meta { grid-column: 1 / -1; }
-    .tb-meta div { flex: 1; }
-    h1 { font-size: 38px; }
-    .card { padding: 18px 4px 24px; }
-    #headline { font-size: 30px; }
-    .verdict-head { flex-direction: column-reverse; gap: 12px; }
-    .descent { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
-    .descent li, .descent li + li { margin-top: 0 !important; padding: 10px 10px 10px 0; border-left: 0; border-top: 1px solid var(--rule); }
-    .votes-grid { grid-template-columns: 1fr; }
-    .triad { max-width: 300px; margin: 0 auto; }
-    .gauge { width: 64px; } .gauge i { display: none; } .gauge small { width: auto; }
-    #map { height: 260px; }
-    .coords { flex-direction: column; gap: 4px; }
-    .steps li { grid-template-columns: 30px 1fr; } .steps li span, .steps li { row-gap: 0; }
-    .legend li { grid-template-columns: 1fr; gap: 2px; }
-  }
   /* Panels are areas of the sheet, divided by ink rules, not floating cards. */
   .card { padding: 22px 26px 28px; min-width: 0; }
   .card + .card { border-left: 1px solid var(--ink); }
@@ -286,6 +259,34 @@
   .colophon p { margin: 0; }
   .colophon b { display: block; margin-bottom: 4px; font: 500 10px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); }
   @media (max-width: 860px) { .colophon { grid-template-columns: 1fr; gap: 12px; } }
+  /* Narrow screens. Kept last so these rules win over the ones above. */
+  @media (max-width: 860px) {
+    main { grid-template-columns: 1fr; }
+    .card + .card { border-left: 0; border-top: 1px solid var(--ink); }
+  }
+  @media (max-width: 1100px) {
+    .titleblock { grid-template-columns: auto 1fr auto; }
+    .tb-lede { grid-column: 1 / -1; grid-row: 2; }
+  }
+  @media (max-width: 640px) {
+    .titleblock, main, .colophon { margin-left: 14px; margin-right: 14px; }
+    .titleblock { grid-template-columns: auto 1fr; gap: 16px; }
+    .tb-meta { grid-column: 1 / -1; }
+    .tb-meta div { flex: 1; }
+    h1 { font-size: 38px; }
+    .card { padding: 18px 4px 24px; }
+    #headline { font-size: 30px; }
+    .verdict-head { flex-direction: column-reverse; gap: 12px; }
+    .descent { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
+    .descent li, .descent li + li { margin-top: 0 !important; padding: 10px 10px 10px 0; border-left: 0; border-top: 1px solid var(--rule); }
+    .votes-grid { grid-template-columns: 1fr; }
+    .triad { max-width: 300px; margin: 0 auto; }
+    .gauge { width: 64px; } .gauge i { display: none; } .gauge small { width: auto; }
+    #map { height: 260px; }
+    .coords { flex-direction: column; gap: 4px; }
+    .steps li { display: block; } .steps li::before { margin-right: 8px; } .steps b { margin-right: 6px; }
+    .legend li { grid-template-columns: 1fr; gap: 2px; }
+  }
 </style>
 </head>
 <body>
