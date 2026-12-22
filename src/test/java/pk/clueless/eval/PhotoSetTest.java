@@ -69,7 +69,19 @@ class PhotoSetTest {
     @Test
     void unknownSplitIsAnError() throws IOException {
         PhotoSet set = PhotoSet.load(manifest());
-        assertThrows(IllegalArgumentException.class, () -> set.photos("validation", 10));
+        assertThrows(IllegalArgumentException.class, () -> set.photos("holdout", 10));
+    }
+
+    @Test
+    void validationIsASplit() throws IOException {
+        Files.writeString(dir.resolve("photos.csv"), """
+                id,file,source,licence,author,page_url,captured,split
+                mapillary-2,mapillary/mapillary-2.jpg,mapillary,CC BY-SA 4.0,someone,https://m/2,2024-08-30,train
+                mapillary-3,mapillary/mapillary-3.jpg,mapillary,CC BY-SA 4.0,new,https://m/3,2024-08-30,validation
+                """);
+        PhotoSet set = PhotoSet.load(dir.resolve("photos.csv"));
+        assertEquals(List.of("mapillary-3"), set.photos("validation", 10).stream().map(Photo::id).toList());
+        assertTrue(PhotoSet.SPLITS.contains("validation"));
     }
 
     @Test

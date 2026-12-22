@@ -166,6 +166,61 @@ class TestRun:
         assert len(list(csv.DictReader(open(out / "photos.csv", encoding="utf-8")))) == len(manifest)
 
 
+class TestUploaderSplit:
+    """Split by uploader: the split comes from the uploader, at most a set number of photos per
+    uploader (counting those already in the set), and a sample point keeps one split."""
+
+    def setup(self, tmp_path):
+        adm2 = {"type": "FeatureCollection", "features": [
+            {"type": "Feature", "properties": {"shapeName": "Lahore"}, "geometry": square(74, 31, 75, 32)}]}
+        (tmp_path / "geoBoundaries-PAK-ADM2.geojson").write_text(json.dumps(adm2), encoding="utf-8")
+        places = [p for p in PLACES if p["name"] in ("Pakistan", "Punjab", "Lahore")]
+        (tmp_path / "places.json").write_text(json.dumps(places), encoding="utf-8")
+        (tmp_path / "towns.json").write_text("[]", encoding="utf-8")
+
+    @staticmethod
+    def img(id_, seq, user):
+        m = mly(id_, seq)
+        m["creator"] = {"username": user} if user is not None else None
+        return m
+
+    def run(self, tmp_path, images, split_of, cap=10):
+        out = tmp_path / "photos"
+        fp.run(tmp_path, out, FakeWeb(images, {}), per_district_points=1, mapillary_per_point=10,
+               wikimedia_per_district=0, sources=("mapillary",), progress=False,
+               uploader_split=split_of, max_per_uploader=cap)
+        return list(csv.DictReader(open(out / "photos.csv", encoding="utf-8")))
+
+    def test_the_split_comes_from_the_uploader(self, tmp_path):
+        self.setup(tmp_path)
+        rows = self.run(tmp_path, [self.img("1", "S1", "ann"), self.img("2", "S2", "ann")],
+                        lambda key: "validation")
+        assert [r["split"] for r in rows] == ["validation", "validation"]
+
+    def test_at_most_cap_photos_per_uploader(self, tmp_path):
+        self.setup(tmp_path)
+        rows = self.run(tmp_path, [self.img(str(i), f"S{i}", "ann") for i in range(5)], lambda key: "train", cap=3)
+        assert len(rows) == 3
+
+    def test_the_cap_counts_photos_already_in_the_set(self, tmp_path):
+        self.setup(tmp_path)
+        self.run(tmp_path, [self.img("1", "S1", "ann"), self.img("2", "S2", "ann")], lambda key: "train", cap=3)
+        rows = self.run(tmp_path, [self.img(str(i), f"S{i}", "ann") for i in range(3, 8)], lambda key: "train", cap=3)
+        assert len(rows) == 3
+
+    def test_a_point_keeps_the_split_of_its_first_photo(self, tmp_path):
+        self.setup(tmp_path)
+        split = {"ann": "train", "bob": "test"}
+        rows = self.run(tmp_path, [self.img("1", "S1", "ann"), self.img("2", "S2", "bob"),
+                                   self.img("3", "S3", "ann")], lambda key: split[key])
+        assert [r["id"] for r in rows] == ["mapillary-1", "mapillary-3"]
+
+    def test_a_photo_with_no_uploader_name_is_skipped(self, tmp_path):
+        self.setup(tmp_path)
+        rows = self.run(tmp_path, [self.img("1", "S1", None), self.img("2", "S2", "ann")], lambda key: "train")
+        assert [r["id"] for r in rows] == ["mapillary-2"]
+
+
 class TestCallBudget:
     def test_wikimedia_is_asked_once_per_district_mapillary_once_per_point(self, tmp_path):
         adm2 = {"type": "FeatureCollection", "features": [
