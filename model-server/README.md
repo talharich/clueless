@@ -54,7 +54,7 @@ With the reading cache, each photo costs one request once, so about 100 new phot
 
 ### Gemini
 
-`SIGN_READER=gemini` uses Google Gemini with a JSON schema. Set `GEMINI_API_KEY`; its Google project needs Gemini API access. On a bad reply it retries once on the same model, then answers `502`. If Google refuses the call (for example `403` because the project needs billing, or `429` for quota), it answers `502` straight away with Google's reason in `detail`.
+`SIGN_READER=gemini` uses Google Gemini with a JSON schema. Set `GEMINI_API_KEY`; its Google project needs Gemini API access. On a bad reply it retries once on the same model, then answers `502`. If Google refuses the call (for example `403` because the project needs billing, or `429` for quota), it answers `502` straight away with Google's reason in `detail`. A busy (`503` "high demand") or rate-limited (`429`) Gemini is answered `503`: try again later. Each call has a 60 s time limit and at most one retry, so a busy model can't hold a request for minutes. If the default model is busy, pick another with `GEMINI_MODEL` (on 23 December 2026 `gemini-3.1-flash-lite` answered while `gemini-3.8-flash` was busy).
 
 ## Province classifier
 
