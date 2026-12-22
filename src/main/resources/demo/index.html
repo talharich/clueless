@@ -186,8 +186,12 @@
   .triad .count-sub { font: 500 9px var(--mono); letter-spacing: .14em; fill: var(--faint); text-anchor: middle; }
   .triad .T { color: var(--text); } .triad .L { color: var(--look); } .triad .M { color: var(--map); }
   table { border-collapse: collapse; width: 100%; }
-  td { padding: 6px 8px; border-top: 1px solid var(--line); vertical-align: top; }
-  td:first-child { width: 70px; font-weight: 700; }
+  td { padding: 10px 8px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  td:first-child { width: 72px; padding-left: 0; font: 600 11.5px/1.9 var(--mono); letter-spacing: .1em; }
+  .vpath { font-family: var(--serif); font-size: 18px; line-height: 1.3; }
+  .vpath.muted { font: italic 15px/1.5 var(--serif); }
+  .vstep small { margin-left: 5px; font: 400 10.5px/1 var(--mono); color: var(--faint); vertical-align: 2px; }
+  .vsep { margin: 0 10px; color: var(--rule-2); }
   .t-TEXT { color: var(--text); } .t-LOOK { color: var(--look); } .t-MAP { color: var(--map); }
   ul { margin: 0; padding-left: 18px; }
   li { margin: 3px 0; }
@@ -429,7 +433,13 @@
     const votes = $("votes"); votes.replaceChildren();
     for (const [type, places] of Object.entries(d.votes)) {
       const tr = el("tr"); tr.append(el("td", type, "t-" + type));
-      tr.append(el("td", places.length ? places.map(p => p.place + " " + pct(p.share)).join("  ›  ") : "no vote", places.length ? "" : "muted"));
+      const td = el("td", null, places.length ? "vpath" : "vpath muted");
+      if (!places.length) td.append("No vote: this reader found nothing it could place.");
+      places.forEach((p, i) => {
+        if (i) td.append(el("span", "\u203a", "vsep"));
+        const s = el("span", null, "vstep"); s.append(el("span", p.place), el("small", pct(p.share))); td.append(s);
+      });
+      tr.append(td);
       votes.append(tr);
     }
 
