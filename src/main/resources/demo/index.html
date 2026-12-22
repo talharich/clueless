@@ -232,10 +232,7 @@
   .gauge i.f { background: currentColor; }
   .gauge small { display: inline-block; width: 34px; font: 400 10.5px/1 var(--mono); color: var(--ink-2); vertical-align: middle; }
   .t-TEXT { color: var(--text); } .t-LOOK { color: var(--look); } .t-MAP { color: var(--map); }
-  ul { margin: 0; padding-left: 18px; }
-  li { margin: 3px 0; }
   .muted { color: var(--muted); }
-  .bar { display: inline-block; height: 6px; border-radius: 3px; background: currentColor; opacity: .55; vertical-align: middle; margin-left: 6px; }
   .printout { margin-top: 34px; border-top: 1px solid var(--ink); }
   .printout summary { display: flex; align-items: center; gap: 10px; padding: 12px 0; cursor: pointer; list-style: none; font: 500 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; }
   .printout summary::-webkit-details-marker { display: none; }
@@ -265,7 +262,6 @@
     #go, .hint, #error, #clear, .printout-bar, .leaflet-control-container, #working, #idle { display: none !important; }
     main { grid-template-columns: 240px 1fr; }
     .card { padding: 14px 16px; }
-    #result { display: block; }
     #result.reveal > *, #result.reveal .chip { animation: none !important; }
     .printout summary::before { display: none; }
     .printout > *:not(summary) { display: block !important; }
