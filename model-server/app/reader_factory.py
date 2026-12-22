@@ -13,9 +13,8 @@ def build_sign_reader(settings: Settings, limiter: RateLimiter) -> tuple[SignRea
     if settings.sign_reader == "gemini":
         if not settings.gemini_api_key:
             return None, "GEMINI_API_KEY is not set (SIGN_READER=gemini)"
-        from google import genai  # only needed when Gemini is chosen
-        from .gemini_reader import GeminiReader
-        reader = GeminiReader(genai.Client(api_key=settings.gemini_api_key), settings.gemini_model, limiter)
+        from .gemini_reader import GeminiReader, make_gemini_client  # only needed when Gemini is chosen
+        reader = GeminiReader(make_gemini_client(settings.gemini_api_key), settings.gemini_model, limiter)
         return reader, f"gemini, model {settings.gemini_model}"
     if settings.sign_reader == "groq":
         if not settings.groq_api_key:
