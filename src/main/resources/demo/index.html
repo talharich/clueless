@@ -1061,7 +1061,7 @@
       if (places.length) {
         const p = el("span", null, "vpath");
         places.forEach((v, i) => {
-          if (i) p.append(el("span", "\u203a", "vsep"));
+          if (i) p.append(el("span", "\u203a", "vsep"), "\u200b"); // a place the line may break
           const sv = el("span", null, "vstep"); sv.append(el("span", v.place), el("small", pct(v.share))); p.append(sv);
         });
         row("Voted", "done", p, delay);
