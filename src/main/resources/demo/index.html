@@ -58,13 +58,14 @@
   /* The title block of a drawing: name on the left, the sheet's particulars on the right. */
   .titleblock {
     display: grid; grid-template-columns: auto auto 1fr auto; align-items: end; gap: 32px;
-    margin: 28px 28px 0; padding: 0 0 14px; border-bottom: 2px solid var(--ink);
+    margin: 28px 28px 0; padding: 0 0 16px; border-bottom: 4px double var(--ink);
   }
   .tb-mark { width: 78px; height: 78px; margin: -6px -20px -6px -6px; color: var(--ink); align-self: center; transform: rotate(-8deg); }
-  h1 { margin: 0; font: italic 500 46px/0.95 var(--serif); letter-spacing: -.02em; }
+  h1 { margin: 0; font: italic 400 60px/0.9 var(--serif); letter-spacing: -.01em; }
+  h1::first-letter { color: var(--red); }
   .tb-sub { margin: 6px 0 0; font: 500 14px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
-  .tb-lede { margin: 0; max-width: 52ch; color: var(--ink-2); font-size: 14px; }
-  .tb-meta { display: flex; margin: 0; border: 1px solid var(--ink); }
+  .tb-lede { margin: 0; max-width: 52ch; color: var(--ink-2); font: italic 16px/1.45 var(--sans); }
+  .tb-meta { display: flex; margin: 0; border: 3px double var(--ink); }
   .tb-meta div { padding: 5px 12px 6px; border-left: 1px solid var(--ink); }
   .tb-meta div:first-child { border-left: 0; }
   .tb-meta dt { font: 500 12.5px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); }
@@ -328,8 +329,8 @@
   </div>
   <p class="tb-lede">Give it one photo. It reads the signs, looks at the scene and checks the map, and only names a place when two of the three kinds of evidence agree.</p>
   <dl class="tb-meta">
-    <div><dt>Sheet</dt><dd>PK&#8209;01</dd></div>
-    <div><dt>Rule</dt><dd>2 of 3 agree</dd></div>
+    <div><dt>Chart</dt><dd>Pakistan</dd></div>
+    <div><dt>Rule</dt><dd>two of three</dd></div>
     <div><dt>Datum</dt><dd>WGS 84</dd></div>
   </dl>
 </header>
