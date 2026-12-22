@@ -132,8 +132,14 @@
   .legend span { color: var(--ink-2); }
   .idle-rule { margin: 18px 0 0; font-size: 14px; color: var(--ink-2); }
   .idle-rule em { font: italic 500 17px/1 var(--serif); color: var(--red); }
-  .chip { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; color: #fff; letter-spacing: .03em; }
-  .LOCKED { background: var(--locked); } .PARTIAL { background: var(--partial); } .UNKNOWN { background: var(--unknown); } .REFUSED { background: var(--refused); }
+  /* The status is stamped on the sheet: a double-ruled box in one ink, slightly askew. */
+  .chip {
+    display: inline-block; padding: 5px 12px 4px; border: 2px solid currentColor; outline: 1px solid currentColor; outline-offset: 2px;
+    font: 600 15px/1 var(--mono); letter-spacing: .22em; text-transform: uppercase; transform: rotate(-3deg); opacity: .92;
+    mix-blend-mode: multiply;
+  }
+  .chip.LOCKED { color: var(--locked); } .chip.PARTIAL { color: var(--partial); } .chip.UNKNOWN { color: var(--unknown); }
+  .chip.REFUSED { color: var(--paper); background: var(--refused); border-color: var(--refused); outline-color: var(--refused); }
   #headline { font-size: 20px; font-weight: 650; margin: 8px 0 4px; }
   #path { color: var(--muted); }
   #map { height: 300px; border-radius: 8px; margin: 14px 0; border: 1px solid var(--line); }
