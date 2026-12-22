@@ -1,6 +1,7 @@
 package pk.clueless.eval;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
@@ -8,6 +9,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalDouble;
+import java.util.TreeMap;
 
 import pk.clueless.dsl.ast.Level;
 import pk.clueless.dto.EvidenceType;
@@ -23,6 +25,10 @@ import pk.clueless.verdict.Verdict;
  *   <li><b>Distance</b>, as published geolocation papers report it: the share of <i>all</i> photos
  *       whose answer is within 25, 200, 750 and 2500 km of the true spot, measured from the centre
  *       of the deepest place answered. A photo with no answer counts as a miss.</li>
+ *   <li><b>Best guess</b>, over <i>all</i> photos: how often the true province (district) is the
+ *       best guess's first, or among its first three. A photo with no best guess (refused, or no
+ *       evidence) counts as a miss. Shown next to always guessing the most common province among
+ *       the photos scored.</li>
  * </ul>
  *
  * @param outcomes one per photo, in the order scored; unmodifiable
@@ -48,11 +54,13 @@ public record Evaluation(List<Outcome> outcomes) {
      * @param warnings      how many warnings the photo had
      * @param votes         for every evidence type, the deepest place it voted for, or "" if none
      * @param lookGuess     the place of the looks-like agent's strongest place guess, voted or not
+     * @param guessProvinces the best guess's provinces, most likely first; empty with no best guess
+     * @param guessDistricts the best guess's districts, most likely first; empty with no best guess
      */
     public record Outcome(String id, Verdict.Status status, Optional<String> answer, Optional<Level> answerLevel,
                           Optional<Boolean> provinceRight, Optional<Boolean> cityRight, OptionalDouble distanceKm,
                           GroundTruth truth, String headline, int warnings, Map<EvidenceType, String> votes,
-                          Optional<String> lookGuess) {
+                          Optional<String> lookGuess, List<String> guessProvinces, List<String> guessDistricts) {
         /** @throws NullPointerException if an argument is null */
         public Outcome {
             Objects.requireNonNull(id);
@@ -66,6 +74,17 @@ public record Evaluation(List<Outcome> outcomes) {
             Objects.requireNonNull(headline);
             Objects.requireNonNull(lookGuess);
             votes = Map.copyOf(Objects.requireNonNull(votes));
+            guessProvinces = List.copyOf(Objects.requireNonNull(guessProvinces));
+            guessDistricts = List.copyOf(Objects.requireNonNull(guessDistricts));
+        }
+
+        /** An outcome with no best guess. @throws NullPointerException if an argument is null */
+        public Outcome(String id, Verdict.Status status, Optional<String> answer, Optional<Level> answerLevel,
+                       Optional<Boolean> provinceRight, Optional<Boolean> cityRight, OptionalDouble distanceKm,
+                       GroundTruth truth, String headline, int warnings, Map<EvidenceType, String> votes,
+                       Optional<String> lookGuess) {
+            this(id, status, answer, answerLevel, provinceRight, cityRight, distanceKm, truth, headline, warnings,
+                    votes, lookGuess, List.of(), List.of());
         }
     }
 
@@ -143,6 +162,49 @@ public record Evaluation(List<Outcome> outcomes) {
         return OptionalDouble.of(d.length % 2 == 1 ? d[d.length / 2] : (d[d.length / 2 - 1] + d[d.length / 2]) / 2);
     }
 
+    /**
+     * Photos whose true province is among the best guess's first k provinces.
+     *
+     * @param k how many guesses count, 1 or more
+     * @return the count over all photos; a photo with no best guess counts as a miss
+     * @throws IllegalArgumentException if k is less than 1
+     */
+    public int guessProvinceRight(int k) {
+        return (int) outcomes.stream().filter(o -> firstK(o.guessProvinces(), k).contains(o.truth().province())).count();
+    }
+
+    /**
+     * Photos whose true district is among the best guess's first k districts.
+     *
+     * @param k how many guesses count, 1 or more
+     * @return the count over all photos; a photo with no best guess counts as a miss
+     * @throws IllegalArgumentException if k is less than 1
+     */
+    public int guessDistrictRight(int k) {
+        return (int) outcomes.stream().filter(o -> firstK(o.guessDistricts(), k).contains(o.truth().district())).count();
+    }
+
+    /** @return the true province most of the photos are in (the first by name on a tie); empty with no photos */
+    public Optional<String> mostCommonProvince() {
+        Map<String, Integer> counts = new TreeMap<>();
+        outcomes.forEach(o -> counts.merge(o.truth().province(), 1, Integer::sum));
+        return counts.entrySet().stream().max(Map.Entry.<String, Integer>comparingByValue()
+                .thenComparing(Map.Entry.comparingByKey(Comparator.reverseOrder()))).map(Map.Entry::getKey);
+    }
+
+    /** @return how many photos always guessing {@link #mostCommonProvince()} would get right */
+    public int mostCommonProvinceRight() {
+        return mostCommonProvince().map(p -> (int) outcomes.stream().filter(o -> o.truth().province().equals(p)).count())
+                .orElse(0);
+    }
+
+    private static List<String> firstK(List<String> list, int k) {
+        if (k < 1) {
+            throw new IllegalArgumentException("k must be at least 1, got " + k);
+        }
+        return list.subList(0, Math.min(k, list.size()));
+    }
+
     /** @return the scores as plain lines; unmodifiable */
     public List<String> summary() {
         List<String> out = new ArrayList<>();
@@ -159,6 +221,10 @@ public record Evaluation(List<Outcome> outcomes) {
         }
         out.add("median distance of answers: " + (medianKm().isPresent()
                 ? String.format(Locale.ROOT, "%.0f km", medianKm().getAsDouble()) : "no answers"));
+        out.add("best guess, province: top-1 " + of(guessProvinceRight(1), n) + ", top-3 " + of(guessProvinceRight(3), n));
+        out.add("best guess, district: top-1 " + of(guessDistrictRight(1), n) + ", top-3 " + of(guessDistrictRight(3), n));
+        mostCommonProvince().ifPresent(p -> out.add("always guessing the most common province (" + p + "): "
+                + of(mostCommonProvinceRight(), n)));
         return List.copyOf(out);
     }
 
