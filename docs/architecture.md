@@ -231,9 +231,19 @@ on training photos only; the test photos were not looked at.
   reviewed stoplist leaves out names that mean something else ("Tank", "Khyber").
 - **The looks-like agent's province guess comes from a trained classifier.** Asking zero-shot
   CLIP "a street in Punjab, Pakistan" was right 29% of the time, below the 47% of always answering
-  the most common province. A linear classifier on CLIP image features, trained on the training
-  photos, is right 62% of the time on held-back photos, and 93% when at least 70% sure. Only those
+  the most common province. A linear classifier on CLIP image features, trained on 158 cleaned
+  training photos (see the next point), is right on 54 of the 77 validation photos (70%; always
+  answering Sindh gets 42, 55%), and on 28 of the 30 where it is at least 70% sure (93%). Only those
   sure guesses become clues (`LooksLikeAgent.CLASSIFIER_MIN_SCORE`).
+- **Only ground-level photos of places** (`tools/photo_check.py`). The photo fetch took every
+  geotagged photo near a sample point, and 53 of 333 showed no place: 29 NASA photos from space
+  (tagged with the ground point below the station), 8 of people, 7 of objects or paintings, 5
+  indoors, 3 of only sky, 1 blank. NASA photos are caught by file name and credit, the rest by CLIP
+  against ground-level and reject labels; the fetcher now checks every new photo. Checked by eye on
+  the 278 training photos, it caught 39 of the 42 bad ones and wrongly dropped 3 of 231 good ones.
+  Applied to every split (43 train, 10 test removed) without anyone looking at the test photos,
+  which leaves 235 train and 45 test. Before the clean-up the classifier's figures were 60 of 97
+  (62%) and 27 of 29 (93%).
 - **Map matching ignores nationwide brands** (`rules/national-brands.csv`, reviewed), number-only
   signs, and one-letter differences in words under six letters. "Jazz" appears in one city in
   OpenStreetMap but is on every second street, "232" matched a house number, and "Kiran Motors"

@@ -126,6 +126,38 @@ look at `test` until the final run.
 Run it again to add more: files already downloaded are kept. When sharing results, credit each
 photo's author and licence (both are in `photos.csv`).
 
+### Only ground-level photos of places
+
+A geotagged photo near a sample point is not always a view of that place. NASA astronaut photos
+carry the point on the ground below the space station, and selfies, portraits, paintings, close-ups
+and rooms carry wherever the camera was. None of them can be located from what they show, and
+photos of people are not ours to process. `photo_check.py` keeps only ground-level views of streets,
+roads, buildings and landscapes:
+
+1. NASA astronaut photos (files named `ISSnnn-E-...`, credited to the Earth Science and Remote
+   Sensing Unit) are rejected from their metadata alone.
+2. For the rest, CLIP (the model server's `/looks-like`) scores the photo against ground-level
+   labels and reject labels (space, person, indoors, object or art, blank, sky only). The photo is
+   kept when the ground-level labels get at least half the score.
+
+`fetch_photos.py` checks every new photo this way, so start the model server first (or pass
+`--model-server URL`). To check a set fetched before the check existed, every split at once so
+nobody has to look at the test photos:
+
+```
+.venv\Scripts\python photo_check.py --dry-run --report check.csv   # report only
+.venv\Scripts\python photo_check.py                                # remove the rejected photos
+```
+
+Rejected photos leave `photos.csv` and `ground-truth.csv`, their files are deleted, and they are
+listed in `rejected.csv` (id, split, source, reason), so the fetcher never takes them again.
+Retrain the province classifier afterwards (see `model-server/README.md`): that also rebuilds
+`data/photos/validation/`.
+
+On the 278 training photos of December 2026, checked by eye, it caught 39 of the 42 that show no
+place (missed: a shrine interior, a man seen from behind in a field, a blurred wall) and wrongly
+rejected 3 of the 231 good ones (a harbour, a covered bazaar, a blossoming tree).
+
 ## Tests
 
 ```
