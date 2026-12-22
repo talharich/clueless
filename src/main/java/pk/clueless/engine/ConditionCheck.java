@@ -43,20 +43,41 @@ final class ConditionCheck {
      * @return true if the condition holds for these clues
      */
     static boolean holds(Condition condition, List<Clue> clues, PlaceTree places) {
+        Optional<Predicate<Clue>> test = clueTest(condition);
+        if (test.isPresent()) {
+            return clues.stream().anyMatch(test.get());
+        }
         return switch (condition) {
-            case Condition.SignShows c -> anyValue(clues, ClueKind.SIGN_TEXT, v -> v.contains(norm(c.text())));
-            case Condition.SignMatches c -> {
-                Pattern p = pattern(c.regex());
-                yield anyValue(clues, ClueKind.SIGN_TEXT, v -> p.matcher(v).find());
-            }
-            case Condition.SignHasCode c -> anyValue(clues, ClueKind.PHONE_CODE, v -> v.equals(norm(c.code())));
-            case Condition.ScriptIs c -> anyValue(clues, ClueKind.SCRIPT, v -> v.equals(norm(c.script())));
-            case Condition.LandmarkIs c -> anyValue(clues, ClueKind.LANDMARK, v -> v.equals(norm(c.name())));
-            case Condition.SceneShows c -> anyValue(clues, ClueKind.SCENE_TAG, v -> v.equals(norm(c.thing())));
-            case Condition.SceneIs c -> anyValue(clues, ClueKind.SCENE_KIND, v -> v.equals(norm(c.kind())));
-            case Condition.MatchAgeOver c -> clues.stream().anyMatch(clue -> isOlderMatch(clue, c.years()));
             case Condition.CluesDisagree c -> strongPlaces(clues, c.level(), places).size() >= 2;
             case Condition.AgreeingEvidenceBelow c -> agreeingCount(clues, c.level(), places) < c.count();
+            default -> throw new AssertionError("no clue test for " + condition);
+        };
+    }
+
+    /**
+     * For a condition about single clues, the test one clue must pass for it to hold: the
+     * condition holds exactly when some clue passes. Plate cities never pass a sign test: they
+     * are PLATE_CITY clues, not SIGN_TEXT.
+     *
+     * @param condition the condition; not null
+     * @return the test; empty for the two conditions about the clues as a whole (clues disagree,
+     *         agreeing evidence below)
+     */
+    static Optional<Predicate<Clue>> clueTest(Condition condition) {
+        return switch (condition) {
+            case Condition.SignShows c -> value(ClueKind.SIGN_TEXT, v -> v.contains(norm(c.text())));
+            case Condition.SignMatches c -> {
+                Pattern p = pattern(c.regex());
+                yield value(ClueKind.SIGN_TEXT, v -> p.matcher(v).find());
+            }
+            case Condition.SignHasCode c -> value(ClueKind.PHONE_CODE, v -> v.equals(norm(c.code())));
+            case Condition.ScriptIs c -> value(ClueKind.SCRIPT, v -> v.equals(norm(c.script())));
+            case Condition.LandmarkIs c -> value(ClueKind.LANDMARK, v -> v.equals(norm(c.name())));
+            case Condition.SceneShows c -> value(ClueKind.SCENE_TAG, v -> v.equals(norm(c.thing())));
+            case Condition.SceneIs c -> value(ClueKind.SCENE_KIND, v -> v.equals(norm(c.kind())));
+            case Condition.MatchAgeOver c -> Optional.of(clue -> isOlderMatch(clue, c.years()));
+            case Condition.CluesDisagree c -> Optional.empty();
+            case Condition.AgreeingEvidenceBelow c -> Optional.empty();
         };
     }
 
@@ -113,8 +134,8 @@ final class ConditionCheck {
         return votes.values().stream().mapToInt(Integer::intValue).max().orElse(0);
     }
 
-    private static boolean anyValue(List<Clue> clues, ClueKind kind, Predicate<String> test) {
-        return clues.stream().anyMatch(c -> c.kind() == kind && test.test(norm(c.value())));
+    private static Optional<Predicate<Clue>> value(ClueKind kind, Predicate<String> test) {
+        return Optional.of(c -> c.kind() == kind && test.test(norm(c.value())));
     }
 
     /** Compiled "sign matches pattern" regexes, shared by every thread; see {@link #pattern}. */

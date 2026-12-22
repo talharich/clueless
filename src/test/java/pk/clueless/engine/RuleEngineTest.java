@@ -37,6 +37,8 @@ import pk.clueless.geo.ScoredPlace;
  *   | boost and restrict rules (province/city and route) | stop rules (none, one, several)
  *   | lower rules (by match age, every match, disagreeing clues, several at once)
  *   | unknown places | input lists unchanged | fired-rule explanations | the real core.rules file
+ *   | the real place-names.rules file (a place name on a sign, the same name as a plate city)
+ *   | support trail: clue boosts and rule boosts, with no, one and several source signs
  */
 class RuleEngineTest {
 
@@ -68,6 +70,12 @@ class RuleEngineTest {
         return clue(EvidenceType.TEXT, ClueKind.SIGN_TEXT, text, 0.9);
     }
 
+    /** A TEXT clue at 0.9 read from the sign {@code from}. */
+    private static Clue fromSign(ClueKind kind, String value, String from) {
+        return new Clue(EvidenceType.TEXT, kind, value, Optional.empty(), Optional.empty(), 0.9,
+                OptionalDouble.empty(), Optional.of(from));
+    }
+
     private static Clue placeClue(EvidenceType type, String place, Level level, double strength) {
         return new Clue(type, ClueKind.PLACE_GUESS, place, Optional.of(place), Optional.of(level),
                 strength, OptionalDouble.empty());
@@ -75,7 +83,7 @@ class RuleEngineTest {
 
     private static Clue mapMatch(String place, double strength, OptionalDouble age) {
         return new Clue(EvidenceType.MAP, ClueKind.MAP_MATCH, "match in " + place, Optional.of(place),
-                Optional.of(Level.CITY), strength, age);
+                Optional.of(Level.CITY), strength, age, Optional.of("sign in " + place));
     }
 
     private EngineOutcome run(String ruleText, List<Clue> clues) {
@@ -857,6 +865,131 @@ class RuleEngineTest {
             for (FiredRule f : out.fired()) {
                 assertTrue(f.explanation().startsWith("line " + f.rule().line() + ": "), f.explanation());
             }
+        }
+    }
+
+    @Nested
+    class SupportTrail {
+        @Test
+        void placedClueWithNoSignIsSupportWithNoSigns() {
+            EngineOutcome out = run("", List.of(placeClue(EvidenceType.LOOK, "Lahore", Level.CITY, 0.7)));
+            assertEquals(List.of(new Support(Level.CITY, "Lahore", 0.7, Set.of())), out.support());
+        }
+
+        @Test
+        void mapMatchIsSupportFromItsSign() {
+            EngineOutcome out = run("", List.of(mapMatch("Lahore", 0.8, OptionalDouble.empty())));
+            assertEquals(List.of(new Support(Level.CITY, "Lahore", 0.8, Set.of("sign in Lahore"))), out.support());
+        }
+
+        @Test
+        void clueSupportIsCappedLikeTheBoost() {
+            EngineOutcome out = run("", List.of(placeClue(EvidenceType.LOOK, "Lahore", Level.CITY, 1.0)));
+            assertEquals(RuleEngine.MAX_STRENGTH, out.support().get(0).strength());
+        }
+
+        @Test
+        void loweredClueSupportsWithItsLoweredStrength() {
+            EngineOutcome out = run("when match age > 3 years then lower match by 0.5",
+                    List.of(mapMatch("Lahore", 0.8, OptionalDouble.of(4))));
+            assertEquals(0.4, out.support().get(0).strength(), EPS);
+        }
+
+        @Test
+        void zeroStrengthAndUnknownPlacesGiveNoSupport() {
+            EngineOutcome out = run("", List.of(placeClue(EvidenceType.LOOK, "Lahore", Level.CITY, 0.0),
+                    placeClue(EvidenceType.LOOK, "Atlantis", Level.CITY, 0.9)));
+            assertEquals(List.of(), out.support());
+        }
+
+        @Test
+        void ruleBoostIsSupportFromTheSignThatMatched() {
+            EngineOutcome out = run("when sign shows \"LESCO\" then boost city Lahore by 0.9",
+                    List.of(fromSign(ClueKind.SIGN_TEXT, "LESCO Office", "LESCO Office")));
+            assertEquals(List.of(new Support(Level.CITY, "Lahore", 0.9, Set.of("LESCO Office"))), out.support());
+            assertEquals("line 1: sign shows LESCO -> boost city Lahore by 0.9 (from sign \"LESCO Office\")",
+                    out.fired().get(0).explanation());
+        }
+
+        @Test
+        void originalTextOfASignTracesToTheSign() {
+            EngineOutcome out = run("when sign shows \"ملتان\" then boost city Lahore by 0.6",
+                    List.of(fromSign(ClueKind.SIGN_TEXT, "ملتان سویٹس", "Multan Sweets")));
+            assertEquals(Set.of("Multan Sweets"), out.support().get(0).signs());
+        }
+
+        @Test
+        void twoSignsMatchingOneRuleAreBothBehindIt() {
+            EngineOutcome out = run("when sign matches pattern \"lahore\" then boost city Lahore by 0.6",
+                    List.of(fromSign(ClueKind.SIGN_TEXT, "Lahore Hotel", "Lahore Hotel"),
+                            fromSign(ClueKind.SIGN_TEXT, "Lahore Bakers", "Lahore Bakers"),
+                            fromSign(ClueKind.SIGN_TEXT, "Gourmet", "Gourmet")));
+            assertEquals(Set.of("Lahore Hotel", "Lahore Bakers"), out.support().get(0).signs());
+            assertTrue(out.fired().get(0).explanation()
+                    .endsWith("(from signs \"Lahore Hotel\", \"Lahore Bakers\")"), out.fired().get(0).explanation());
+        }
+
+        @Test
+        void everyConditionAddsItsSigns() {
+            EngineOutcome out = run("when sign shows \"SSGC\" and sign has code \"021\" then boost province Sindh by 0.7",
+                    List.of(fromSign(ClueKind.SIGN_TEXT, "SSGC", "SSGC"),
+                            fromSign(ClueKind.PHONE_CODE, "021", "021")));
+            assertEquals(Set.of("SSGC", "021"), out.support().get(0).signs());
+        }
+
+        @Test
+        void ruleOnAClueWithNoSignHasNoSigns() {
+            EngineOutcome out = run("when sign shows \"LESCO\" then boost city Lahore by 0.9", List.of(sign("LESCO")));
+            assertEquals(List.of(new Support(Level.CITY, "Lahore", 0.9, Set.of())), out.support());
+        }
+
+        @Test
+        void restrictIsNotSupport() {
+            EngineOutcome out = run("when sign shows \"SSGC\" then restrict province to Sindh, Balochistan",
+                    List.of(fromSign(ClueKind.SIGN_TEXT, "SSGC", "SSGC")));
+            assertEquals(List.of(), out.support());
+            assertTrue(out.fired().get(0).explanation().endsWith("(from sign \"SSGC\")"));
+        }
+
+        @Test
+        void plateCityIsNeverASignForARule() {
+            EngineOutcome out = run("when sign shows \"Lahore\" then boost city Lahore by 0.6",
+                    List.of(clue(EvidenceType.TEXT, ClueKind.PLATE_CITY, "Lahore", 0.3)));
+            assertEquals(List.of(), out.fired());
+            assertEquals(List.of(), out.support());
+        }
+
+        @Test
+        void refusedHasNoSupport() {
+            EngineOutcome out = run("when scene is private_house then refuse",
+                    List.of(clue(EvidenceType.LOOK, ClueKind.SCENE_KIND, "private_house", 0.9),
+                            placeClue(EvidenceType.LOOK, "Lahore", Level.CITY, 0.9)));
+            assertEquals(List.of(), out.support());
+        }
+    }
+
+    @Nested
+    class PlaceNamesFile {
+        private List<Rule> placeNames() throws IOException {
+            ParseResult parsed = RuleFileParser.parse(Path.of("rules", "place-names.rules"));
+            assertFalse(parsed.hasErrors());
+            return parsed.rules();
+        }
+
+        @Test
+        void lahorePlateCityFiresNoRule() throws IOException {
+            Clue plate = clue(EvidenceType.TEXT, ClueKind.PLATE_CITY, "Lahore", 0.3);
+            EngineOutcome out = engine.apply(placeNames(), List.of(plate), map, places);
+            assertEquals(List.of(), out.fired());
+            assertEquals(List.of(), out.warnings());
+            assertEquals(List.of(), map.calls());
+        }
+
+        @Test
+        void lahoreOnASignDoesFire() throws IOException {
+            EngineOutcome out = engine.apply(placeNames(), List.of(sign("Lahore")), map, places);
+            assertTrue(out.fired().stream().anyMatch(f -> f.explanation().contains("boost city Lahore")),
+                    () -> "fired: " + out.fired());
         }
     }
 

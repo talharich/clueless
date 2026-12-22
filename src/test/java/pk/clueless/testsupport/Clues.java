@@ -14,10 +14,16 @@ public final class Clues {
     private Clues() {
     }
 
-    /** A clue of this type pointing at a place. */
+    /**
+     * A clue of this type pointing at a place. A MAP clue is a map match of a sign named
+     * "sign for PLACE"; a TEXT or LOOK clue is a direct guess that names no sign.
+     */
     public static Clue at(EvidenceType type, String place, Level level, double strength) {
-        ClueKind kind = type == EvidenceType.MAP ? ClueKind.MAP_MATCH : ClueKind.PLACE_GUESS;
-        return new Clue(type, kind, "seen " + place, Optional.of(place), Optional.of(level), strength,
+        if (type == EvidenceType.MAP) {
+            return new Clue(type, ClueKind.MAP_MATCH, "seen " + place, Optional.of(place), Optional.of(level),
+                    strength, OptionalDouble.empty(), Optional.of("sign for " + place));
+        }
+        return new Clue(type, ClueKind.PLACE_GUESS, "seen " + place, Optional.of(place), Optional.of(level), strength,
                 OptionalDouble.empty());
     }
 

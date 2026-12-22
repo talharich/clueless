@@ -92,7 +92,7 @@ class EvidenceReportTest {
                 Optional.empty(), 0.9, OptionalDouble.empty());
         private final Clue match = new Clue(EvidenceType.MAP, ClueKind.MAP_MATCH,
                 "sign \"Gourmet Bakers\" matches Gourmet Bakers (shop=bakery)", Optional.of("Gulberg"),
-                Optional.of(Level.AREA), 0.95, OptionalDouble.of(5.0));
+                Optional.of(Level.AREA), 0.95, OptionalDouble.of(5.0), Optional.of("Gourmet Bakers"));
 
         private final EvidenceReport report = EvidenceReport.of(result(locked(List.of(PUNJAB, LAHORE)),
                 List.of(sign, match), List.of("agent LOOK timed out"), List.of("when sign has code 042 ...")));

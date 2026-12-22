@@ -25,7 +25,7 @@ import pk.clueless.dto.EvidenceType;
  *
  * Partitions: unique name (with area, without area) | name in a few cities | name in too many
  * cities | no match | no sign clues | feature in a city the tree does not know | same sign twice
- * | data age | nulls
+ * | data age | source sign recorded | plate city never looked up | nulls
  */
 class NationwideLookupTest {
 
@@ -48,6 +48,21 @@ class NationwideLookupTest {
             assertEquals(Optional.of(Level.AREA), c.level());
             assertEquals(0.95, c.strength(), 1e-12);
             assertEquals(5.0, c.dataAgeYears().getAsDouble(), 0.01);
+        }
+
+        @Test
+        void matchRecordsTheSignItCameFrom() {
+            Clue fromSign = new Clue(EvidenceType.TEXT, ClueKind.SIGN_TEXT, "Gourmet Bakers", Optional.empty(),
+                    Optional.empty(), 0.9, OptionalDouble.empty(), Optional.of("Gourmet Bakers & Sweets"));
+            assertEquals(Optional.of("Gourmet Bakers & Sweets"), lookup.lookup(List.of(fromSign)).get(0).sourceText());
+            assertEquals(Optional.of("Gourmet Bakers"), lookup.lookup(List.of(sign("Gourmet Bakers"))).get(0).sourceText());
+        }
+
+        @Test
+        void plateCityIsNeverLookedUp() {
+            Clue plate = new Clue(EvidenceType.TEXT, ClueKind.PLATE_CITY, "Gourmet Bakers", Optional.empty(),
+                    Optional.empty(), 0.3, OptionalDouble.empty());
+            assertEquals(List.of(), lookup.lookup(List.of(plate)));
         }
 
         @Test

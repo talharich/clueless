@@ -9,13 +9,18 @@ import static pk.clueless.testsupport.Clues.at;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.Set;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import pk.clueless.dsl.ParseResult;
+import pk.clueless.dsl.RuleFileParser;
 import pk.clueless.dsl.ast.Level;
+import pk.clueless.dsl.ast.Rule;
 import pk.clueless.dto.Clue;
+import pk.clueless.dto.ClueKind;
 import pk.clueless.engine.EngineOutcome;
 import pk.clueless.engine.RuleEngine;
 import pk.clueless.engine.SearchResult;
@@ -28,6 +33,9 @@ import pk.clueless.testsupport.SmallTree;
  *
  * Partitions: all three agree | two agree | agree on province only | no two agree | refused
  * | stop level | vote threshold at 0.5 and just below | explanation text
+ * | TEXT and MAP from one sign, from different signs, from one sign plus LOOK, independent at
+ *   province only, a second sign that is too weak to count
+ * | clue strength behind a vote at 0.5 and just below, from a clue and from a rule
  */
 class VoterTest {
 
@@ -222,14 +230,184 @@ class VoterTest {
         }
     }
 
+    /** The minimum strength of the clue behind a vote: from a clue and from a rule, at and below 0.5. */
+    @Nested
+    class StrengthBehindAVote {
+        @Test
+        void minimumConstant() {
+            assertEquals(0.5, Voter.VOTE_MIN_STRENGTH);
+        }
+
+        @Test
+        void clueOfExactlyTheMinimumVotes() {
+            // Lahore x2 against Rawalpindi: two thirds of Punjab
+            Verdict v = vote(at(TEXT, "Punjab", Level.PROVINCE, 0.9), at(TEXT, "Lahore", Level.CITY, 0.5));
+            assertEquals(List.of("Punjab", "Lahore"), places(v.votes().get(TEXT)));
+        }
+
+        @Test
+        void clueJustBelowTheMinimumDoesNotVoteEvenWhenItStandsOut() {
+            // Lahore x1.96 is 66% of Punjab, which used to be a vote
+            Verdict v = vote(at(TEXT, "Punjab", Level.PROVINCE, 0.9), at(TEXT, "Lahore", Level.CITY, 0.49));
+            assertEquals(List.of("Punjab"), places(v.votes().get(TEXT)));
+        }
+
+        @Test
+        void aStrongCityClueAlsoBacksItsProvince() {
+            Verdict v = vote(at(TEXT, "Islamabad", Level.CITY, 0.5));
+            assertEquals(List.of("Islamabad Capital Territory", "Islamabad"), places(v.votes().get(TEXT)));
+        }
+
+        @Test
+        void ruleBoostOfExactlyTheMinimumVotes() {
+            Verdict v = voteWith("when sign shows \"LESCO\" then boost city Lahore by 0.5",
+                    at(TEXT, "Punjab", Level.PROVINCE, 0.9), sign("LESCO", "LESCO"));
+            assertEquals(List.of("Punjab", "Lahore"), places(v.votes().get(TEXT)));
+        }
+
+        @Test
+        void ruleBoostJustBelowTheMinimumDoesNotVoteThoughItsSignIsStrong() {
+            // the sign clue is 0.9, but what reaches Lahore is the rule's 0.49
+            Verdict v = voteWith("when sign shows \"LESCO\" then boost city Lahore by 0.49",
+                    at(TEXT, "Punjab", Level.PROVINCE, 0.9), sign("LESCO", "LESCO"));
+            assertEquals(List.of("Punjab"), places(v.votes().get(TEXT)));
+        }
+    }
+
+    /**
+     * Whether TEXT and MAP are two votes or one. A tree with Multan:
+     * Pakistan > Punjab > Multan, Lahore; Sindh > Karachi; Islamabad Capital Territory > Islamabad.
+     */
+    @Nested
+    class OneSignBehindTextAndMap {
+        private static final String MULTAN_RULE =
+                "when sign matches pattern \"(?<![a-z])multan(?![a-z])\" then boost city Multan by 0.6\n";
+
+        private final pk.clueless.geo.FilePlaceTree multanTree;
+        private final Voter multanVoter;
+
+        OneSignBehindTextAndMap() throws java.io.IOException {
+            String json = "[{\"name\":\"Pakistan\",\"level\":\"COUNTRY\",\"parent\":null,\"lat\":30,\"lon\":70,\"aliases\":[]}"
+                    + place("Punjab", "PROVINCE", "Pakistan") + place("Sindh", "PROVINCE", "Pakistan")
+                    + place("Islamabad Capital Territory", "PROVINCE", "Pakistan")
+                    + place("Multan", "CITY", "Punjab") + place("Lahore", "CITY", "Punjab")
+                    + place("Karachi", "CITY", "Sindh") + place("Islamabad", "CITY", "Islamabad Capital Territory")
+                    + "]";
+            java.nio.file.Path file = java.nio.file.Files.createTempFile("multan-places", ".json");
+            java.nio.file.Files.writeString(file, json);
+            multanTree = pk.clueless.geo.FilePlaceTree.load(file);
+            java.nio.file.Files.delete(file);
+            multanVoter = new Voter(new RuleEngine(), multanTree);
+        }
+
+        private static String place(String name, String level, String parent) {
+            return ",{\"name\":\"" + name + "\",\"level\":\"" + level + "\",\"parent\":\"" + parent
+                    + "\",\"lat\":30,\"lon\":70,\"aliases\":[]}";
+        }
+
+        private Verdict multanVote(String extraRules, Clue... clues) {
+            EngineOutcome outcome = new EngineOutcome(false, Optional.empty(), Set.of(), List.of(), List.of());
+            SearchResult result = new SearchResult(false, outcome, List.of(), List.of(), 0, List.of(), List.of(clues));
+            return multanVoter.vote(result, rules(MULTAN_RULE + extraRules), () -> new ScoredGuessMap(multanTree));
+        }
+
+        /** A MAP_MATCH for a shop in Multan, matched with the sign {@code from}. */
+        private static Clue mapMatch(String from) {
+            return new Clue(MAP, ClueKind.MAP_MATCH, "sign \"" + from + "\" matches " + from + " (shop=confectionery)",
+                    Optional.of("Multan"), Optional.of(Level.CITY), 0.95, OptionalDouble.empty(), Optional.of(from));
+        }
+
+        @Test
+        void multanSweetsOneSignIsNotLocked() {
+            // the reader gives the sign in Latin and Urdu; the place-name rule and the map match both use it
+            Verdict v = multanVote("", sign("Multan Sweets", "Multan Sweets"), sign("ملتان سویٹس", "Multan Sweets"),
+                    mapMatch("Multan Sweets"));
+            assertEquals(List.of("Punjab", "Multan"), places(v.votes().get(TEXT)));
+            assertEquals(List.of("Punjab", "Multan"), places(v.votes().get(MAP)));
+            assertEquals(Verdict.Status.UNKNOWN, v.status());
+            assertTrue(v.explanation().stream().anyMatch(l -> l.contains("only one sign behind this")),
+                    v.explanation().toString());
+            assertTrue(v.explanation().stream().anyMatch(l -> l.contains("\"Multan Sweets\"")),
+                    v.explanation().toString());
+        }
+
+        @Test
+        void differentSignsLock() {
+            Verdict v = multanVote("", sign("Multan Sweets", "Multan Sweets"), mapMatch("Hafiz Halwa House"));
+            assertEquals(Verdict.Status.LOCKED, v.status());
+            assertEquals(List.of("Punjab", "Multan"), places(v.lockedPath()));
+            assertEquals(Set.of(TEXT, MAP), v.agreeing());
+            assertTrue(v.explanation().stream().anyMatch(l -> l.startsWith("city Multan: TEXT and MAP agree")
+                    && l.contains("agreeing because of different signs")), v.explanation().toString());
+        }
+
+        @Test
+        void oneSignPlusLookStillLocks() {
+            Verdict v = multanVote("", sign("Multan Sweets", "Multan Sweets"), mapMatch("Multan Sweets"),
+                    at(LOOK, "Multan", Level.CITY, 0.9));
+            assertEquals(Verdict.Status.LOCKED, v.status());
+            assertEquals(Set.of(TEXT, LOOK, MAP), v.agreeing());
+            assertTrue(v.explanation().stream().anyMatch(l -> l.startsWith("city Multan:")
+                    && l.contains("only one sign behind this")), v.explanation().toString());
+        }
+
+        @Test
+        void textFromASecondSignTooIsTwoVotes() {
+            Verdict v = multanVote("", sign("Multan Sweets", "Multan Sweets"), sign("Multan Hotel", "Multan Hotel"),
+                    mapMatch("Multan Sweets"));
+            assertEquals(Verdict.Status.LOCKED, v.status());
+        }
+
+        @Test
+        void independentAtProvinceButOneSignAtCityIsPartial() {
+            Verdict v = multanVote("when sign shows \"Punjab Bank\" then boost province Punjab by 0.7\n",
+                    sign("Multan Sweets", "Multan Sweets"), sign("Punjab Bank", "Punjab Bank"),
+                    mapMatch("Multan Sweets"));
+            assertEquals(Verdict.Status.PARTIAL, v.status());
+            assertEquals(List.of("Punjab"), places(v.lockedPath()));
+            assertTrue(v.explanation().stream().anyMatch(l -> l.startsWith("province Punjab: TEXT and MAP agree")
+                    && l.contains("agreeing because of different signs")), v.explanation().toString());
+            assertTrue(v.explanation().stream().anyMatch(l -> l.startsWith("city:")
+                    && l.contains("only one sign behind this")), v.explanation().toString());
+        }
+
+        @Test
+        void aSecondSignTooWeakToVoteDoesNotCount() {
+            // "Multan Hotel" only reaches Multan through a 0.3 rule, under the vote minimum
+            Verdict v = multanVote("when sign shows \"hotel\" then boost city Multan by 0.3\n",
+                    sign("Multan Sweets", "Multan Sweets"), sign("Hotel", "Hotel"), mapMatch("Multan Sweets"));
+            assertEquals(Verdict.Status.UNKNOWN, v.status());
+        }
+    }
+
+    private static List<Rule> rules(String text) {
+        ParseResult parsed = RuleFileParser.parse(text);
+        assertTrue(parsed.errors().isEmpty(), parsed.errors().toString());
+        return parsed.rules();
+    }
+
+    /** A TEXT sign clue at 0.9 read from the sign {@code from}. */
+    private static Clue sign(String text, String from) {
+        return new Clue(TEXT, ClueKind.SIGN_TEXT, text, Optional.empty(), Optional.empty(), 0.9,
+                OptionalDouble.empty(), Optional.of(from));
+    }
+
+    private Verdict voteWith(String ruleText, Clue... clues) {
+        EngineOutcome outcome = new EngineOutcome(false, Optional.empty(), Set.of(), List.of(), List.of());
+        SearchResult result = new SearchResult(false, outcome, List.of(), List.of(), 0, List.of(), List.of(clues));
+        return voter.vote(result, rules(ruleText), () -> new ScoredGuessMap(tree));
+    }
+
     @Nested
     class Explanation {
         @Test
         void linesNameTheLevelPlaceAndAgreeingTypes() {
             Verdict v = vote(at(TEXT, "Lahore", Level.CITY, 0.9), at(MAP, "Lahore", Level.CITY, 0.9),
                     at(LOOK, "Karachi", Level.CITY, 0.9));
-            assertTrue(v.explanation().contains("province Punjab: TEXT and MAP agree"), v.explanation().toString());
-            assertTrue(v.explanation().contains("city Lahore: TEXT and MAP agree"), v.explanation().toString());
+            assertTrue(v.explanation().stream().anyMatch(l -> l.startsWith("province Punjab: TEXT and MAP agree")),
+                    v.explanation().toString());
+            assertTrue(v.explanation().stream().anyMatch(l -> l.startsWith("city Lahore: TEXT and MAP agree")),
+                    v.explanation().toString());
         }
 
         @Test

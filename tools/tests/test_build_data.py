@@ -7,6 +7,8 @@ Partitions:
   features     node | way | unnamed | named but no feature tag | named building | name:en preferred
   feature area nearest area within 2 km | only area is further than 2 km | nearest area is in another district
   timestamps   present | missing
+  alias tags   name:ur | name when name:en is shown | other languages (name:de) | alt/old/official names
+               | value equal to the shown name | ;-separated values
   report       names in both sources | in one only | neighbouring country's boundary ignored
 """
 
@@ -200,6 +202,42 @@ def osm_file(tmp_path):
     path = tmp_path / "tiny.osm"
     write_osm(path, nodes, ways)
     return path
+
+
+class TestAliasTags:
+    """Only name, name:en and name:ur become aliases: the signs are in English or Urdu, and
+    other languages' names ("Altstadt von Lahore") only made rules that no sign will ever fire."""
+
+    def town(self, tmp_path, tags):
+        path = tmp_path / "names.osm"
+        write_osm(path, [node(1, 74.25, 31.82, {"place": "town", **tags})])
+        return bd.scan_osm(path, progress=False).towns[0]
+
+    def test_urdu_name_is_an_alias(self, tmp_path):
+        t = self.town(tmp_path, {"name": "Lahore", "name:ur": "لاہور"})
+        assert (t.name, t.aliases) == ("Lahore", ["لاہور"])
+
+    def test_local_name_is_an_alias_when_the_english_name_is_shown(self, tmp_path):
+        t = self.town(tmp_path, {"name": "لاہور", "name:en": "Lahore"})
+        assert (t.name, t.aliases) == ("Lahore", ["لاہور"])
+
+    def test_other_languages_are_dropped(self, tmp_path):
+        t = self.town(tmp_path, {"name": "Lahore", "name:de": "Altstadt von Lahore", "name:fr": "Lahor",
+                                 "name:zh": "拉合尔", "name:pnb": "لہور", "name:ur": "لاہور"})
+        assert t.aliases == ["لاہور"]
+
+    def test_alternative_old_and_official_names_are_dropped(self, tmp_path):
+        t = self.town(tmp_path, {"name": "Faisalabad", "alt_name": "Lyallpur", "old_name": "Lyallpur",
+                                 "official_name": "Faisalabad City", "old_name:en": "Lyallpur"})
+        assert t.aliases == []
+
+    def test_value_equal_to_the_shown_name_is_not_repeated(self, tmp_path):
+        t = self.town(tmp_path, {"name": "Lahore", "name:en": "Lahore"})
+        assert t.aliases == []
+
+    def test_semicolon_separated_values_are_split(self, tmp_path):
+        t = self.town(tmp_path, {"name": "Lahore", "name:ur": "لاہور;لہور"})
+        assert t.aliases == ["لاہور", "لہور"]
 
 
 class TestScan:

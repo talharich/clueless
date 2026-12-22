@@ -19,6 +19,7 @@ import pk.clueless.dsl.ast.Level;
  *   valid clue with a place | valid clue without a place | place and level mismatched
  *   | strength at, inside and outside [0, 1] | data age present, absent, negative
  *   | null and blank fields | withStrength
+ *   | source text present, absent, blank | map match with and without a source text
  */
 class ClueTest {
 
@@ -32,7 +33,8 @@ class ClueTest {
         @Test
         void clueWithPlaceKeepsEveryField() {
             Clue c = new Clue(EvidenceType.MAP, ClueKind.MAP_MATCH, "Liberty Market",
-                    Optional.of("Lahore"), Optional.of(Level.CITY), 0.6, OptionalDouble.of(4.5));
+                    Optional.of("Lahore"), Optional.of(Level.CITY), 0.6, OptionalDouble.of(4.5),
+                    Optional.of("Liberty Market"));
             assertEquals(EvidenceType.MAP, c.type());
             assertEquals(ClueKind.MAP_MATCH, c.kind());
             assertEquals("Liberty Market", c.value());
@@ -40,6 +42,7 @@ class ClueTest {
             assertEquals(Optional.of(Level.CITY), c.level());
             assertEquals(0.6, c.strength());
             assertEquals(OptionalDouble.of(4.5), c.dataAgeYears());
+            assertEquals(Optional.of("Liberty Market"), c.sourceText());
         }
 
         @Test
@@ -53,7 +56,7 @@ class ClueTest {
         @Test
         void dataAgeOfZeroIsAllowed() {
             Clue c = new Clue(EvidenceType.MAP, ClueKind.MAP_MATCH, "x",
-                    Optional.empty(), Optional.empty(), 0.5, OptionalDouble.of(0.0));
+                    Optional.empty(), Optional.empty(), 0.5, OptionalDouble.of(0.0), Optional.of("x"));
             assertEquals(OptionalDouble.of(0.0), c.dataAgeYears());
         }
     }
@@ -112,13 +115,14 @@ class ClueTest {
         @Test
         void negativeDataAgeIsRejected() {
             assertThrows(IllegalArgumentException.class, () -> new Clue(EvidenceType.MAP, ClueKind.MAP_MATCH,
-                    "x", Optional.empty(), Optional.empty(), 0.5, OptionalDouble.of(-1.0)));
+                    "x", Optional.empty(), Optional.empty(), 0.5, OptionalDouble.of(-1.0), Optional.of("x")));
         }
 
         @Test
         void infiniteDataAgeIsRejected() {
             assertThrows(IllegalArgumentException.class, () -> new Clue(EvidenceType.MAP, ClueKind.MAP_MATCH,
-                    "x", Optional.empty(), Optional.empty(), 0.5, OptionalDouble.of(Double.POSITIVE_INFINITY)));
+                    "x", Optional.empty(), Optional.empty(), 0.5, OptionalDouble.of(Double.POSITIVE_INFINITY),
+                    Optional.of("x")));
         }
 
         @Test
@@ -141,6 +145,8 @@ class ClueTest {
                     "x", Optional.empty(), null, 0.5, OptionalDouble.empty()));
             assertThrows(NullPointerException.class, () -> new Clue(EvidenceType.TEXT, ClueKind.SIGN_TEXT,
                     "x", Optional.empty(), Optional.empty(), 0.5, null));
+            assertThrows(NullPointerException.class, () -> new Clue(EvidenceType.TEXT, ClueKind.SIGN_TEXT,
+                    "x", Optional.empty(), Optional.empty(), 0.5, OptionalDouble.empty(), null));
         }
     }
 
@@ -173,6 +179,56 @@ class ClueTest {
         void outOfRangeStrengthIsRejected() {
             assertThrows(IllegalArgumentException.class, () -> lesco(0.9).withStrength(1.5));
             assertThrows(IllegalArgumentException.class, () -> lesco(0.9).withStrength(-0.1));
+        }
+
+        @Test
+        void keepsTheSourceText() {
+            Clue c = new Clue(EvidenceType.TEXT, ClueKind.SIGN_TEXT, "لیسکو", Optional.empty(), Optional.empty(),
+                    0.9, OptionalDouble.empty(), Optional.of("LESCO"));
+            assertEquals(Optional.of("LESCO"), c.withStrength(0.3).sourceText());
+        }
+    }
+
+    @Nested
+    class SourceText {
+        @Test
+        void sevenArgumentClueHasNoSourceText() {
+            assertEquals(Optional.empty(), lesco(0.9).sourceText());
+        }
+
+        @Test
+        void signTextKeepsTheSignItWasReadFrom() {
+            Clue c = new Clue(EvidenceType.TEXT, ClueKind.SIGN_TEXT, "ملتان سویٹس", Optional.empty(),
+                    Optional.empty(), 0.9, OptionalDouble.empty(), Optional.of("Multan Sweets"));
+            assertEquals(Optional.of("Multan Sweets"), c.sourceText());
+        }
+
+        @Test
+        void blankSourceTextIsRejected() {
+            assertThrows(IllegalArgumentException.class, () -> new Clue(EvidenceType.TEXT, ClueKind.SIGN_TEXT,
+                    "x", Optional.empty(), Optional.empty(), 0.5, OptionalDouble.empty(), Optional.of(" ")));
+        }
+
+        @Test
+        void mapMatchWithoutSourceTextIsRejected() {
+            assertThrows(IllegalArgumentException.class, () -> new Clue(EvidenceType.MAP, ClueKind.MAP_MATCH,
+                    "sign \"Multan Sweets\" matches Multan Sweets (shop=confectionery)", Optional.of("Multan"),
+                    Optional.of(Level.CITY), 0.95, OptionalDouble.empty()));
+        }
+
+        @Test
+        void mapMatchWithSourceTextIsAllowed() {
+            Clue c = new Clue(EvidenceType.MAP, ClueKind.MAP_MATCH,
+                    "sign \"Multan Sweets\" matches Multan Sweets (shop=confectionery)", Optional.of("Multan"),
+                    Optional.of(Level.CITY), 0.95, OptionalDouble.empty(), Optional.of("Multan Sweets"));
+            assertEquals(Optional.of("Multan Sweets"), c.sourceText());
+        }
+
+        @Test
+        void plateCityIsItsOwnKind() {
+            Clue c = new Clue(EvidenceType.TEXT, ClueKind.PLATE_CITY, "Lahore", Optional.empty(), Optional.empty(),
+                    0.3, OptionalDouble.empty());
+            assertEquals(ClueKind.PLATE_CITY, c.kind());
         }
     }
 }

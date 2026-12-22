@@ -74,6 +74,26 @@ class OsmCandidateCheckerTest {
         }
 
         @Test
+        void plateCityIsNeverMatched() {
+            Clue plate = new Clue(EvidenceType.TEXT, ClueKind.PLATE_CITY, "Gourmet Bakers", Optional.empty(),
+                    Optional.empty(), 0.3, OptionalDouble.empty());
+            assertEquals(List.of(), check("Lahore", Level.CITY, plate));
+        }
+
+        @Test
+        void matchNamesTheSignItCameFrom() {
+            Clue urdu = new Clue(EvidenceType.TEXT, ClueKind.SIGN_TEXT, "Gourmet Bakers", Optional.empty(),
+                    Optional.empty(), 0.9, OptionalDouble.empty(), Optional.of("Gourmet Bakers Gulberg"));
+            assertEquals(Optional.of("Gourmet Bakers Gulberg"), check("Lahore", Level.CITY, urdu).get(0).sourceText());
+        }
+
+        @Test
+        void signWithNoSourceIsItsOwnSource() {
+            assertEquals(Optional.of("Gourmet Bakers"),
+                    check("Lahore", Level.CITY, sign("Gourmet Bakers")).get(0).sourceText());
+        }
+
+        @Test
         void noCluesNoMatches() {
             assertEquals(List.of(), check("Lahore", Level.CITY));
         }

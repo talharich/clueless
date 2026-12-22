@@ -1,7 +1,6 @@
 package pk.clueless.verdict;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
@@ -10,6 +9,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -20,6 +20,7 @@ import pk.clueless.dto.EvidenceType;
 import pk.clueless.engine.EngineOutcome;
 import pk.clueless.engine.RuleEngine;
 import pk.clueless.engine.SearchResult;
+import pk.clueless.engine.Support;
 import pk.clueless.geo.GuessMap;
 import pk.clueless.geo.PlaceTree;
 import pk.clueless.geo.ScoredPlace;
@@ -32,13 +33,25 @@ import pk.clueless.geo.ScoredPlace;
  *       type's clues.</li>
  *   <li>Going down that map's top path, a type votes for each place whose share is at least
  *       {@value #VOTE_SHARE}, or at least {@value #VOTE_LEAD} times its best sibling's share (it
- *       clearly stands out), but only at levels where it has evidence: some boost or restrict
- *       reached its map at that level or deeper. Once a type misses a level, it has no vote
- *       below it either.</li>
- *   <li>The answer locks at the deepest level where at least two types vote for the same place,
+ *       clearly stands out), but only if the place has a clue behind it: some boost of strength
+ *       at least {@value #VOTE_MIN_STRENGTH} made on that type's map, for the place itself or a
+ *       place inside it (a strong Lahore boost backs Punjab too). Restricts alone back nothing.
+ *       Once a type misses a level, it has no vote below it either.</li>
+ *   <li>Votes for one place are counted per type, except that TEXT and MAP count as one vote
+ *       when one sign is behind both. TEXT reads the signs and MAP looks the same signs up on the
+ *       map, so a single "Multan Sweets" sign would otherwise be two agreeing types on its own.
+ *       The engine lists, for each boost, the sign texts behind it ({@link Support#signs()}).
+ *       Taking only the boosts that back the place (as above), TEXT and MAP are two votes if
+ *       their signs together are at least two different texts, so that some sign drives TEXT
+ *       and a different one drives MAP; or if a backing boost of either came from no sign at
+ *       all. Otherwise they are one vote. LOOK never reads signs, so it always counts on its
+ *       own.</li>
+ *   <li>The answer locks at the deepest level where at least two votes go to the same place,
  *       never deeper than the engine's stop level.</li>
  *   <li>Status, as in the architecture doc: LOCKED if that level is city or area, PARTIAL if it
  *       is province, UNKNOWN if no level agrees, REFUSED if the search refused.</li>
+ *   <li>When TEXT and MAP vote for the same place, the explanation line says either "agreeing
+ *       because of different signs" or "only one sign behind this", with the signs.</li>
  * </ul>
  *
  * <p>Thread safety: a Voter's only fields are final references to the stateless engine and the
@@ -56,6 +69,12 @@ public final class Voter {
      * points there and nowhere else. Tuned on training photos.
      */
     public static final double VOTE_LEAD = 2.0;
+
+    /**
+     * A type votes for a place only if a boost at least this strong backs it. Without it a single
+     * weak boost can win a level where the map is flat (two districts, one with x1.4) and vote.
+     */
+    public static final double VOTE_MIN_STRENGTH = 0.5;
 
     private static final String ROOT = "Pakistan";
     private static final double EPS = 1e-9;
@@ -98,8 +117,11 @@ public final class Voter {
         }
 
         Map<EvidenceType, List<ScoredPlace>> votes = new EnumMap<>(EvidenceType.class);
+        Map<EvidenceType, List<Backing>> backing = new EnumMap<>(EvidenceType.class);
         for (EvidenceType type : EvidenceType.values()) {
-            votes.put(type, votesOf(type, result.allClues(), rules, mapFactory));
+            TypeVotes tv = votesOf(type, result.allClues(), rules, mapFactory);
+            votes.put(type, tv.places());
+            backing.put(type, tv.backing());
         }
 
         int deepestAllowed = result.outcome().stopAt()
@@ -118,13 +140,15 @@ public final class Voter {
                 }
             }
             String level = SCORED.get(depth).name().toLowerCase(Locale.ROOT);
+            final int d = depth;
             Map.Entry<String, Set<EvidenceType>> agreed = byPlace.entrySet().stream()
-                    .filter(e -> e.getValue().size() >= 2).findFirst().orElse(null);
+                    .filter(e -> voteCount(e.getValue(), backing, d) >= 2).findFirst().orElse(null);
             if (agreed == null) {
-                explanation.add(level + ": no two evidence types agree" + describe(byPlace));
+                explanation.add(level + ": no two evidence types agree" + describe(byPlace, backing, depth));
                 break; // deeper levels can't agree if this one doesn't
             }
-            explanation.add(level + " " + agreed.getKey() + ": " + joinTypes(agreed.getValue()) + " agree");
+            explanation.add(level + " " + agreed.getKey() + ": " + joinTypes(agreed.getValue()) + " agree"
+                    + signNote(agreed.getValue(), backing, depth));
             lockDepth = depth;
             lockPlace = agreed.getKey();
             agreeing = agreed.getValue();
@@ -150,25 +174,110 @@ public final class Voter {
         return new Verdict(status, lockedPath, votes, agreeing, explanation);
     }
 
-    /** One type's votes, shallowest first. */
-    private List<ScoredPlace> votesOf(EvidenceType type, List<Clue> all, List<Rule> rules,
-                                      Supplier<GuessMap> mapFactory) {
+    /** One type's votes, shallowest first, and what backs each one. */
+    private record TypeVotes(List<ScoredPlace> places, List<Backing> backing) {
+    }
+
+    /**
+     * The sign texts of the strong boosts behind one vote (sorted), and whether one of those
+     * boosts came from no sign at all.
+     */
+    private record Backing(Set<String> signs, boolean fromNoSign) {
+    }
+
+    private TypeVotes votesOf(EvidenceType type, List<Clue> all, List<Rule> rules,
+                              Supplier<GuessMap> mapFactory) {
         List<Clue> mine = all.stream().filter(c -> c.type() == type).toList();
-        RecordingMap map = new RecordingMap(Objects.requireNonNull(mapFactory.get(), "mapFactory returned null"));
+        GuessMap map = Objects.requireNonNull(mapFactory.get(), "mapFactory returned null");
         EngineOutcome outcome = engine.apply(rules, mine, map, places);
         List<ScoredPlace> out = new ArrayList<>();
+        List<Backing> backing = new ArrayList<>();
         if (outcome.refused()) {
-            return out;
+            return new TypeVotes(out, backing);
         }
         String parent = ROOT;
         for (ScoredPlace p : map.topPath()) {
-            if (p.level().ordinal() > map.deepestTouched || !standsOut(map, parent, p)) {
+            Backing b = backingOf(outcome.support(), p);
+            if (b == null || !standsOut(map, parent, p)) {
                 break;
             }
             out.add(p);
+            backing.add(b);
             parent = p.place();
         }
-        return out;
+        return new TypeVotes(out, backing);
+    }
+
+    /**
+     * What backs a vote for p: the boosts of strength at least VOTE_MIN_STRENGTH for p or a place
+     * inside it. Null if there are none, so p gets no vote.
+     */
+    private Backing backingOf(List<Support> support, ScoredPlace p) {
+        Set<String> signs = new TreeSet<>();
+        boolean any = false;
+        boolean fromNoSign = false;
+        for (Support s : support) {
+            if (s.strength() >= VOTE_MIN_STRENGTH
+                    && places.ancestorAt(s.place(), p.level()).filter(p.place()::equals).isPresent()) {
+                any = true;
+                fromNoSign |= s.signs().isEmpty();
+                signs.addAll(s.signs());
+            }
+        }
+        return any ? new Backing(signs, fromNoSign) : null;
+    }
+
+    /** The backing of a type's vote at a depth; it voted there. */
+    private static Backing at(Map<EvidenceType, List<Backing>> backing, EvidenceType type, int depth) {
+        return backing.get(type).get(depth);
+    }
+
+    /**
+     * True if TEXT and MAP both vote for this place from a single sign: no backing boost of
+     * either is from no sign, and together they name fewer than two sign texts.
+     */
+    private static boolean oneSign(Set<EvidenceType> types, Map<EvidenceType, List<Backing>> backing, int depth) {
+        if (!types.contains(EvidenceType.TEXT) || !types.contains(EvidenceType.MAP)) {
+            return false;
+        }
+        Backing text = at(backing, EvidenceType.TEXT, depth);
+        Backing map = at(backing, EvidenceType.MAP, depth);
+        return !text.fromNoSign() && !map.fromNoSign() && signsOf(text, map).size() < 2;
+    }
+
+    /** The number of votes a place gets: its types, with TEXT and MAP as one if one sign is behind both. */
+    private static int voteCount(Set<EvidenceType> types, Map<EvidenceType, List<Backing>> backing, int depth) {
+        return types.size() - (oneSign(types, backing, depth) ? 1 : 0);
+    }
+
+    private static Set<String> signsOf(Backing a, Backing b) {
+        Set<String> all = new TreeSet<>(a.signs());
+        all.addAll(b.signs());
+        return all;
+    }
+
+    /**
+     * When TEXT and MAP both vote for the agreed place, why they count as two votes or one;
+     * "" otherwise.
+     */
+    private static String signNote(Set<EvidenceType> types, Map<EvidenceType, List<Backing>> backing, int depth) {
+        if (!types.contains(EvidenceType.TEXT) || !types.contains(EvidenceType.MAP)) {
+            return "";
+        }
+        Backing text = at(backing, EvidenceType.TEXT, depth);
+        Backing map = at(backing, EvidenceType.MAP, depth);
+        String signs = quoted(signsOf(text, map));
+        if (oneSign(types, backing, depth)) {
+            return "; TEXT and MAP count as one vote, only one sign behind this (" + signs + ")";
+        }
+        if (text.fromNoSign() || map.fromNoSign()) {
+            return ", agreeing because " + (text.fromNoSign() ? "TEXT" : "MAP") + " is not only from signs";
+        }
+        return ", agreeing because of different signs (" + signs + ")";
+    }
+
+    private static String quoted(Set<String> signs) {
+        return signs.stream().map(t -> "\"" + t + "\"").collect(Collectors.joining(", "));
     }
 
     /** True if p has at least VOTE_SHARE, or at least VOTE_LEAD times its best sibling's share. */
@@ -185,13 +294,17 @@ public final class Voter {
         return p.share() > 0 && p.share() >= VOTE_LEAD * next - EPS;
     }
 
-    private static String describe(Map<String, Set<EvidenceType>> byPlace) {
+    private static String describe(Map<String, Set<EvidenceType>> byPlace, Map<EvidenceType, List<Backing>> backing,
+                                   int depth) {
         if (byPlace.isEmpty()) {
             return " (no votes)";
         }
         return byPlace.entrySet().stream()
-                .map(e -> joinTypes(e.getValue()) + " " + e.getKey())
-                .collect(Collectors.joining(", ", " (", ")"));
+                .map(e -> joinTypes(e.getValue()) + " " + e.getKey() + (oneSign(e.getValue(), backing, depth)
+                        ? ", only one sign behind this (" + quoted(signsOf(at(backing, EvidenceType.TEXT, depth),
+                                at(backing, EvidenceType.MAP, depth))) + ")"
+                        : ""))
+                .collect(Collectors.joining("; ", " (", ")"));
     }
 
     /** "TEXT", "TEXT and MAP", "TEXT, LOOK and MAP". */
@@ -201,45 +314,5 @@ public final class Voter {
             return names.get(0);
         }
         return String.join(", ", names.subList(0, names.size() - 1)) + " and " + names.get(names.size() - 1);
-    }
-
-    /**
-     * Passes every call through and remembers the deepest level that a boost or restrict
-     * reached. Used only by one thread inside one vote.
-     */
-    private static final class RecordingMap implements GuessMap {
-        private final GuessMap inner;
-        private int deepestTouched = -1;
-
-        RecordingMap(GuessMap inner) {
-            this.inner = inner;
-        }
-
-        @Override
-        public void boost(Level level, String place, double strength) {
-            inner.boost(level, place, strength);
-            deepestTouched = Math.max(deepestTouched, level.ordinal());
-        }
-
-        @Override
-        public void restrict(Level level, Collection<String> allowedPlaces) {
-            inner.restrict(level, allowedPlaces);
-            deepestTouched = Math.max(deepestTouched, level.ordinal());
-        }
-
-        @Override
-        public double score(Level level, String place) {
-            return inner.score(level, place);
-        }
-
-        @Override
-        public List<ScoredPlace> topPath() {
-            return inner.topPath();
-        }
-
-        @Override
-        public Map<String, Double> childShares(String parent) {
-            return inner.childShares(parent);
-        }
     }
 }
