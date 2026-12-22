@@ -46,6 +46,57 @@ class EvidenceReportTest {
     }
 
     @Nested
+    class BestGuessSection {
+        private final BestGuess guess = new BestGuess(
+                List.of(new ScoredPlace("Punjab", Level.PROVINCE, 0.893),
+                        new ScoredPlace("Islamabad Capital Territory", Level.PROVINCE, 0.089)),
+                List.of(new ScoredPlace("Rawalpindi", Level.CITY, 0.744), new ScoredPlace("Islamabad", Level.CITY, 0.089)));
+
+        private EvidenceReport report(Verdict v, BestGuess g) {
+            return EvidenceReport.of(new PhotoResult("p1", v, List.of(), List.of(), List.of(), Optional.of(g)));
+        }
+
+        private final Verdict unknown = new Verdict(Verdict.Status.UNKNOWN, List.of(), Map.of(), Set.of(), List.of());
+
+        @Test
+        void unknownShowsTheBestGuessLabelledAndKeepsItsHeadline() {
+            EvidenceReport r = report(unknown, guess);
+            assertEquals("Can't tell: no two kinds of evidence agree", r.headline());
+            assertTrue(r.lines().contains("Best guess, not confirmed:"), r.lines().toString());
+            assertTrue(r.lines().contains("  provinces: Punjab 89%, Islamabad Capital Territory 9%"), r.lines().toString());
+            assertTrue(r.lines().contains("  districts: Rawalpindi 74%, Islamabad 9%"), r.lines().toString());
+        }
+
+        @Test
+        void partialShowsItToo() {
+            Verdict partial = new Verdict(Verdict.Status.PARTIAL, List.of(PUNJAB),
+                    Map.of(EvidenceType.TEXT, List.of(PUNJAB), EvidenceType.LOOK, List.of(PUNJAB)),
+                    Set.of(EvidenceType.TEXT, EvidenceType.LOOK), List.of());
+            assertTrue(report(partial, guess).lines().contains("Best guess, not confirmed:"));
+        }
+
+        @Test
+        void noDistrictEvidenceIsSaid() {
+            EvidenceReport r = report(unknown, new BestGuess(List.of(PUNJAB), List.of()));
+            assertTrue(r.lines().contains("  districts: none (no evidence at district level)"), r.lines().toString());
+        }
+
+        @Test
+        void lockedAndRefusedNeverShowIt() {
+            assertFalse(report(locked(List.of(PUNJAB, LAHORE)), guess).lines().stream()
+                    .anyMatch(l -> l.contains("Best guess")));
+            Verdict refused = new Verdict(Verdict.Status.REFUSED, List.of(), Map.of(), Set.of(), List.of("private home"));
+            assertFalse(report(refused, guess).lines().stream().anyMatch(l -> l.contains("Best guess")));
+        }
+
+        @Test
+        void noBestGuessNoSection() {
+            EvidenceReport r = EvidenceReport.of(new PhotoResult("p1", unknown, List.of(), List.of()));
+            assertFalse(r.lines().stream().anyMatch(l -> l.contains("Best guess")));
+        }
+    }
+
+    @Nested
     class Headline {
         @Test
         void lockedAtCityNamesTheCityAndProvinceAndWhoAgreed() {

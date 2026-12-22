@@ -166,6 +166,7 @@ class PhotoPipelineTest {
             assertTrue(blocked.verdict().explanation().stream().anyMatch(l -> l.contains("looks like a private home")),
                     blocked.verdict().explanation().toString());
             assertEquals(List.of(), blocked.firedRules());
+            assertEquals(Optional.empty(), blocked.bestGuess());
             for (Counting a : agents) {
                 assertFalse(a.seen.contains("p001"), a.type() + " saw the blocked photo");
                 assertEquals(Set.of("p000", "p002"), Set.copyOf(a.seen));
@@ -231,6 +232,7 @@ class PhotoPipelineTest {
             assertEquals(Verdict.Status.LOCKED, r.verdict().status());
             assertEquals("Lahore", r.verdict().lockedPath().get(1).place());
             assertEquals(List.of(), r.warnings());
+            assertEquals("Lahore", r.bestGuess().orElseThrow().districts().get(0).place());
         }
 
         @Test

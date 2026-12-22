@@ -38,6 +38,8 @@ import pk.clueless.testsupport.SmallTree;
  * | clue strength behind a vote at 0.5 and just below, from a clue and from a rule
  * | ties: a type supporting two tied places (051), the same tie in two types, a tie and one sign,
  *   a pair at and just under twice the next place, a three-way tie
+ * | best guess: provinces and districts with evidence, none below province, no evidence, refused,
+ *   at most three
  */
 class VoterTest {
 
@@ -234,6 +236,17 @@ class VoterTest {
             Verdict v = wideVote(at(TEXT, "C1", Level.CITY, 0.6), at(TEXT, "C2", Level.CITY, 0.6),
                     at(TEXT, "C3", Level.CITY, 0.6));
             assertEquals(List.of(), v.votes().get(TEXT));
+        }
+
+        @Test
+        void bestGuessListsAtMostThree() {
+            EngineOutcome outcome = new EngineOutcome(false, Optional.empty(), Set.of(), List.of(), List.of());
+            SearchResult result = new SearchResult(false, outcome, List.of(), List.of(), 0, List.of(),
+                    List.of(at(TEXT, "C1", Level.CITY, 0.9), at(TEXT, "C2", Level.CITY, 0.8),
+                            at(TEXT, "C3", Level.CITY, 0.7), at(TEXT, "C4", Level.CITY, 0.6)));
+            BestGuess g = wideVoter.bestGuess(result, List.of(), () -> new ScoredGuessMap(wide)).orElseThrow();
+            assertEquals(List.of("P1", "P2", "P3"), places(g.provinces()));
+            assertEquals(List.of("C1", "C2", "C3"), places(g.districts()));
         }
 
         @Test
@@ -502,6 +515,56 @@ class VoterTest {
             Verdict v = tenVote(at(TEXT, "D1", Level.CITY, 0.5), at(TEXT, "D2", Level.CITY, 0.5),
                     at(TEXT, "D3", Level.CITY, 1 - 1 / 1.05));
             assertEquals(List.of(), v.votes().get(TEXT));
+        }
+    }
+
+    /** The best guess from the combined map, for when the vote does not lock. */
+    @Nested
+    class BestGuessFromTheCombinedMap {
+        private Optional<BestGuess> guessWith(String ruleText, Clue... clues) {
+            EngineOutcome outcome = new EngineOutcome(false, Optional.empty(), Set.of(), List.of(), List.of());
+            SearchResult result = new SearchResult(false, outcome, List.of(), List.of(), 0, List.of(), List.of(clues));
+            return voter.bestGuess(result, rules(ruleText), () -> new ScoredGuessMap(tree));
+        }
+
+        private Clue code051() {
+            return new Clue(TEXT, ClueKind.PHONE_CODE, "051", Optional.empty(), Optional.empty(), 0.9,
+                    OptionalDouble.empty(), Optional.of("051"));
+        }
+
+        @Test
+        void provincesAndDistrictsWithEvidenceRankedByProbability() {
+            BestGuess g = guessWith("""
+                    when sign has code "051" then boost city Islamabad by 0.8
+                    when sign has code "051" then boost city Rawalpindi by 0.8
+                    """, code051(), at(LOOK, "Punjab", Level.PROVINCE, 0.9)).orElseThrow();
+            // Punjab x5 (Rawalpindi) x10 (LOOK) = 50, Islamabad Capital Territory x5, Sindh 1
+            assertEquals(List.of("Punjab", "Islamabad Capital Territory"), places(g.provinces()));
+            assertEquals(50.0 / 56, g.provinces().get(0).share(), 1e-9);
+            // a district's share is its province's times its own within the province
+            assertEquals(List.of("Rawalpindi", "Islamabad"), places(g.districts()));
+            assertEquals(50.0 / 56 * 5 / 6, g.districts().get(0).share(), 1e-9);
+        }
+
+        @Test
+        void evidenceOnlyAtProvinceLevelGivesNoDistricts() {
+            BestGuess g = guessWith("", at(LOOK, "Punjab", Level.PROVINCE, 0.9)).orElseThrow();
+            assertEquals(List.of("Punjab"), places(g.provinces()));
+            assertEquals(List.of(), g.districts());
+        }
+
+        @Test
+        void noEvidenceGivesNone() {
+            assertEquals(Optional.empty(), guessWith("", sign("Hello", "Hello")));
+            assertEquals(Optional.empty(), guessWith(""));
+        }
+
+        @Test
+        void refusedGivesNone() {
+            EngineOutcome refused = new EngineOutcome(true, Optional.empty(), Set.of(), List.of(), List.of());
+            SearchResult result = new SearchResult(true, refused, List.of(), List.of(), 0, List.of(),
+                    List.of(at(LOOK, "Punjab", Level.PROVINCE, 0.9)));
+            assertEquals(Optional.empty(), voter.bestGuess(result, List.of(), () -> new ScoredGuessMap(tree)));
         }
     }
 

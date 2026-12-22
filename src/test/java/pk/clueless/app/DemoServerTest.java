@@ -68,6 +68,31 @@ class DemoServerTest {
         return new PhotoResult(id, v, List.of(), List.of("when sign has code 042"), List.of(sign));
     }
 
+    private static PhotoResult unknownWithGuess(String id) {
+        Verdict v = new Verdict(Verdict.Status.UNKNOWN, List.of(), Map.of(), Set.of(), List.of("no two agree"));
+        pk.clueless.verdict.BestGuess g = new pk.clueless.verdict.BestGuess(
+                List.of(new ScoredPlace("Punjab", Level.PROVINCE, 0.7)), List.of(new ScoredPlace("Lahore", Level.CITY, 0.4)));
+        return new PhotoResult(id, v, List.of(), List.of(), List.of(), Optional.of(g));
+    }
+
+    @Test
+    void unknownAnswerCarriesTheLabelledBestGuess() throws Exception {
+        start(photo -> unknownWithGuess(photo.id()));
+        JsonNode j = JSON.readTree(post("/api/locate", new byte[] {(byte) 0xff, (byte) 0xd8, 1}).body());
+        assertEquals("UNKNOWN", j.get("status").asText());
+        assertEquals("best guess, not confirmed", j.get("bestGuess").get("label").asText());
+        assertEquals("Punjab", j.get("bestGuess").get("provinces").get(0).get("place").asText());
+        assertEquals("Lahore", j.get("bestGuess").get("districts").get(0).get("place").asText());
+        assertTrue(j.get("path").isEmpty());
+    }
+
+    @Test
+    void lockedAnswerHasNoBestGuess() throws Exception {
+        start(photo -> lahore(photo.id()));
+        JsonNode j = JSON.readTree(post("/api/locate", new byte[] {(byte) 0xff, (byte) 0xd8, 1}).body());
+        assertFalse(j.has("bestGuess"));
+    }
+
     private DemoServer start(DemoServer.Locator locator) throws IOException {
         server = DemoServer.start(locator, tree(), 0, 1_000);
         return server;
