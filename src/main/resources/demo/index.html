@@ -55,7 +55,7 @@
   :focus { outline: none; }
   :focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
   #drop:focus-visible { outline: 2px solid var(--red); outline-offset: -10px; }
-  /* The title block of a drawing: name on the left, the sheet's particulars on the right. */
+  /* The cartouche: compass and name on the left, the chart's particulars on the right. */
   .titleblock {
     display: grid; grid-template-columns: auto auto 1fr auto; align-items: end; gap: 32px;
     margin: 28px 28px 0; padding: 0 0 16px; border-bottom: 4px double var(--ink);
@@ -100,7 +100,7 @@
   .caption { display: flex; gap: 0; margin: 8px 0 0; font: 400 14px/1.4 var(--mono); color: var(--ink-2); }
   .caption span { padding: 0 8px; border-left: 1px solid var(--rule-2); white-space: nowrap; }
   .caption span:first-child { padding-left: 0; border-left: 0; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; color: var(--ink); }
-  /* While the photo is being read, a red survey line sweeps down it. */
+  /* While the photo is being read, a line of red ink sweeps down it. */
   #drop.working { pointer-events: none; }
   #drop.working #preview { filter: saturate(.35) contrast(1.05); transition: filter .4s; }
   #drop.working::after {
@@ -371,7 +371,7 @@
   <section class="card findings" aria-labelledby="findings-label">
   <h2 class="panel-label" id="findings-label"><span class="idx">II</span>The findings</h2>
   <div id="idle">
-    <p class="idle-lede">Nothing on this sheet yet. Three independent readers will look at your photo, each in its own ink.</p>
+    <p class="idle-lede">Nothing charted yet. Three independent readers will look at your photo, each marking the chart in its own ink.</p>
     <ol class="legend">
       <li class="t-TEXT"><b>Text</b><span>Words on signs, phone area codes, the electricity company on a bill board, the script it is written in.</span></li>
       <li class="t-LOOK"><b>Look</b><span>What the scene looks like: terrain, plants, buildings, the kind of street.</span></li>
