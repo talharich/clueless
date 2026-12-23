@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -24,6 +25,9 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 import pk.clueless.dsl.ast.Level;
+import pk.clueless.dto.Clue;
+import pk.clueless.dto.ClueKind;
+import pk.clueless.dto.EvidenceType;
 
 /**
  * Tests for FeatureIndex.
@@ -31,6 +35,7 @@ import pk.clueless.dsl.ast.Level;
  * Partitions: loading (good file, blank line, bad JSON, missing field, bad timestamp, missing
  * file) | featuresIn per level (province, city, area, unknown place, route) | cities per name
  * (chain, unique, brand, unknown) | cache (one thread, eight threads, different keys) | nulls
+ * | the feature behind a map match: one, several that look the same, none, not a map match
  */
 class FeatureIndexTest {
 
@@ -232,6 +237,41 @@ class FeatureIndexTest {
                 pool.shutdownNow();
             }
             assertEquals(1, fresh.placeLoads());
+        }
+    }
+
+    @Nested
+    class MatchedFeature {
+        private final FeatureIndex index = new FeatureIndex(List.of(SmallData.feature("Shaheen Mall", "Lahore"),
+                SmallData.feature("Twin Shop", "Lahore"), SmallData.feature("Twin Shop", "Lahore"),
+                SmallData.feature("Twin Shop", "Karachi")), SmallData.tree());
+
+        private Clue only(String sign, String city) {
+            Clue text = new Clue(EvidenceType.TEXT, ClueKind.SIGN_TEXT, sign, Optional.empty(), Optional.empty(), 0.9,
+                    OptionalDouble.empty());
+            return new OsmCandidateChecker(index, SmallData.CLOCK).check(city, Level.CITY, List.of(text)).get(0);
+        }
+
+        @Test
+        void theOnlyFeatureItCanMeanIsFound() {
+            assertEquals("Shaheen Mall", index.matched(only("SHAHEEN MALL", "Lahore")).orElseThrow().name());
+            assertEquals("Karachi", index.matched(only("Twin Shop", "Karachi")).orElseThrow().city());
+        }
+
+        @Test
+        void severalWithTheSameNameAreNotGuessedBetween() {
+            assertEquals(Optional.empty(), index.matched(only("Twin Shop", "Lahore")));
+        }
+
+        @Test
+        void aMatchOfSomethingNotInTheIndexIsNotFound() {
+            assertEquals(Optional.empty(), SmallData.index().matched(only("SHAHEEN MALL", "Lahore")));
+        }
+
+        @Test
+        void aClueThatIsNoMapMatchHasNoFeature() {
+            assertEquals(Optional.empty(), index.matched(new Clue(EvidenceType.LOOK, ClueKind.PLACE_GUESS, "Punjab",
+                    Optional.of("Punjab"), Optional.of(Level.PROVINCE), 0.9, OptionalDouble.empty())));
         }
     }
 

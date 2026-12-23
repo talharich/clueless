@@ -143,8 +143,16 @@ final class MapMatch {
     /** What the clue says, e.g. {@code sign "GOURMET" matches Gourmet Bakers (shop=bakery)}. */
     static String describe(Match m) {
         String what = m.sign().kind() == ClueKind.LANDMARK ? "landmark" : "sign";
-        return what + " \"" + m.sign().text() + "\" matches " + m.feature().name() + " (" + m.feature().category()
-                + ")";
+        return what + " \"" + m.sign().text() + "\"" + matches(m.feature());
+    }
+
+    private static String matches(Feature f) {
+        return " matches " + f.name() + " (" + f.category() + ")";
+    }
+
+    /** True if a MAP_MATCH clue's text (see {@link #describe}) names this feature. */
+    static boolean isAbout(Clue mapMatch, Feature f) {
+        return mapMatch.value().endsWith(matches(f));
     }
 
     /** The MAP_MATCH clue for a match, pointing at {@code place}, naming the sign it came from. */

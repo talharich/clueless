@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.function.Supplier;
@@ -20,7 +21,9 @@ import pk.clueless.dsl.ParseResult;
 import pk.clueless.dsl.RuleError;
 import pk.clueless.dsl.RuleFileParser;
 import pk.clueless.dsl.ast.Rule;
+import pk.clueless.dto.Clue;
 import pk.clueless.dto.Photo;
+import pk.clueless.engine.Feature;
 import pk.clueless.engine.FeatureIndex;
 import pk.clueless.engine.NationwideLookup;
 import pk.clueless.engine.OsmCandidateChecker;
@@ -61,10 +64,12 @@ public final class Clueless {
     private final List<String> rulesLoaded;
     private final Set<String> nationalBrands;
     private final PhotoPipeline pipeline;
+    private final FeatureIndex features;
 
     private Clueless(FilePlaceTree places, List<String> rulesLoaded, Set<String> nationalBrands,
-                     PhotoPipeline pipeline) {
+                     PhotoPipeline pipeline, FeatureIndex features) {
         this.places = places;
+        this.features = features;
         this.rulesLoaded = List.copyOf(rulesLoaded);
         this.nationalBrands = Set.copyOf(nationalBrands);
         this.pipeline = pipeline;
@@ -132,7 +137,8 @@ public final class Clueless {
                 new OsmCandidateChecker(features, settings.clock(), brands),
                 new NationwideLookup(features, settings.clock(), brands),
                 maps, settings.workers(), settings.agentTimeout());
-        return new Clueless(places, loaded, brands.stream().map(TextMatch::key).collect(Collectors.toSet()), pipeline);
+        return new Clueless(places, loaded, brands.stream().map(TextMatch::key).collect(Collectors.toSet()), pipeline,
+                features);
     }
 
     /** The brand names in the reviewed list, or none if there is no list. */
@@ -197,6 +203,17 @@ public final class Clueless {
      */
     public FilePlaceTree places() {
         return places;
+    }
+
+    /**
+     * Finds the map feature a map match clue is about; see {@link FeatureIndex#matched}.
+     *
+     * @param clue a clue; not null
+     * @return the feature, or empty if the clue is no map match or it is not sure which feature it means
+     * @throws NullPointerException if clue is null
+     */
+    public Optional<Feature> featureOf(Clue clue) {
+        return features.matched(clue);
     }
 
     /**

@@ -348,7 +348,7 @@ public final class Main {
         }
         CountDownLatch stopped = new CountDownLatch(1);
         try (DemoServer server = DemoServer.start(photo -> c.locate(List.of(photo)).get(0), c.places(), port,
-                DemoServer.DEFAULT_MAX_UPLOAD, examples)) {
+                DemoServer.DEFAULT_MAX_UPLOAD, examples, c::featureOf)) {
             Runtime.getRuntime().addShutdownHook(new Thread(stopped::countDown, "clueless-shutdown"));
             out.println("demo page: " + server.uri() + "  (model server: " + settings.modelServer()
                     + "; Ctrl+C to stop)");

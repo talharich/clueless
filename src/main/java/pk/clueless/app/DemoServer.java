@@ -7,27 +7,33 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
 import pk.clueless.dto.Clue;
+import pk.clueless.dto.ClueKind;
 import pk.clueless.dto.EvidenceType;
 import pk.clueless.dto.Photo;
+import pk.clueless.engine.Feature;
 import pk.clueless.geo.FilePlaceTree;
 import pk.clueless.geo.ScoredPlace;
 import pk.clueless.stream.PhotoResult;
 import pk.clueless.verdict.BestGuess;
 import pk.clueless.verdict.EvidenceReport;
 import pk.clueless.verdict.Verdict;
+import pk.clueless.verdict.Voter;
 
 /**
  * The demo web page: a local HTTP server (JDK built-in, no extra libraries) that serves one page
@@ -36,7 +42,8 @@ import pk.clueless.verdict.Verdict;
  *   <li>{@code GET /}: the page (resources/demo/index.html).</li>
  *   <li>{@code POST /api/locate}: the request body is one photo (JPEG or PNG bytes). The photo is
  *       written to a temporary file, located, and the file is deleted again. The answer is JSON:
- *       status, headline, the locked path with each place's centre, every vote, every clue, the
+ *       status, headline, the locked path with each place's centre, every vote, the spot of the
+ *       strongest map match (mapMatch, if there is one to show), every clue, the
  *       rules fired, notes, warnings and the full evidence report. 400 for an empty body, 413 for
  *       one larger than the limit, 405 for another method, 500 with {"error": ...} if locating
  *       fails.</li>
@@ -48,7 +55,7 @@ import pk.clueless.verdict.Verdict;
  *
  * <h2>Thread safety</h2>
  * Requests are handled on a small fixed pool. The only shared state is final: the locator (which
- * must be thread safe; {@link Clueless} is), the immutable place tree and examples, the JSON mapper (thread
+ * must be thread safe; {@link Clueless} is), the map feature finder (also thread safe), the immutable place tree and examples, the JSON mapper (thread
  * safe once configured) and an AtomicInteger for upload ids. Each request's photo file is its own.
  */
 public final class DemoServer implements AutoCloseable {
@@ -77,16 +84,18 @@ public final class DemoServer implements AutoCloseable {
     private final FilePlaceTree places;
     private final long maxUpload;
     private final Examples examples;
+    private final Function<Clue, Optional<Feature>> onMap;
     private final AtomicInteger uploads = new AtomicInteger();
 
     private DemoServer(HttpServer server, ExecutorService pool, Locator locator, FilePlaceTree places,
-                       long maxUpload, Examples examples) {
+                       long maxUpload, Examples examples, Function<Clue, Optional<Feature>> onMap) {
         this.server = server;
         this.pool = pool;
         this.locator = locator;
         this.places = places;
         this.maxUpload = maxUpload;
         this.examples = examples;
+        this.onMap = onMap;
     }
 
     /**
@@ -116,6 +125,26 @@ public final class DemoServer implements AutoCloseable {
      */
     public static DemoServer start(Locator locator, FilePlaceTree places, int port, long maxUpload,
                                    Examples examples) throws IOException {
+        return start(locator, places, port, maxUpload, examples, clue -> Optional.empty());
+    }
+
+    /**
+     * Starts the server, able to show where a map match is on the map.
+     *
+     * @param locator   locates an uploaded photo; not null, thread safe
+     * @param places    the place tree, for the centres of the places in an answer; not null
+     * @param port      the port on 127.0.0.1; 0 picks a free one
+     * @param maxUpload the largest photo accepted, in bytes; positive
+     * @param examples  the example photos the page offers; not null
+     * @param onMap     finds the map feature a MAP_MATCH clue is about, or empty; not null, thread safe
+     * @return the running server; close it to stop it
+     * @throws NullPointerException     if locator, places, examples or onMap is null
+     * @throws IllegalArgumentException if port is outside 0..65535 or maxUpload is not positive
+     * @throws IOException              if the port cannot be opened
+     */
+    public static DemoServer start(Locator locator, FilePlaceTree places, int port, long maxUpload,
+                                   Examples examples, Function<Clue, Optional<Feature>> onMap) throws IOException {
+        Objects.requireNonNull(onMap, "onMap must not be null");
         Objects.requireNonNull(examples, "examples must not be null");
         Objects.requireNonNull(locator, "locator must not be null");
         Objects.requireNonNull(places, "places must not be null");
@@ -132,7 +161,7 @@ public final class DemoServer implements AutoCloseable {
             t.setDaemon(true);
             return t;
         });
-        DemoServer s = new DemoServer(http, pool, locator, places, maxUpload, examples);
+        DemoServer s = new DemoServer(http, pool, locator, places, maxUpload, examples, onMap);
         http.createContext("/", s::handle);
         http.setExecutor(pool);
         http.start();
@@ -239,6 +268,7 @@ public final class DemoServer implements AutoCloseable {
             guess.put("districts", g.districts().stream().map(this::place).toList());
             out.put("bestGuess", guess);
         });
+        mapMatch(r).ifPresent(f -> out.put("mapMatch", Map.of("name", f.name(), "lat", f.lat(), "lon", f.lon())));
         out.put("clues", EvidenceReport.shownClues(r).stream().map(DemoServer::clue).toList());
         out.put("hiddenSigns", EvidenceReport.hiddenSignCount(r));
         out.put("fired", r.firedRules());
@@ -246,6 +276,20 @@ public final class DemoServer implements AutoCloseable {
         out.put("warnings", r.warnings());
         out.put("report", report.lines());
         return out;
+    }
+
+    /**
+     * The feature of the strongest map match that is strong enough to vote and, if there is an answer,
+     * lies inside it. Matches whose feature can't be told for sure are passed over.
+     */
+    private Optional<Feature> mapMatch(PhotoResult r) {
+        List<ScoredPlace> path = r.verdict().lockedPath();
+        return r.clues().stream()
+                .filter(c -> c.kind() == ClueKind.MAP_MATCH && c.strength() >= Voter.VOTE_MIN_STRENGTH)
+                .filter(c -> path.isEmpty() || places.ancestorAt(c.place().orElse(""), path.get(path.size() - 1).level())
+                        .filter(path.get(path.size() - 1).place()::equals).isPresent())
+                .sorted(Comparator.comparingDouble(Clue::strength).reversed())
+                .map(onMap).flatMap(Optional::stream).findFirst();
     }
 
     private Map<String, Object> place(ScoredPlace p) {

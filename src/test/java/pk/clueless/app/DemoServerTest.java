@@ -2,6 +2,7 @@ package pk.clueless.app;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -31,6 +32,7 @@ import pk.clueless.dsl.ast.Level;
 import pk.clueless.dto.Clue;
 import pk.clueless.dto.ClueKind;
 import pk.clueless.dto.EvidenceType;
+import pk.clueless.engine.Feature;
 import pk.clueless.geo.FilePlaceTree;
 import pk.clueless.geo.ScoredPlace;
 import pk.clueless.stream.PhotoResult;
@@ -42,6 +44,8 @@ import pk.clueless.verdict.Verdict;
  * Partitions: page | locate (image, empty body, too big, wrong method, locator fails) | unknown path
  * | uploaded file is deleted afterwards | example photos (none, listed with their label, the photo itself,
  * one that is not listed)
+ * | where a map match is on the map: strong enough to vote and just below, strongest of several, not found
+ * on the map, outside the answer, refused to guess for a clue that is no map match
  */
 @Timeout(20)
 class DemoServerTest {
@@ -103,6 +107,50 @@ class DemoServerTest {
         assertEquals("Punjab", j.get("bestGuess").get("provinces").get(0).get("place").asText());
         assertEquals("Lahore", j.get("bestGuess").get("districts").get(0).get("place").asText());
         assertTrue(j.get("path").isEmpty());
+    }
+
+    private static Clue match(String name, String place, double strength) {
+        return new Clue(EvidenceType.MAP, ClueKind.MAP_MATCH, name, Optional.of(place), Optional.of(Level.CITY),
+                strength, OptionalDouble.empty(), Optional.of(name));
+    }
+
+    /** The mapMatch the page gets for a result with these extra clues; every match but "Lost" is on the map. */
+    private JsonNode mapMatch(PhotoResult r, Clue... clues) throws Exception {
+        server = DemoServer.start(photo -> new PhotoResult(photo.id(), r.verdict(), List.of(), List.of(), List.of(clues),
+                r.bestGuess(), Set.of()), tree(), 0, 1_000, Examples.none(), c -> c.value().equals("Lost")
+                ? Optional.empty() : Optional.of(new Feature(c.value(), Optional.empty(), Optional.empty(), "shop=mall",
+                        31.5, 74.3, Optional.empty(), "Lahore", Optional.empty())));
+        return JSON.readTree(post("/api/locate", new byte[] {(byte) 0xff, (byte) 0xd8, 1}).body()).get("mapMatch");
+    }
+
+    @Test
+    void mapMatchSaysWhatWasFoundAndWhere() throws Exception {
+        JsonNode m = mapMatch(unknownWithGuess("p"), match("Weaker", "Karachi", 0.6), match("Mall", "Lahore", 0.9));
+        assertEquals("Mall", m.get("name").asText());
+        assertEquals(31.5, m.get("lat").asDouble(), 1e-9);
+        assertEquals(74.3, m.get("lon").asDouble(), 1e-9);
+    }
+
+    @Test
+    void mapMatchAtTheVotingStrengthIsShown() throws Exception {
+        assertEquals("Mall", mapMatch(unknownWithGuess("p"), match("Mall", "Lahore", 0.5)).get("name").asText());
+    }
+
+    @Test
+    void mapMatchTooWeakToVoteIsNotShown() throws Exception {
+        assertNull(mapMatch(unknownWithGuess("p"), match("Mall", "Lahore", 0.49)));
+    }
+
+    @Test
+    void mapMatchWithNoKnownSpotGivesWayToTheNext() throws Exception {
+        assertEquals("Mall", mapMatch(unknownWithGuess("p"), match("Lost", "Lahore", 0.9),
+                match("Mall", "Lahore", 0.8)).get("name").asText());
+    }
+
+    @Test
+    void mapMatchOutsideTheAnswerIsNotShown() throws Exception {
+        assertEquals("Mall", mapMatch(lahore("p"), match("Elsewhere", "Karachi", 0.9), match("Mall", "Lahore", 0.8))
+                .get("name").asText());
     }
 
     @Test
@@ -171,6 +219,7 @@ class DemoServerTest {
         assertEquals(200, r.statusCode());
         assertTrue(r.headers().firstValue("Content-Type").orElse("").startsWith("text/html"));
         assertTrue(r.body().contains("Clueless"));
+        assertTrue(r.body().contains(", not confirmed"), "the page must call a best guess not confirmed");
     }
 
     @Test
