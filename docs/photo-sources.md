@@ -46,6 +46,7 @@ totals: a few people took nearly everything.
 | Sindh | 152,230 | 18 | 169 |
 | **All** | **448,494** | **47** | **450** |
 
+- As above, an uploader can appear in more than one province, so the columns do not add up.
 - All 47 usernames are new to our set. The same person may use another name on Mapillary, which we
   cannot see from here.
 - The photos come from 1,868 sequences. A sequence has one listed position, and all its photos are
@@ -60,5 +61,4 @@ totals: a few people took nearly everything.
 - KartaView adds the most new people: 47, against 28 in OSV-5M.
 - Neither helps where we are weakest. For Balochistan, Azad Kashmir and Gilgit-Baltistan together,
   OSV-5M has no new uploader and KartaView has at most two. Those provinces need photos from people we ask
-  (`docs/collecting-photos.md`).
-- Both are mostly dashboard views of roads, like the Mapillary photos we already have.
+  directly.
