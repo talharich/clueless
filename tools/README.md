@@ -181,8 +181,7 @@ nobody has to look at the test photos:
 
 Rejected photos leave `photos.csv` and `ground-truth.csv`, their files are deleted, and they are
 listed in `rejected.csv` (id, split, source, reason), so the fetcher never takes them again.
-Retrain the province classifier afterwards (see `model-server/README.md`): that also rebuilds
-`data/photos/validation/`.
+Retrain the province classifier afterwards (see `model-server/README.md`).
 
 On the 278 training photos of December 2026, checked by eye, it caught 39 of the 42 that show no
 place (missed: a shrine interior, a man seen from behind in a field, a blurred wall) and wrongly
@@ -199,7 +198,11 @@ The set is now split by uploader (`photo_split.py`):
   checks the real set in `data/photos/` and fails if anything is.
 - At most 10 photos per uploader across the whole set.
 - Uploaders who were in the set before the rebuild are train-only (`data/photos/train-only-uploaders.txt`).
-  New uploaders go about 20% each to validation and test, by a stable hash of their name.
+  About 20% of new uploaders go to test, by a stable hash of their name; the rest go to train.
+- `train` means every photo that is not test. There is no fixed validation split: with every old
+  uploader in train it had 6 photos left. Scores come from cross-validation instead: `folds()` cuts
+  the train photos into 5 folds, keeping everything linked by an uploader, a sequence or a sample
+  point in one fold.
 - A sample point keeps the split of its first photo; a photo there from an uploader of another split
   is skipped.
 - Photos with no uploader name are not used: they cannot be kept apart.
@@ -212,8 +215,17 @@ To rebuild (the model server must be running, for the photo check):
 
 The first run retires the old test set, puts the rest in train, applies the cap (dropped photos are
 listed in `rejected.csv` with the reason, and their files deleted), then fetches. Later runs only
-fetch. It prints photos and uploaders per province and split, and exits with an error if anything is
+fetch. A photo set from before the validation split was dropped is converted by any run, or by
+`rebuild_photos.py --no-fetch`, which does nothing else. It prints photos and uploaders per province and split, and exits with an error if anything is
 in two splits. Never open the test photos; the photo check looks at them automatically.
+
+### Reporting a result
+
+`scoring.py` (and `pk.clueless.eval.Score` in the Java evaluator) always reports four things
+together: right / total, the average over provinces (every province counted once), the baseline of
+always guessing the most common province, and a 95% range. The range comes from resampling whole
+uploaders, because photos by one uploader are not independent. A resample can miss a province that
+has only one or two uploaders; the average is then over the provinces drawn.
 
 ## Tests
 

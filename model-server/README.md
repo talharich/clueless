@@ -60,15 +60,15 @@ With the reading cache, each photo costs one request once, so about 100 new phot
 
 `POST /province-scores` (body `{"image": ...}`) answers one probability per province, adding up to 1. The scores come from a small classifier trained on CLIP image features of the **training photos** fetched by `tools/fetch_photos.py` at the repo root. If no classifier has been trained, it answers `503`, and the Java looks-like agent falls back to the old zero-shot labels.
 
-Why: asking CLIP how well "a street in Punjab, Pakistan" fits a photo was right only 29% of the time on the training photos, while always answering the most common province gets 47%. The trained classifier gets 54 of 77 validation photos right (70%; always answering Sindh gets 55% there), and 28 of 30 (93%) when it is at least 70% sure. These are after `tools/photo_check.py` removed photos that show no place (see `tools/README.md`). The Java system does not use it unless started with `--look-province`: with uploaders kept apart (no uploader in both training and test) it was right on 54 of 235, and its sure guesses on 8 of 93, see `docs/architecture.md`.
+Why: asking CLIP how well "a street in Punjab, Pakistan" fits a photo was right only 29% of the time on the training photos, while always answering the most common province gets 47%. The trained classifier once looked much better, but mostly because it recognised one uploader's photos. With uploaders kept apart it is right on 167 of 328 photos (51%, 95% range 38% to 63%), and always answering the most common province gets 170 (52%). So the Java system does not use it unless started with `--look-province`, see `docs/architecture.md`.
 
-Train it (about a minute) from this folder, after fetching photos:
+Train it (about two minutes the first time, seconds after that, as the image features are kept in `data/cache/clip-features/`) from this folder, after fetching photos:
 
 ```
 .venv\Scripts\python -m tools.train_province_probe
 ```
 
-It is fitted on the `train` photos and scored on the `validation` photos, which come from other uploaders (the set is split by uploader, see `tools/README.md`; the figures above were measured on the earlier split, which shared uploaders). It prints right out of total, the average over provinces, how often it is right when at least 70% sure, and the same for always guessing the most common train province. The test photos are never looked at. It writes the validation photos to `data/photos/validation/` for tuning the whole system (`clueless evaluate --photos data/photos/validation --split all`), and the classifier to `data/models/province-probe.json` (move it with `PROVINCE_PROBE_FILE`). The server loads it at startup. `/health` shows `"province_probe": true`. Retrain after fetching more photos or changing `CLIP_MODEL`; a classifier trained on another CLIP model is not used.
+It is scored by cross-validation over every photo that is not test: five folds, each scored by a classifier fitted on the other four, with everything from one uploader, capture sequence or sample point in one fold (`tools/photo_split.py`). It prints right / total, the average over provinces, a 95% range from resampling whole uploaders, and the baseline of always guessing the most common province. The saved classifier is then fitted on all the non-test photos and written to `data/models/province-probe.json` (move it with `PROVINCE_PROBE_FILE`); `--no-save` only scores. The test photos are never looked at. The server loads it at startup. `/health` shows `"province_probe": true`. Retrain after fetching more photos or changing `CLIP_MODEL`; a classifier trained on another CLIP model is not used.
 
 ## Reading cache
 

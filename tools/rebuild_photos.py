@@ -59,11 +59,24 @@ def prepare(out_dir: Path, log=print) -> set[str]:
     return train_only
 
 
+def drop_validation(out_dir: Path) -> int:
+    """Moves the photos of the old fixed validation split to train (scores now come from
+    cross-validation, see photo_split.folds) and returns how many there were. Test is not touched."""
+    photos = _read(Path(out_dir) / "photos.csv")
+    old = [r for r in photos if r["split"] == "validation"]
+    for r in old:
+        r["split"] = "train"
+    if old:
+        fp._write_csv(Path(out_dir) / "photos.csv", fp.MANIFEST_COLUMNS, photos)
+    return len(old)
+
+
 def rebuild(out_dir: Path, data_dir: Path, web, check, sources, points_per_district: int, mapillary_per_point: int,
             wikimedia_per_district: int, token: str = "", progress: bool = True, log=print,
             wikimedia_points_per_district: int = 1) -> list[str]:
     """Prepares (first run only), fetches, and returns the split problems (empty when all is well)."""
     out_dir = Path(out_dir)
+    drop_validation(out_dir)
     train_only = prepare(out_dir, log)
     fp.run(data_dir, out_dir, web, points_per_district, mapillary_per_point, wikimedia_per_district, sources, token,
            progress=progress, log=log, check=check,
@@ -93,19 +106,30 @@ def main(argv=None) -> int:
                         help="sample points per district where Wikimedia is searched (each search takes about 10 s)")
     parser.add_argument("--model-server", default=photo_check.DEFAULT_SERVER)
     parser.add_argument("--no-progress", action="store_true")
+    parser.add_argument("--no-fetch", action="store_true",
+                        help="only move the old validation photos to train and print the counts")
     args = parser.parse_args(argv)
+    if args.no_fetch:
+        print(f"moved {drop_validation(args.out_dir)} validation photos to train")
+        return report(args.out_dir)
     web = fp.Web()
     token = fp.mapillary_token()
     sources = tuple(s for s, ok in (("mapillary", bool(token)), ("wikimedia", wikimedia_reachable(web))) if ok)
     print(f"sources: {', '.join(sources) or 'none'}"
           + ("" if "wikimedia" in sources else " (Wikimedia Commons did not answer: skipped)"))
     scorer = photo_check.ModelServerScorer(args.model_server)
-    problems = rebuild(args.out_dir, args.data_dir, web, lambda row, path: photo_check.check(row, path, scorer),
-                       sources, args.points_per_district, args.mapillary, args.wikimedia, token,
-                       progress=not args.no_progress, wikimedia_points_per_district=args.wikimedia_points)
-    photos, truth = _read(args.out_dir / "photos.csv"), _read(args.out_dir / "ground-truth.csv")
+    rebuild(args.out_dir, args.data_dir, web, lambda row, path: photo_check.check(row, path, scorer),
+            sources, args.points_per_district, args.mapillary, args.wikimedia, token,
+            progress=not args.no_progress, wikimedia_points_per_district=args.wikimedia_points)
+    return report(args.out_dir)
+
+
+def report(out_dir: Path) -> int:
+    """Prints photos and uploaders per province and split; returns 1 if anything is in two splits."""
+    photos, truth = _read(out_dir / "photos.csv"), _read(out_dir / "ground-truth.csv")
+    problems = ps.problems(photos, truth)
     print("photos / uploaders per province and split:")
-    print(f"  {'province':30} {'train':>12} {'validation':>12} {'test':>12}")
+    print(f"  {'province':30} {'train':>12} {'test':>12}")
     for prov, by_split in ps.summary(photos, truth).items():
         print(f"  {prov:30} " + " ".join(f"{by_split[s][0]:>5} / {by_split[s][1]:<4}" for s in ps.SPLITS))
     if problems:

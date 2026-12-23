@@ -298,6 +298,28 @@ on training photos only; the test photos were not looked at.
   (54%), and on 60 of 75 (80%) when at least 70% sure; always guessing each fold's most common
   province gets 158 (50%). Averaged over provinces, 25% against 14%: it mostly answers Punjab
   (143 of 158 Punjab photos right, Sindh 7 of 54, Balochistan and Islamabad 0).
+- **No fixed validation split** (23 December 2026). Keeping every old uploader in train left 6
+  validation photos, too few to measure anything. Every photo that is not test is now `train`, and
+  scores come from 5-fold cross-validation grouped by uploader: photos linked by an uploader, a
+  capture sequence or a sample point, directly or through other photos, are always in one fold
+  (`photo_split.folds`; the 328 photos form 48 such groups, the largest 72 photos). The test set is
+  unchanged and `evaluate` has no option that mixes it with other photos.
+- **Every result is reported with its context** (`tools/scoring.py`, `eval.Score`): right / total,
+  the average over provinces, the most-common baseline, and a 95% range from resampling whole
+  uploaders.
+- **The province classifier, cross-validated over all 328 non-test photos** (83 uploaders), is no
+  better than its baseline, so it stays off:
+
+  | | Right | 95% range | Average over provinces (95% range) |
+  |---|---|---|---|
+  | All photos | 167 of 328 (51%) | 38% to 63% | 19% (15% to 30%) |
+  | Always the most common province | 170 of 328 (52%) | | 14% |
+  | When at least 70% sure | 50 of 92 (54%) | 35% to 75% | 20% (20% to 25%) |
+  | Always the most common, same photos | 50 of 92 (54%) | | 20% |
+
+  By province: Punjab 154 of 170, Khyber Pakhtunkhwa 8 of 48, Gilgit-Baltistan 5 of 20, Sindh 0 of
+  54, Islamabad 0 of 18, Balochistan 0 of 16, Azad Kashmir 0 of 2. This replaces the
+  cross-validation figures above (172 of 316), which used an earlier grouping.
 - **One sign is one vote.** TEXT reads the signs and MAP looks the same signs up on the map, so a
   single "Multan Sweets" board could lock Multan on its own. Every clue now records the sign text
   it came from (`Clue.sourceText`, required for map matches; the Latin and original text of one
@@ -408,7 +430,7 @@ in `spikes/skyline/README.md` there); nothing is wired into the app.
 
 - [x] Agree the scoring maths above (Talha + Rafay)
 - [ ] Which sign reader evaluation runs with. Groq (`qwen/qwen3.8-27b`) runs out of its daily token limit within one validation run. The Gemini key is on the free tier, 15 requests a minute for `gemini-3.1-flash-lite`, which found text on about twice as many photos as Groq; `gemini-3.8-flash` was busy. Not yet decided; the free OpenRouter models were unavailable upstream
-- [ ] How to split and train so that no uploader is on both sides: 74% of validation and 91% of test photos share an uploader with the classifier's training photos, and with uploaders kept apart the classifier is right on 54 of 235 (see above). Needs more uploaders per province, and fewer photos from any one uploader
+- [x] How to split and train so that no uploader is on both sides: the split is by uploader, and scores come from cross-validation grouped by uploader (see above). More uploaders per province are still needed
 - [ ] The privacy threshold: 3 of the 5 validation refusals were not homes (an orchard at 0.52 and 0.63, a shopfront from the scene rule)
 - [x] Which base image model the looks-like agent starts from: CLIP ViT-B/32 (`openai/clip-vit-base-patch32`) image features, with a linear province classifier trained on them (see above)
 - [x] Vote thresholds: a type votes for a place with a share of at least 0.5, or at least twice its best sibling's (`VOTE_LEAD`), and only with a boost of at least 0.5 behind it (`VOTE_MIN_STRENGTH`); classifier guesses count from 70% (`CLASSIFIER_MIN_SCORE`). Set on training and validation photos only

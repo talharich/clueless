@@ -72,3 +72,16 @@ def test_second_run_does_not_prepare_again(tmp_path):
                    mapillary_per_point=1, wikimedia_per_district=0, progress=False, log=lambda *_: None)
     assert len(read(out / "rejected.csv")) == 3
     assert len(read(out / "photos.csv")) == 10
+
+
+def test_photos_of_the_dropped_validation_split_become_train_and_test_stays(tmp_path):
+    out = old_set(tmp_path)
+    (out / rb.TRAIN_ONLY_FILE).write_text("roadroid\n", encoding="utf-8")   # already prepared
+    rows = read(out / "photos.csv")
+    rows[1]["split"] = rows[2]["split"] = "validation"
+    fp._write_csv(out / "photos.csv", fp.MANIFEST_COLUMNS, rows)
+    assert rb.drop_validation(out) == 2
+    after = {r["id"]: r["split"] for r in read(out / "photos.csv")}
+    assert after == {r["id"]: "train" if r["split"] == "validation" else r["split"] for r in rows}
+    assert list(after.values()).count("test") == 1
+    assert rb.drop_validation(out) == 0

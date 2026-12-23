@@ -18,7 +18,7 @@ import pk.clueless.dto.Photo;
 /**
  * Tests for reading photos.csv and ground-truth.csv as fetch_photos.py writes them.
  *
- * Partitions: split (train, test, all) | limit (none, smaller, larger) | quoted fields | missing
+ * Partitions: split (train, test, unknown) | limit (none, smaller, larger) | quoted fields | missing
  * column | missing file | ground truth (fine, bad number)
  */
 class PhotoSetTest {
@@ -52,17 +52,16 @@ class PhotoSetTest {
         assertEquals(List.of("mapillary-1", "mapillary-2"), train.stream().map(Photo::id).toList());
         assertEquals(1, set.photos("train", 1).size());
         assertEquals(List.of("wikimedia-7"), set.photos("test", 10).stream().map(Photo::id).toList());
-        assertEquals(3, set.photos("all", 10).size());
     }
 
     @Test
     void aLimitTakesAStableSpreadNotTheFirstIds() throws IOException {
         PhotoSet set = PhotoSet.load(manifest());
-        List<String> first = set.photos("all", 2).stream().map(Photo::id).toList();
-        assertEquals(first, set.photos("all", 2).stream().map(Photo::id).toList());
+        List<String> first = set.photos("train", 1).stream().map(Photo::id).toList();
+        assertEquals(first, set.photos("train", 1).stream().map(Photo::id).toList());
         assertEquals(List.copyOf(new java.util.TreeSet<>(first)), first);   // still sorted by id
-        List<String> order = set.entries().stream().sorted(java.util.Comparator.comparing(PhotoSet::spreadKey))
-                .limit(2).map(PhotoSet.Entry::id).sorted().toList();
+        List<String> order = set.entries().stream().filter(e -> e.split().equals("train"))
+                .sorted(java.util.Comparator.comparing(PhotoSet::spreadKey)).limit(1).map(PhotoSet.Entry::id).sorted().toList();
         assertEquals(order, first);
     }
 
@@ -73,15 +72,23 @@ class PhotoSetTest {
     }
 
     @Test
-    void validationIsASplit() throws IOException {
+    void onlyTrainAndTestAreSplits() throws IOException {
+        assertEquals(List.of("train", "test"), PhotoSet.SPLITS);
+        PhotoSet set = PhotoSet.load(manifest());
+        assertThrows(IllegalArgumentException.class, () -> set.photos("validation", 10));
+        assertThrows(IllegalArgumentException.class, () -> set.photos("all", 10)); // would mix test photos in
+    }
+
+    @Test
+    void uploadersByPhotoIgnoringCaseAndSpacing() throws IOException {
         Files.writeString(dir.resolve("photos.csv"), """
                 id,file,source,licence,author,page_url,captured,split
-                mapillary-2,mapillary/mapillary-2.jpg,mapillary,CC BY-SA 4.0,someone,https://m/2,2024-08-30,train
-                mapillary-3,mapillary/mapillary-3.jpg,mapillary,CC BY-SA 4.0,new,https://m/3,2024-08-30,validation
+                m-1,a.jpg,mapillary,CC BY-SA 4.0,Road  Roid,https://m/1,,train
+                m-2,b.jpg,mapillary,CC BY-SA 4.0, road roid ,https://m/2,,train
+                m-3,c.jpg,mapillary,CC BY-SA 4.0,,https://m/3,,train
                 """);
-        PhotoSet set = PhotoSet.load(dir.resolve("photos.csv"));
-        assertEquals(List.of("mapillary-3"), set.photos("validation", 10).stream().map(Photo::id).toList());
-        assertTrue(PhotoSet.SPLITS.contains("validation"));
+        assertEquals(Map.of("m-1", "road roid", "m-2", "road roid", "m-3", "m-3"),
+                PhotoSet.load(dir.resolve("photos.csv")).uploaders()); // no name: a group of its own
     }
 
     @Test
