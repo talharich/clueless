@@ -234,4 +234,15 @@ class FeatureIndexTest {
             assertEquals(1, fresh.placeLoads());
         }
     }
+
+    @Test
+    void aProvincesFeaturesNeedOneQuestionPerCity() {
+        CountingPlaceTree tree = new CountingPlaceTree();
+        java.util.List<Feature> features = java.util.stream.IntStream.range(0, 50)
+                .mapToObj(i -> SmallData.feature("Shop Number " + i, i % 2 == 0 ? "Lahore" : "Karachi")).toList();
+        FeatureIndex index = new FeatureIndex(features, tree);
+        tree.asks.set(0);
+        assertEquals(25, index.featuresIn("Punjab", Level.PROVINCE).size());
+        assertEquals(2, tree.asks.get());
+    }
 }

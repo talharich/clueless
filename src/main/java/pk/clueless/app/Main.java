@@ -33,7 +33,8 @@ import pk.clueless.verdict.EvidenceReport;
  * clueless serve [--port 8080] [options]   start the demo page on http://127.0.0.1:PORT/
  * clueless evaluate [--split train] [--limit N] [--photos DIR] [options]
  *                                          score the system on fetched photos
- * options: --data DIR  --rules DIR  --model-server URL  --workers N  --timeout S  --look-province
+ * options: --data DIR  --rules DIR  --model-server URL  --workers N  --timeout S  --no-look-province
+ *          --look-min P
  * </pre>
  * Exit codes: 0 done, 1 the system could not start or run, 2 the command line was wrong.
  */
@@ -55,8 +56,9 @@ public final class Main {
               --workers N           photos processed at once (default 2)
               --timeout S           seconds the agents get per photo, and per model server call
                                     (default 20; with Groq use --workers 1 --timeout 90)
-              --look-province       let the looks-like agent guess the province (off by default:
-                                    on photos from new uploaders its sure guesses were mostly wrong)
+              --look-province       let the looks-like agent guess the province (the default)
+              --no-look-province    don't: it then gives scene clues only
+              --look-min P          how sure that guess must be to count, 0 to 1 (default 0.83)
             """;
 
     private Main() {
@@ -129,6 +131,15 @@ public final class Main {
                         settings = settings.withTimeout(java.time.Duration.ofSeconds(seconds));
                     }
                     case "--look-province" -> settings = settings.withLookProvince(true);
+                    case "--no-look-province" -> settings = settings.withLookProvince(false);
+                    case "--look-min" -> {
+                        String p = value(args, ++i, a);
+                        try {
+                            settings = settings.withLookMinScore(Double.parseDouble(p));
+                        } catch (IllegalArgumentException e) {
+                            throw new IllegalArgumentException(a + " needs a number from 0 to 1, got " + p);
+                        }
+                    }
                     case "--port" -> port = number(value(args, ++i, a), a);
                     case "--split" -> {
                         split = value(args, ++i, a);
@@ -286,9 +297,8 @@ public final class Main {
             return 1;
         }
         if (settings.lookProvince() && split.equals("train")) {
-            out.println("warning: the province classifier (--look-province) was trained on these photos, so these "
-                    + "scores are too good; its fair score is the cross-validation printed by "
-                    + "model-server/tools/train_province_probe.py");
+            out.println("note: the default cut-off of the looks-like province guess was chosen on these photos; "
+                    + "tools/evaluate_folds.py scores each fold with a cut-off chosen on the others");
         }
         out.println("evaluating " + photos.size() + " " + split + " photos");
         List<PhotoResult> results = new ArrayList<>();

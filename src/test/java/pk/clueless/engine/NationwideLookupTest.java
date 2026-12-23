@@ -25,7 +25,7 @@ import pk.clueless.dto.EvidenceType;
  *
  * Partitions: unique name (with area, without area) | name in a few cities | name in too many
  * cities | no match | no sign clues | feature in a city the tree does not know | same sign twice
- * | data age | source sign recorded | plate city never looked up | nulls
+ * | data age | source sign recorded | many features in few cities | plate city never looked up | nulls
  */
 class NationwideLookupTest {
 
@@ -149,6 +149,17 @@ class NationwideLookupTest {
             NationwideLookup withBrands = new NationwideLookup(SmallData.index(), SmallData.CLOCK, Set.of("H.B.L."));
             assertEquals(List.of(), withBrands.lookup(List.of(sign("hbl"))));
         }
+    }
+
+    @Test
+    void theTreeIsAskedOncePerCityNotOncePerFeatureAndSign() {
+        CountingPlaceTree tree = new CountingPlaceTree();
+        List<Feature> features = java.util.stream.IntStream.range(0, 50)
+                .mapToObj(i -> SmallData.feature("Shop Number " + i, i % 2 == 0 ? "Lahore" : "Karachi")).toList();
+        NationwideLookup many = new NationwideLookup(new FeatureIndex(features, tree), SmallData.CLOCK);
+        tree.asks.set(0);
+        many.lookup(List.of(sign("Gourmet Bakers"), sign("Faisal Mosque"), sign("Clifton Books")));
+        assertEquals(2, tree.asks.get());
     }
 
     @Test

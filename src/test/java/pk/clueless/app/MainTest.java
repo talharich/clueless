@@ -13,7 +13,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Tests for the command line. Partitions: help | no command | unknown command | run without
- * photos | bad option value | data folder missing | console stream encoding (Urdu, English).
+ * photos | bad option value | the looks-like options | data folder missing | console stream encoding (Urdu, English).
  */
 class MainTest {
 
@@ -39,9 +39,31 @@ class MainTest {
     }
 
     @Test
-    void helpNamesTheLookProvinceOption() {
+    void helpNamesTheLookProvinceOptions() {
         assertEquals(0, main("--help"));
-        assertTrue(out.toString(StandardCharsets.UTF_8).contains("--look-province"));
+        String help = out.toString(StandardCharsets.UTF_8);
+        assertTrue(help.contains("--look-province") && help.contains("--no-look-province")
+                && help.contains("--look-min"), help);
+    }
+
+    @Test
+    void lookOptionsAreAccepted(@TempDir Path dir) {
+        // they get as far as the missing photo list (1), not a usage error (2)
+        for (String[] o : new String[][] {{"--look-province"}, {"--no-look-province"}, {"--look-min", "0.5"}}) {
+            String[] args = java.util.stream.Stream.concat(
+                    java.util.stream.Stream.of("evaluate", "--photos", dir.toString()),
+                    java.util.stream.Stream.of(o)).toArray(String[]::new);
+            assertEquals(1, main(args), err());
+        }
+    }
+
+    @Test
+    void lookMinMustBeANumberFromZeroToOne() {
+        for (String bad : new String[] {"sure", "1.01", "-0.1", "NaN"}) {
+            assertEquals(2, main("run", "--look-min", bad, "x.jpg"), bad);
+        }
+        assertEquals(2, main("run", "x.jpg", "--look-min"));
+        assertTrue(err().contains("--look-min"), err());
     }
 
     @Test

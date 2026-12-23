@@ -56,19 +56,33 @@ With the reading cache, each photo costs one request once, so about 100 new phot
 
 `SIGN_READER=gemini` uses Google Gemini with a JSON schema. Set `GEMINI_API_KEY`; its Google project needs Gemini API access. On a bad reply it retries once on the same model, then answers `502`. If Google refuses the call (for example `403` because the project needs billing, or `429` for quota), it answers `502` straight away with Google's reason in `detail`. A busy (`503` "high demand") or rate-limited (`429`) Gemini is answered `503`: try again later. Each call has a 60 s time limit and at most one retry, so a busy model can't hold a request for minutes. If the default model is busy, pick another with `GEMINI_MODEL` (on 23 December 2026 `gemini-3.1-flash-lite` answered while `gemini-3.8-flash` was busy).
 
-## Province classifier
+## Province model: StreetCLIP
 
-`POST /province-scores` (body `{"image": ...}`) answers one probability per province, adding up to 1. The scores come from a small classifier trained on CLIP image features of the **training photos** fetched by `tools/fetch_photos.py` at the repo root. If no classifier has been trained, it answers `503`, and the Java looks-like agent falls back to the old zero-shot labels.
+`POST /province-scores` (body `{"image": ...}`) answers one probability per province, adding up to 1. The scores come from [StreetCLIP](https://huggingface.co/geolocal/StreetCLIP), used zero-shot: it is asked how well "A street view photo in Punjab, Pakistan." and one such sentence for each other province fit the photo (`app/streetclip.py`). Nothing is trained on our photos. The Java looks-like agent uses the best province only when it is at least 83% sure; `docs/architecture.md` says how that cut-off was chosen.
 
-Why: asking CLIP how well "a street in Punjab, Pakistan" fits a photo was right only 29% of the time on the training photos, while always answering the most common province gets 47%. The trained classifier once looked much better, but mostly because it recognised one uploader's photos. With uploaders kept apart it is right on 167 of 328 photos (51%, 95% range 38% to 63%), and always answering the most common province gets 170 (52%). So the Java system does not use it unless started with `--look-province`, see `docs/architecture.md`.
+**Licence:** StreetCLIP is CC BY-NC 4.0, non-commercial use only. That is fine for this university project. It must be replaced if Clueless is ever used commercially.
 
-Train it (about two minutes the first time, seconds after that, as the image features are kept in `data/cache/clip-features/`) from this folder, after fetching photos:
+Download it once (about 1.7 GB), from the repo root:
 
 ```
-.venv\Scripts\python -m tools.train_province_probe
+model-server\.venv\Scripts\hf download geolocal/StreetCLIP --local-dir data/models/hf/StreetCLIP
 ```
 
-It is scored by cross-validation over every photo that is not test: five folds, each scored by a classifier fitted on the other four, with everything from one uploader, capture sequence or sample point in one fold (`tools/photo_split.py`). It prints right / total, the average over provinces, a 95% range from resampling whole uploaders, and the baseline of always guessing the most common province. The saved classifier is then fitted on all the non-test photos and written to `data/models/province-probe.json` (move it with `PROVINCE_PROBE_FILE`); `--no-save` only scores. The test photos are never looked at. The server loads it at startup. `/health` shows `"province_probe": true`. Retrain after fetching more photos or changing `CLIP_MODEL`; a classifier trained on another CLIP model is not used.
+Keep it elsewhere with `PROVINCE_MODEL`. Without it the server still starts, `/province-scores` answers `503`, `/health` shows `"province_model": false`, and Clueless gives no province guesses from the look of a photo. With it the server needs about 2 GB more memory and about a second more per photo without a graphics card.
+
+Choose the cut-off again after the photo set changes (non-test photos only; scores are cached in `data/cache/clip-features/`):
+
+```
+.venv\Scripts\python -m tools.choose_province_cutoff
+```
+
+### The earlier classifier
+
+Before StreetCLIP we trained our own classifier on CLIP features of the training photos. With uploaders kept apart it was no better than always answering the most common province (167 of 356 right against 174), so the server no longer uses it. The trainer stays, because it is how that figure was measured:
+
+```
+.venv\Scripts\python -m tools.train_province_probe --no-save
+```
 
 ## Reading cache
 
@@ -113,7 +127,8 @@ Open `.env` and set `OPENROUTER_API_KEY=...`. `OPENROUTER_MODELS` comes filled i
 | `SIGN_MIN_INTERVAL_S` | `25` for Groq, `3` for the others: seconds between sign-reading calls |
 | `SIGN_CACHE_DIR` | `data/cache/signs` at the repo root |
 | `CLIP_MODEL` | `openai/clip-vit-base-patch32` |
-| `PROVINCE_PROBE_FILE` | `data/models/province-probe.json` at the repo root |
+| `PROVINCE_MODEL` | `data/models/hf/StreetCLIP` at the repo root (a folder) |
+| `PROVINCE_PROBE_FILE` | `data/models/province-probe.json` at the repo root (only the old trainer uses it) |
 | `PORT` | `8765` |
 
 `.env` is ignored by git. Never commit it.
