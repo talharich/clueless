@@ -329,6 +329,18 @@ on training photos only; the test photos were not looked at.
   imported (Islamabad 12, Azad Kashmir 8, Punjab 4, Khyber Pakhtunkhwa 2, Gilgit-Baltistan 2).
   With them in, the province classifier is right on 167 of 356 (47%, 95% range 35% to 59%, average
   over provinces 20%); the most common province gets 174 (49%, average 14%).
+- **Photos reviewed by hand** (23 December 2026). The ground-level check had refused six `dev1` photos
+  that are real outdoor views: a river bank called "person", a lake called "blank", three landscapes
+  with a lot of sky, and a footbridge called "object or art". They are listed with a reason each in
+  `tools/reviewed_photos.csv` and are let past that check. The check itself was not retuned: fitting
+  it to photos we already know it gets wrong would only hide how often it is wrong. The privacy gate
+  is separate and nobody can be listed past it.
+- **`dev1` imported again** with the settled places. Of its 45 photos, 32 are in: 31 in the main set
+  and 1 on the `sign-label` list, whose photos take nobody's place under the cap. 9 were over the cap
+  of 10 per person (two of the reviewed photos among them), 2 are left out because the place is
+  unknown, and the privacy gate refused 2 (scores 0.60 and 0.93). By province: Islamabad 14, Azad
+  Kashmir 8, Punjab 4, Khyber Pakhtunkhwa 4 (one is the sign-label photo), Gilgit-Baltistan 2. By
+  person: P1 11, P2 10, P3 5, PX 5, P4 1. The non-test set is now 359 photos.
 - **One sign is one vote.** TEXT reads the signs and MAP looks the same signs up on the map, so a
   single "Multan Sweets" board could lock Multan on its own. Every clue now records the sign text
   it came from (`Clue.sourceText`, required for map matches; the Latin and original text of one

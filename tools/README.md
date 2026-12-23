@@ -237,11 +237,13 @@ least one digit, never a name. Give each person their own code, and the same cod
   name different districts, the photo is listed as "you decide".
 - Photos known only by area or district are stored without coordinates: they count for province and
   district, never for distances.
-- With a `status` column, only rows starting with "ok" are imported. In development folders, "ok" rows
-  whose status also says "label read from the photo's own sign" get the split `sign-label`, scored
-  alone with `clueless evaluate --split sign-label`.
+- With a `status` column, only rows starting with "ok" or "label read from the photo's own sign" are
+  imported. In development folders, rows whose status has that second text get the split `sign-label`,
+  scored alone with `clueless evaluate --split sign-label`. They do not count towards the cap.
 - Each photo is copied without metadata, then goes through the ground-level check and the privacy gate.
-  At most 10 per person are kept. HEIC files are not read: convert them to JPEG first.
+  At most 10 per person are kept. A real outdoor view the ground-level check wrongly refuses can be
+  listed in `reviewed_photos.csv` with its id and the reason; it still has to pass the privacy gate.
+  HEIC files are not read: convert them to JPEG first.
 - `data/photos/import-reports/<code>.csv` says what happened to every row.
 
 ### Reporting a result
