@@ -384,6 +384,26 @@ were not opened or evaluated.
   Gilgit-Baltistan 6 (15), Balochistan 8 (14), Khyber Pakhtunkhwa 8 (14), Islamabad Capital
   Territory 2 (3), Azad Kashmir 1 (2).
 
+### Skyline spike (23 December 2026)
+
+Can the line between sky and hills place a photo? Tried on the `spike/skyline` branch only (notes
+in `spikes/skyline/README.md` there); nothing is wired into the app.
+
+- **A simple version failed.** It compared each photo's skyline with the horizon computed from
+  elevation data at about every kilometre of the photo's district. For 1 of 14 photos (7%) the
+  grid point nearest the true spot was in the best 1% of its district; the pass mark, written down
+  before matching, was 5 of 14.
+- **This does not show that skylines can't work.** It shows that this version didn't, on 14
+  photos. Its known limits:
+  - **Camera pitch bends the skyline and isn't modelled.** Tilting the camera up or down curves
+    the skyline towards the edges of the frame. The match only allowed for a constant shift.
+  - **Camera roll isn't modelled.** A camera held slightly crooked slopes the whole skyline.
+  - **Distance steps can skip far ridges.** Heights were sampled at steps of about 2% of the
+    distance, which is almost 900 m at 40 km, so a narrow far ridge can fall between two samples.
+  - **Only the true district was searched.** That made the test easier than real use, so the
+    1 of 14 says nothing about finding a photo in a whole province.
+- **No more skyline work is planned.**
+
 ## Still to decide
 
 - [x] Agree the scoring maths above (Talha + Rafay)
