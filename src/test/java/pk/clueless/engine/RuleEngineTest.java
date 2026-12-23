@@ -242,6 +242,32 @@ class RuleEngineTest {
         }
 
         @Test
+        void wholeWordMatchesAtTheStartMiddleAndEnd() {
+            assertTrue(fires("sign shows \"لیہ\"", sign("لیہ سیشن ہاؤس")));
+            assertTrue(fires("sign shows \"لیہ\"", sign("ضلع لیہ پنجاب")));
+            assertTrue(fires("sign shows \"لیہ\"", sign("سیشن ہاؤس لیہ")));
+            assertTrue(fires("sign shows \"M-2\"", sign("(M-2)")));
+        }
+
+        @Test
+        void textInsideAWordDoesNotMatch() {
+            assertFalse(fires("sign shows \"کیل\"", sign("ملک شکیل اعوان"))); // Kel in Shakeel
+            assertFalse(fires("sign shows \"للہ\"", sign("اللہ تبارک")));      // Lilla in Allah
+            assertFalse(fires("sign shows \"CDA\"", sign("ACDA")));
+            assertFalse(fires("sign shows \"M-2\"", sign("M-25")));
+        }
+
+        @Test
+        void aLaterWholeWordStillMatches() {
+            assertTrue(fires("sign shows \"کیل\"", sign("شکیل ہوٹل کیل")));
+        }
+
+        @Test
+        void vowelMarksBelongToTheWord() {
+            assertFalse(fires("sign shows \"کیل\"", sign("کیلَ")));
+        }
+
+        @Test
         void surroundingSpacesAreIgnored() {
             assertTrue(fires("sign shows \" LESCO \"", sign("  LESCO  ")));
         }

@@ -65,7 +65,7 @@ final class ConditionCheck {
      */
     static Optional<Predicate<Clue>> clueTest(Condition condition) {
         return switch (condition) {
-            case Condition.SignShows c -> value(ClueKind.SIGN_TEXT, v -> v.contains(norm(c.text())));
+            case Condition.SignShows c -> value(ClueKind.SIGN_TEXT, v -> showsWord(v, norm(c.text())));
             case Condition.SignMatches c -> {
                 Pattern p = pattern(c.regex());
                 yield value(ClueKind.SIGN_TEXT, v -> p.matcher(v).find());
@@ -89,6 +89,25 @@ final class ConditionCheck {
         return clue.kind() == ClueKind.MAP_MATCH
                 && clue.dataAgeYears().isPresent()
                 && clue.dataAgeYears().getAsDouble() > years;
+    }
+
+    /**
+     * True if {@code text} contains {@code words} as whole words, in any script: no letter, digit or
+     * vowel mark directly before or after. So the village "کیل" is not found inside the name "شکیل".
+     */
+    private static boolean showsWord(String text, String words) {
+        for (int at = text.indexOf(words); at >= 0; at = text.indexOf(words, at + 1)) {
+            int end = at + words.length();
+            if ((at == 0 || !inWord(text.codePointBefore(at)))
+                    && (end == text.length() || !inWord(text.codePointAt(end)))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean inWord(int c) {
+        return Character.isLetterOrDigit(c) || Character.getType(c) == Character.NON_SPACING_MARK;
     }
 
     /** True if the clue is strong enough to take part in a disagreement. */
