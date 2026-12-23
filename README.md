@@ -19,7 +19,7 @@ This is a Software Construction semester project at NUST SEECS.
 7. The verdict locks only when two of the three evidence types agree.
 8. The output is a place plus an evidence report listing the clues behind it.
 
-The full design is in [`docs/architecture.md`](docs/architecture.md).
+The full design is in [`docs/architecture.md`](docs/architecture.md). How well it works so far, including what failed, is in [`docs/results.md`](docs/results.md).
 
 ## Rule language
 
@@ -48,6 +48,8 @@ Example rules are in [`rules/core.rules`](rules/core.rules).
 | `src/main/java/pk/clueless/app` | Entry point and demo screen |
 | `model-server/` | Python server for the vision models |
 | `rules/` | Rule files |
+| `tools/` | Scripts that build the map data and the photo set, and score the system |
+| `scripts/` | Starts the demo |
 
 ## Build
 
@@ -56,6 +58,18 @@ Requires Java 21 and Maven.
 ```
 mvn test
 ```
+
+## Demo
+
+On Windows, with the model server set up ([`model-server/README.md`](model-server/README.md)) and the `data/demo` folder copied in (it is not in git):
+
+```
+powershell -ExecutionPolicy Bypass -File scripts\demo.ps1
+```
+
+It starts the model server and the demo page with six example photos, and works without the internet. What to show is in [`docs/demo-script.md`](docs/demo-script.md).
+
+StreetCLIP, the model behind the province guess, is licensed for non-commercial use only (CC BY-NC 4.0).
 
 ## Working on the repo
 

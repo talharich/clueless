@@ -96,6 +96,12 @@ class MainTest {
     }
 
     @Test
+    void examplesFolderWithoutAListIsReported(@TempDir Path dir) {
+        assertEquals(1, main("serve", "--examples", dir.toString()));
+        assertTrue(err().contains("examples.json"), err());
+    }
+
+    @Test
     void timeoutMustBeAWholeNumberOfSeconds() {
         assertEquals(2, main("run", "--timeout", "soon", "x.jpg"));
         assertTrue(err().contains("--timeout"), err());

@@ -40,13 +40,15 @@ import pk.clueless.verdict.Verdict;
  *       rules fired, notes, warnings and the full evidence report. 400 for an empty body, 413 for
  *       one larger than the limit, 405 for another method, 500 with {"error": ...} if locating
  *       fails.</li>
+ *   <li>{@code GET /api/examples} and {@code GET /examples/NAME}: the example photos to click on, if
+ *       the server was given any (see {@link Examples}), and one such photo. 404 for any other name.</li>
  * </ul>
  * It listens on 127.0.0.1 only, so the photos you try never leave your machine (apart from what
  * the model server itself sends to its sign reader).
  *
  * <h2>Thread safety</h2>
  * Requests are handled on a small fixed pool. The only shared state is final: the locator (which
- * must be thread safe; {@link Clueless} is), the immutable place tree, the JSON mapper (thread
+ * must be thread safe; {@link Clueless} is), the immutable place tree and examples, the JSON mapper (thread
  * safe once configured) and an AtomicInteger for upload ids. Each request's photo file is its own.
  */
 public final class DemoServer implements AutoCloseable {
@@ -64,6 +66,9 @@ public final class DemoServer implements AutoCloseable {
     /** The largest photo accepted unless told otherwise: 15 MB. */
     public static final long DEFAULT_MAX_UPLOAD = 15L * 1024 * 1024;
 
+    /** What the page calls the example photos. */
+    static final String EXAMPLES_LABEL = "examples, not results";
+
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final HttpServer server;
@@ -71,15 +76,29 @@ public final class DemoServer implements AutoCloseable {
     private final Locator locator;
     private final FilePlaceTree places;
     private final long maxUpload;
+    private final Examples examples;
     private final AtomicInteger uploads = new AtomicInteger();
 
     private DemoServer(HttpServer server, ExecutorService pool, Locator locator, FilePlaceTree places,
-                       long maxUpload) {
+                       long maxUpload, Examples examples) {
         this.server = server;
         this.pool = pool;
         this.locator = locator;
         this.places = places;
         this.maxUpload = maxUpload;
+        this.examples = examples;
+    }
+
+    /**
+     * Starts the server with no example photos; see the other {@code start}.
+     *
+     * @throws NullPointerException     if locator or places is null
+     * @throws IllegalArgumentException if port is outside 0..65535 or maxUpload is not positive
+     * @throws IOException              if the port cannot be opened
+     */
+    public static DemoServer start(Locator locator, FilePlaceTree places, int port, long maxUpload)
+            throws IOException {
+        return start(locator, places, port, maxUpload, Examples.none());
     }
 
     /**
@@ -89,13 +108,15 @@ public final class DemoServer implements AutoCloseable {
      * @param places    the place tree, for the centres of the places in an answer; not null
      * @param port      the port on 127.0.0.1; 0 picks a free one
      * @param maxUpload the largest photo accepted, in bytes; positive
+     * @param examples  the example photos the page offers; not null
      * @return the running server; close it to stop it
-     * @throws NullPointerException     if locator or places is null
+     * @throws NullPointerException     if locator, places or examples is null
      * @throws IllegalArgumentException if port is outside 0..65535 or maxUpload is not positive
      * @throws IOException              if the port cannot be opened
      */
-    public static DemoServer start(Locator locator, FilePlaceTree places, int port, long maxUpload)
-            throws IOException {
+    public static DemoServer start(Locator locator, FilePlaceTree places, int port, long maxUpload,
+                                   Examples examples) throws IOException {
+        Objects.requireNonNull(examples, "examples must not be null");
         Objects.requireNonNull(locator, "locator must not be null");
         Objects.requireNonNull(places, "places must not be null");
         if (port < 0 || port > 65535) {
@@ -111,7 +132,7 @@ public final class DemoServer implements AutoCloseable {
             t.setDaemon(true);
             return t;
         });
-        DemoServer s = new DemoServer(http, pool, locator, places, maxUpload);
+        DemoServer s = new DemoServer(http, pool, locator, places, maxUpload, examples);
         http.createContext("/", s::handle);
         http.setExecutor(pool);
         http.start();
@@ -146,6 +167,11 @@ public final class DemoServer implements AutoCloseable {
                 } else {
                     locate(ex);
                 }
+            } else if (path.equals("/api/examples")) {
+                json(ex, 200, Map.of("label", EXAMPLES_LABEL, "examples", examples.all()));
+            } else if (path.startsWith("/examples/") && examples.file(path.substring(10)).isPresent()) {
+                send(ex, 200, path.toLowerCase(java.util.Locale.ROOT).endsWith(".png") ? "image/png" : "image/jpeg",
+                        Files.readAllBytes(examples.file(path.substring(10)).get()));
             } else {
                 json(ex, 404, Map.of("error", "not found: " + path));
             }

@@ -511,6 +511,14 @@ that little, not what it does when every sign is read.
 - **Checking signs against the map was slow:** it asked the place tree for the district of every map
   feature. It now asks once per city, with the same results.
 
+### Demo (23 December 2026)
+
+`scripts/demo.ps1` starts the model server and the demo page with six non-test photos to click on
+(`serve --examples DIR`). They were picked by hand to show different behaviours, so the page calls them
+"examples, not results". Their signs were read beforehand with `gemini-3.1-flash-lite` into
+`data/demo/signs`; the script gives the model server that cache and no API keys, so the demo sends
+nothing out and works offline. Only the map picture needs the internet. `data/demo` is not in git.
+
 ## Still to decide
 
 - [x] Agree the scoring maths above (Talha + Rafay)
