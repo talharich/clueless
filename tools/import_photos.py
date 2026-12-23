@@ -7,7 +7,8 @@ photos/ and one CSV with a header line. Only the file column is needed; the rest
              <code>-<person>, or <code> without this column
   lat, lon   where it was taken; precision says how exactly: gps (or empty), area (rounded), district
   place      where it was taken in words, such as "Gulberg, Lahore"
-  status     when there is this column, only rows starting with "ok" are imported
+  status     when there is this column, only rows starting with "ok" or with the sign-label mark below
+             are imported
 
 Where a photo was taken: the GPS stored in the photo, else lat and lon, else the place text, matched
 against data/places.json and data/towns.json (PlaceNames). Nothing is guessed: a location that is
@@ -21,8 +22,10 @@ Splits: folders listed in data/incoming/development.txt go to train, all others 
 on their own, never in the main numbers, never trained on.
 
 Every photo is copied without any metadata, turned upright, and must pass the ground-level photo check
-(photo_check.py) and the privacy gate (the same score and limit as the Java ModelPrivacyGate). If a
-check cannot be done, nothing is imported. At most photo_split.MAX_PER_UPLOADER photos per person. The
+(photo_check.py) and the privacy gate (the same score and limit as the Java ModelPrivacyGate). A photo
+listed in reviewed_photos.csv passes the ground-level check, but never the privacy gate, on a person's
+word. If a check cannot be done, nothing is imported. At most photo_split.MAX_PER_UPLOADER photos per
+person, not counting sign-label photos. The
 photos are never shown, and the originals in data/incoming/ are never changed. Photo ids come from the
 file's content, so a file name such as "College_Road.jpg" cannot reach the system.
 
@@ -303,11 +306,13 @@ def _split_for(code: str, incoming: Path, manifest: list[dict]) -> str:
     return split
 
 
-def import_folder(folder: Path, data_dir: Path, photos_dir: Path, ground_check, private_score) -> Report:
+def import_folder(folder: Path, data_dir: Path, photos_dir: Path, ground_check, private_score,
+                  allowed: dict[str, str]) -> Report:
     """Imports one folder (see the module comment) and returns every row's outcome.
 
     ground_check(path) gives the reason a stored copy is not a ground-level view of a place, or None;
-    private_score(path) gives its private-home score, 0 to 1. Raises ImportProblem, with nothing
+    private_score(path) gives its private-home score, 0 to 1. allowed (id -> reason, see
+    photo_check.reviewed) lists photos ground_check cannot reject; private_score still can. Raises ImportProblem, with nothing
     imported, if the folder is not usable or a check cannot be done."""
     folder, data_dir, photos_dir = Path(folder), Path(data_dir), Path(photos_dir)
     code = folder.name
@@ -336,7 +341,7 @@ def import_folder(folder: Path, data_dir: Path, photos_dir: Path, ground_check, 
             if "status" in row and status.startswith("leave out"):
                 decide("left out", status)
                 continue
-            if "status" in row and not status.startswith("ok"):
+            if "status" in row and not status.startswith(("ok", SIGN_LABEL_MARK)):
                 decide("not ok yet", status or "no status")
                 continue
             if marked and split == "test":
@@ -370,14 +375,18 @@ def import_folder(folder: Path, data_dir: Path, photos_dir: Path, ground_check, 
                 decide("rejected", "cannot be read as an image")
                 continue
             reason, private = ground_check(path), private_score(path)
-            if reason or not private < PRIVATE_AT:
+            by_hand = allowed.get(entry["id"]) if reason else None
+            if (reason and not by_hand) or not private < PRIVATE_AT:
                 path.unlink()
-                decide("rejected", f"ground-level check: {reason}" if reason
+                decide("rejected", f"ground-level check: {reason}" if reason and not by_hand
                        else f"privacy gate: looks like a private home ({private:.2f})")
                 continue
             have.add(entry["id"])
             author = f"{code}-{person}" if person else code
-            decide("imported", "on the separate sign-label list" if marked else "")
+            notes = ["on the separate sign-label list"] if marked else []
+            if by_hand:
+                notes.append(f"reviewed by hand (ground-level check said {reason}): {by_hand}")
+            decide("imported", "; ".join(notes))
             new.append((entry, {
                 "id": entry["id"], "file": rel, "source": SOURCE, "licence": LICENCE, "author": author, "page_url": "",
                 "captured": "", "split": ps.SIGN_LABEL if marked else split}, {
@@ -391,14 +400,15 @@ def import_folder(folder: Path, data_dir: Path, photos_dir: Path, ground_check, 
             raise
         raise ImportProblem(f"nothing imported, a check could not be done: {e}") from e
 
-    count = Counter(ps.uploader_key(r["author"]) for r in manifest)
+    # sign-label photos are scored apart from the rest, so they take nobody's place under the cap
+    count = Counter(ps.uploader_key(r["author"]) for r in manifest if r["split"] != ps.SIGN_LABEL)
     for entry, photo, where in sorted(new, key=lambda n: ps._stable("cap|" + n[0]["id"])):
         who = ps.uploader_key(photo["author"])
-        if count[who] >= ps.MAX_PER_UPLOADER:
+        if photo["split"] != ps.SIGN_LABEL and count[who] >= ps.MAX_PER_UPLOADER:
             entry.update(decision="over the cap", reason=f"{ps.MAX_PER_UPLOADER} photos of this person are already in")
             (photos_dir / photo["file"]).unlink()
             continue
-        count[who] += 1
+        count[who] += photo["split"] != ps.SIGN_LABEL
         manifest.append(photo)
         truth.append(where)
     listed = {(r["file"] or "").strip() for r in rows}
@@ -495,7 +505,7 @@ def main(argv=None) -> int:
             raise ImportProblem(f"{folder} not found")
         scorer = photo_check.ModelServerScorer(args.model_server)
         report = import_folder(folder, args.data_dir, photos_dir, lambda path: photo_check.check({}, path, scorer),
-                               model_server_private_score(args.model_server))
+                               model_server_private_score(args.model_server), photo_check.reviewed())
     except ImportProblem as e:
         print(e, file=sys.stderr)
         return 1
