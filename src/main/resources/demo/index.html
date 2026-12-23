@@ -1033,8 +1033,13 @@
     // The level in brackets is left out: the steps below already show how deep the search went.
     $("headline").textContent = (cut >= 0 ? d.headline.slice(0, cut) : d.headline).replace(/\s*\((province|city|area|route)\)$/i, "");
     // Nothing agreed, but there is a best guess: name it, saying it is not confirmed. The stamp stays UNKNOWN.
-    const best = d.status === "UNKNOWN" && d.bestGuess && [...d.bestGuess.districts, ...d.bestGuess.provinces][0];
-    if (best) $("headline").textContent = "Probably " + best.place + ", not confirmed";
+    // A district is named only if the signs or the map voted for it (two if they tie, as for code 051); a
+    // car's plate or the look of the photo is not enough. Otherwise it is the province.
+    if (d.status === "UNKNOWN" && d.bestGuess) {
+      const voted = [...d.votes.TEXT, ...d.votes.MAP].map(p => p.place);
+      const named = d.bestGuess.districts.filter(p => voted.includes(p.place)).slice(0, 2);
+      $("headline").textContent = "Probably " + (named.length ? named : d.bestGuess.provinces.slice(0, 1)).map(p => p.place).join(" or ") + ", not confirmed";
+    }
     const agreed = $("agreed"); agreed.replaceChildren();
     if (d.agreeing && d.agreeing.length) {
       agreed.append("Agreed by ");
