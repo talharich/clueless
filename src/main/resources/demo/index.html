@@ -3,118 +3,966 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Clueless works out where in Pakistan a photo was taken, from its signs, its scene and the map.">
+<meta name="theme-color" content="#ecdcb5">
 <title>Clueless: where in Pakistan was this taken?</title>
-<!-- the map is an extra: loaded without holding up the page, so everything else works offline -->
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" media="print" onload="this.media='all'">
-<script async src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='8' fill='%23ecdcb5'/%3E%3Ccircle cx='24' cy='24' r='19' fill='none' stroke='%232a1b0c' stroke-width='2'/%3E%3Cpath d='M24 24 L24 3 L20 20 Z M24 24 L45 24 L28 20 Z M24 24 L24 45 L28 28 Z M24 24 L3 24 L20 28 Z' fill='%232a1b0c'/%3E%3Cpath d='M24 24 L24 3 L28 20 Z' fill='%238f1d14'/%3E%3Cpath d='M24 24 L45 24 L28 28 Z M24 24 L24 45 L20 28 Z M24 24 L3 24 L20 20 Z' fill='%23ecdcb5' stroke='%232a1b0c' stroke-width='1'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- Fonts and the detail map are extras: they load without holding up the page, so without the
+     internet it still works, in system fonts and without the detail map. -->
+<link rel="stylesheet" media="print" onload="this.media=&#39;all&#39;" href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=IM+Fell+English+SC&family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Courier+Prime&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" media="print" onload="this.media=&#39;all&#39;">
+<script async src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" onload="window.dispatchEvent(new Event(&#39;leaflet-ready&#39;))"></script>
 <style>
+  /* An old sea chart: iron-gall ink gone brown on aged parchment, sealing-wax red for
+     the marks the system makes, and faded hand-tinted washes for the three kinds of
+     evidence (sea blue, moss green, ochre). */
   :root {
-    --bg: #f6f7f9; --card: #fff; --ink: #1d2433; --muted: #5f6b7a; --line: #e3e7ed;
-    --accent: #1f6feb; --locked: #1a7f37; --partial: #9a6700; --unknown: #57606a; --refused: #cf222e;
-    --text: #1f6feb; --look: #8250df; --map: #bc4c00;
+    --paper: #ecdcb5; --paper-2: #e2cd9f; --paper-3: #d6bd88; --paper-edge: #a9824a;
+    --ink: #2a1b0c; --ink-2: #553c22; --faint: #6b4f2f; --rule: #c6a774; --rule-2: #a8865a;
+    --red: #8f1d14; --red-wash: rgba(143, 29, 20, .09);
+    --text: #25506b; --look: #43602c; --map: #94601c;
+    --bg: var(--paper); --card: var(--paper); --muted: var(--faint); --line: var(--rule);
+    --accent: var(--ink); --locked: var(--red); --partial: var(--map); --unknown: var(--faint); --refused: var(--red);
+    /* Old chart lettering: IM Fell (English printing of the 1600s) for titles, its small
+       caps for labels, Garamond for reading text, a typewriter face only for the log. */
+    --serif: "IM Fell English", "EB Garamond", Georgia, serif;
+    --sans: "EB Garamond", Georgia, serif;
+    --mono: "IM Fell English SC", "EB Garamond", Georgia, serif;
+    --log: "Courier Prime", "Courier New", monospace;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
-  header { padding: 20px 28px 8px; }
-  h1 { margin: 0; font-size: 22px; }
-  header p { margin: 4px 0 0; color: var(--muted); }
-  main { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 20px; padding: 16px 28px 28px; }
-  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
-  #drop { border: 2px dashed var(--line); border-radius: 10px; padding: 24px; text-align: center; color: var(--muted); cursor: pointer; transition: border-color .15s, background .15s; }
-  #drop.over { border-color: var(--accent); background: #eef4ff; }
-  #drop strong { color: var(--ink); }
-  #preview { display: none; width: 100%; margin-top: 12px; border-radius: 8px; }
-  button { margin-top: 12px; width: 100%; padding: 10px; font: inherit; font-weight: 600; border: 0; border-radius: 8px; background: var(--accent); color: #fff; cursor: pointer; }
-  button:disabled { background: #9db8e8; cursor: default; }
-  .hint { font-size: 13px; color: var(--muted); margin-top: 10px; }
+  [hidden] { display: none !important; }
+  /* Parchment, painted on the root so a separate layer can sit between it and the page.
+     Grain: one small tile of warm noise drawn once on a canvas by the script (--grain), so no
+     filter runs live and nothing large repeats. Stains: a few big soft blots that never tile. */
+  html {
+    min-height: 100%; background-color: var(--paper);
+    background-image:
+      var(--grain, linear-gradient(transparent, transparent)),
+      radial-gradient(ellipse 38% 30% at 16% 20%, rgba(150, 100, 40, .14), transparent 70%),
+      radial-gradient(ellipse 30% 40% at 80% 62%, rgba(150, 100, 40, .12), transparent 70%),
+      radial-gradient(ellipse 28% 22% at 48% 92%, rgba(130, 85, 30, .1), transparent 70%),
+      radial-gradient(ellipse 24% 26% at 94% 10%, rgba(150, 100, 40, .1), transparent 70%);
+    background-size: 256px 256px, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+    background-repeat: repeat, no-repeat, no-repeat, no-repeat, no-repeat;
+  }
+  body {
+    display: flow-root; margin: 0; min-height: 100vh; font: 17px/1.5 var(--sans); color: var(--ink);
+    -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+  }
+  /* The rhumb lines of a portolan chart, 32 bearings from two compass points, on a layer of their
+     own between the parchment and the page. It ignores the pointer, and when motion is allowed the
+     script drifts it a few pixels against the mouse, like a loose tracing laid over the chart. */
+  .rhumbs {
+    position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background:
+      repeating-conic-gradient(from 3.2deg at 80% 28%, rgba(85, 55, 25, .16) 0deg .09deg, transparent .09deg 11.25deg),
+      repeating-conic-gradient(from 7.9deg at 12% 84%, rgba(85, 55, 25, .1) 0deg .09deg, transparent .09deg 11.25deg);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .rhumbs { will-change: transform; transition: transform .7s cubic-bezier(.2, .7, .2, 1); }
+  }
+  /* The edges of the sheet darkened by age: one full-bleed radial wash, fixed to the window.
+     Clicks pass straight through. */
+  body::after {
+    content: ""; position: fixed; inset: 0; z-index: 2000; pointer-events: none;
+    background: radial-gradient(ellipse 75% 70% at 50% 45%, transparent 55%, rgba(110, 70, 25, .16) 82%, rgba(90, 55, 18, .34) 100%);
+    mix-blend-mode: multiply;
+  }
+  a { color: inherit; text-decoration-color: var(--rule-2); text-underline-offset: 3px; }
+  a:hover { text-decoration-color: var(--red); }
+  :focus { outline: none; }
+  :focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
+  #drop:focus-visible { outline: 2px solid var(--red); outline-offset: -10px; }
+  /* The cartouche: compass and name on the left, the chart's particulars on the right. */
+  .titleblock {
+    display: grid; grid-template-columns: auto auto 1fr auto; align-items: end; gap: 32px;
+    margin: 0; padding: 0 0 16px; border-bottom: 4px double var(--ink);
+  }
+  .tb-mark { width: 78px; height: 78px; margin: -6px -20px -6px -6px; color: var(--ink); align-self: center; transform: rotate(-8deg); }
+  h1 { margin: 0; font: italic 400 60px/0.9 var(--serif); letter-spacing: -.01em; }
+  h1::first-letter { color: var(--red); }
+  .tb-sub { margin: 6px 0 0; font: 500 14px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
+  .tb-lede { margin: 0; max-width: 52ch; color: var(--ink-2); font: italic 16px/1.45 var(--sans); }
+  .tb-meta { display: flex; margin: 0; border: 3px double var(--ink); }
+  .tb-meta div { padding: 5px 12px 6px; border-left: 1px solid var(--ink); }
+  .tb-meta div:first-child { border-left: 0; }
+  /* The title block follows the chart: CHART names the fixed place, RULE flashes when it is met. */
+  .tb-meta div { position: relative; }
+  #tb-rule::after { content: ""; position: absolute; inset: 0; background: var(--red); opacity: 0; pointer-events: none; mix-blend-mode: multiply; }
+  #tb-rule.met::after { animation: ruleflash 2.6s ease-out; }
+  @keyframes ruleflash { 12% { opacity: .3; } 100% { opacity: 0; } }
+  .tb-met { color: var(--red); opacity: 0; transition: opacity .4s; }
+  #tb-rule.met .tb-met { opacity: 1; }
+  #tb-chart.fixed { color: var(--red); }
+  .tb-meta dt { font: 500 12.5px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); }
+  .tb-meta dd { margin: 4px 0 0; font: 500 16px/1 var(--mono); white-space: nowrap; }
+  main { display: grid; grid-template-columns: minmax(300px, 400px) 1fr; margin: 0; border-bottom: 4px double var(--ink); }
+  /* The chart's neatline: a 7px band graduated in alternating ink and parchment, like the degree
+     scale round the edge of an engraved chart, between an outer and an inner hairline. */
+  .chart { position: relative; margin: 22px 22px 40px; padding: 30px 34px 18px; }
+  .chart::before, .chart::after { content: ""; position: absolute; pointer-events: none; }
+  .chart::before {
+    inset: 0; border: 1px solid var(--ink);
+    background:
+      repeating-linear-gradient(90deg, var(--ink) 0 16px, transparent 16px 32px) top left / 100% 7px no-repeat,
+      repeating-linear-gradient(90deg, transparent 0 16px, var(--ink) 16px 32px) bottom left / 100% 7px no-repeat,
+      repeating-linear-gradient(180deg, transparent 0 16px, var(--ink) 16px 32px) top left / 7px 100% no-repeat,
+      repeating-linear-gradient(180deg, var(--ink) 0 16px, transparent 16px 32px) top right / 7px 100% no-repeat;
+  }
+  .chart::after { inset: 7px; border: 1px solid var(--ink); }
+  /* The strip under the bottom rule: server status, the privacy note, the scale bar, the colophon. */
+  .strip { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 28px; padding: 12px 2px 4px; font-size: 13.5px; line-height: 1.4; color: var(--ink-2); }
+  .strip p { margin: 0; }
+  .strip-status { display: flex; align-items: center; gap: 8px; white-space: nowrap; font: 14px/1 var(--mono); letter-spacing: .04em; }
+  .srv-dot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--faint); }
+  .srv-dot[data-state="up"] { background: #2f5a2a; border-color: #2f5a2a; }
+  .srv-dot[data-state="down"] { background: var(--red); border-color: var(--red); }
+  .strip-privacy { max-width: 62ch; font-style: italic; }
+  .scalebar { margin: 0; text-align: center; }
+  .scalebar svg { display: block; overflow: visible; }
+  .scalebar figcaption { font: 12.5px/1 var(--mono); letter-spacing: .04em; color: var(--faint); }
+  .scalebar .sb-fill { fill: var(--ink); } .scalebar .sb-hollow { fill: var(--paper); }
+  .scalebar rect { stroke: var(--ink); stroke-width: 1; }
+  .scalebar text { font: 12px var(--mono); fill: var(--ink); text-anchor: middle; }
+  .strip-colophon { text-align: right; font: 13px/1.3 var(--mono); letter-spacing: .05em; color: var(--faint); }
+  .strip-colophon i { font-family: var(--serif); letter-spacing: 0; color: var(--ink-2); }
+  /* Panels are areas of the sheet, divided by ink rules, not floating cards. */
+  .card { padding: 22px 26px 28px; min-width: 0; }
+  .card + .card { border-left: 1px solid var(--ink); }
+  .panel-label { display: flex; align-items: baseline; gap: 10px; margin: 0 0 16px; font: 500 14px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
+  .panel-label .idx { display: inline-grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--ink); border-radius: 50%; box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px var(--ink); font: italic 15px/1 var(--serif); letter-spacing: 0; text-transform: none; color: var(--ink); }
+  /* The photo mount: a page of an old album. The photo is held by four dark paper
+     corners and pasted in a little askew. */
+  #drop {
+    position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    min-height: 220px; padding: 28px; text-align: center; cursor: pointer;
+    background: rgba(120, 80, 30, .07); outline: 1.5px dashed var(--rule-2); outline-offset: -12px;
+    box-shadow: inset 0 0 30px rgba(110, 70, 25, .18); transition: background .15s, outline-color .15s, transform .3s;
+  }
+  #drop:hover { background: rgba(120, 80, 30, .12); }
+  #drop.over { background: var(--red-wash); outline: 1.5px dashed var(--red); }
+  #drop strong { font: italic 400 26px/1.1 var(--serif); color: var(--ink); }
+  .drop-sub { font: 400 16px/1.3 var(--mono); letter-spacing: .04em; color: var(--faint); }
+  .crop { position: absolute; width: 26px; height: 26px; z-index: 1; background: linear-gradient(135deg, #3b2714, #1f140a); opacity: .9; }
+  .crop.tl { top: 6px; left: 6px; clip-path: polygon(0 0, 100% 0, 0 100%); }
+  .crop.tr { top: 6px; right: 6px; clip-path: polygon(0 0, 100% 0, 100% 100%); }
+  .crop.bl { bottom: 6px; left: 6px; clip-path: polygon(0 0, 0 100%, 100% 100%); }
+  .crop.br { bottom: 6px; right: 6px; clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+  #drop.has-photo .crop.tl, #drop.has-photo .crop.tr { top: 12px; } #drop.has-photo .crop.bl, #drop.has-photo .crop.br { bottom: 12px; }
+  #drop.has-photo .crop.tl, #drop.has-photo .crop.bl { left: 12px; } #drop.has-photo .crop.tr, #drop.has-photo .crop.br { right: 12px; }
+  #drop.has-photo { transform: rotate(-.6deg); outline: 0; }
+  #preview { display: none; width: 100%; max-height: 420px; object-fit: contain; }
+  /* The catalogue label, pencilled under the mount in graphite: plate number, file, size. */
+  .caption { display: flex; align-items: baseline; gap: 10px; margin: 10px 2px 0; color: #5a554c; }
+  .plate { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: italic 15px/1.4 var(--sans); letter-spacing: .02em; opacity: .9; }
+  .plate b { font: 400 15px/1 var(--mono); letter-spacing: .06em; font-style: normal; }
+  #cap-size { font: 13.5px/1.4 var(--mono); white-space: nowrap; }
+  .caption .textbtn { border-left: 1px solid var(--rule-2); }
+  /* While the photo is being read, a line of red ink sweeps down it. */
+  #drop.working { pointer-events: none; }
+  #drop.working #preview { filter: saturate(.35) contrast(1.05); transition: filter .4s; }
+  #drop.working::after {
+    content: ""; position: absolute; left: 18px; right: 18px; top: 18px; height: 2px;
+    background: var(--red); box-shadow: 0 0 0 1px rgba(179, 50, 29, .15), 0 -24px 24px -12px rgba(179, 50, 29, .22);
+    animation: sweep 2.6s cubic-bezier(.45, 0, .55, 1) infinite alternate;
+  }
+  @keyframes sweep { to { top: calc(100% - 20px); } }
+  .textbtn { padding: 0 0 0 8px; border: 0; border-left: 1px solid var(--rule-2); background: none; font: 500 14px/1.4 var(--mono); color: var(--red); text-decoration: underline; text-underline-offset: 3px; }
+  .textbtn:hover { color: var(--ink); }
+  .textbtn:disabled { color: var(--faint); text-decoration: none; cursor: default; }
+  .work-note .textbtn { margin-left: 6px; border-left: 0; padding: 0; font-size: 12px; }
+  #drop.has-photo { padding: 18px; min-height: 0; background: var(--paper-3); }
+  #drop.has-photo strong, #drop.has-photo .drop-sub { display: none; }
+  /* The loupe: a glass in a brass rim that follows the pointer over the photo at 2.5x. The script
+     sets the zoomed photo as the first background layer; the brass is the second, showing only
+     under the border. It moves by transform alone and never takes a click. */
+  .loupe {
+    position: absolute; left: 0; top: 0; z-index: 3; width: 160px; height: 160px; border: 6px solid transparent; border-radius: 50%;
+    pointer-events: none; opacity: 0; transition: opacity .15s; will-change: transform, opacity;
+    background-color: var(--paper); background-repeat: no-repeat;
+    background-clip: padding-box, border-box; background-origin: padding-box, border-box;
+    box-shadow: 0 0 0 1px #5b3f12, inset 0 0 0 1px rgba(60, 40, 10, .5), inset 0 0 22px rgba(30, 15, 0, .28), 0 10px 20px -8px rgba(40, 20, 5, .65);
+  }
+  .loupe.on { opacity: 1; }
+  #drop.has-photo.loupe-ready { cursor: zoom-in; }
+  /* Specimen photos to try with one click, as small sepia prints. Hidden while none are configured. */
+  .specimens { margin-top: 14px; }
+  .specimens-label { margin: 0 0 6px; font: 14px/1 var(--mono); letter-spacing: .05em; color: var(--faint); }
+  .specimen-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(40px, 1fr)); gap: 5px; max-width: 100%; }
+  .specimen { display: block; padding: 3px; border: 1px solid var(--rule-2); background: rgba(255, 248, 228, .35); transition: transform .12s; }
+  .specimen.on { border-color: var(--red); box-shadow: 0 0 0 1px var(--red); }
+  .specimen img { display: block; width: 100%; height: 36px; object-fit: cover; filter: sepia(.7) contrast(.95); }
+  .specimen:hover img, .specimen.on img { filter: none; }
+  .specimens-label span { font-style: italic; letter-spacing: 0; }
+  .specimens-note { margin: 5px 0 0; font-size: 12.5px; line-height: 1.35; color: var(--faint); }
+  /* For an example photo, where it was really taken, under the verdict. */
+  .truth { margin: 10px 0 0; padding: 5px 10px; border-left: 3px solid var(--map); background: rgba(148, 96, 28, .08); font-size: 15px; }
+  .specimen:hover { transform: translateY(-1px) rotate(-1deg); }
+  /* Soft paper shadow: the print lifts a little off the album page. */
+  #drop.has-photo #preview { display: block; box-shadow: 0 0 0 1px rgba(60, 40, 15, .25), 0 2px 3px rgba(50, 30, 10, .2), 0 10px 22px -10px rgba(50, 30, 10, .55); }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  /* The one call to action, inked like a wax stamp in the oxblood of the title's C: a pressed inner
+     rule, a lip of darker wax below it. Hover darkens it through an overlay (an opacity change), and
+     a press sinks it by one pixel. */
+  #go {
+    position: relative; isolation: isolate; display: flex; align-items: center; justify-content: space-between;
+    width: 100%; margin-top: 18px; padding: 16px 18px 15px; border: 1px solid #4f0f0a; border-radius: 3px;
+    background: radial-gradient(ellipse 120% 160% at 30% 20%, #a82a1d, var(--red) 55%, #6e140d);
+    color: #f6e7cc; font: 400 18px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase;
+    text-shadow: 0 -1px 0 rgba(0, 0, 0, .35);
+    box-shadow: inset 0 0 0 3px rgba(255, 225, 190, .14), 0 2px 0 #4f0f0a, 0 7px 14px -8px rgba(60, 15, 5, .7);
+    transition: transform .08s;
+  }
+  #go::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: #2e0805; opacity: 0; transition: opacity .15s; }
+  #go::after { content: "\2192"; font-size: 20px; letter-spacing: 0; }
+  #go:hover:not(:disabled)::before { opacity: .32; }
+  #go:active:not(:disabled) { transform: translateY(1px); box-shadow: inset 0 0 0 3px rgba(255, 225, 190, .1), 0 1px 0 #4f0f0a, 0 3px 6px -4px rgba(60, 15, 5, .6); }
+  /* Before a photo is loaded: the same stamp, uninked. A solid double rule in muted oxblood on a faint
+     tint, so it does not read as part of the dashed drop zone above. Padding gives back the wider rule. */
+  #go:disabled { padding: 14px 16px 13px; background: rgba(143, 29, 20, .07); color: #7f3b2c; border: 3px double rgba(127, 59, 44, .55); box-shadow: none; text-shadow: none; cursor: not-allowed; }
+  .hint { margin: 16px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--faint); }
+  kbd { display: inline-block; padding: 0 4px; border: 1px solid var(--rule-2); border-bottom-width: 2px; font: 500 13.5px/1.5 var(--mono); color: var(--ink-2); background: var(--paper); }
   #result { display: none; }
-  .chip { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; color: #fff; letter-spacing: .03em; }
-  .LOCKED { background: var(--locked); } .PARTIAL { background: var(--partial); } .UNKNOWN { background: var(--unknown); } .REFUSED { background: var(--refused); }
-  #headline { font-size: 20px; font-weight: 650; margin: 8px 0 4px; }
-  #path { color: var(--muted); }
-  #map { height: 300px; border-radius: 8px; margin: 14px 0; border: 1px solid var(--line); }
-  #maplink { display: none; margin: 10px 0; }
-  h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 18px 0 6px; }
+  /* Each part of a new verdict is set down in turn; the stamp lands last. */
+  #result.reveal > * { animation: setdown .45s cubic-bezier(.2, .7, .2, 1) both; }
+  #result.reveal > :nth-child(2) { animation-delay: .06s; } #result.reveal > :nth-child(3) { animation-delay: .12s; }
+  #result.reveal > :nth-child(4) { animation-delay: .18s; } #result.reveal > :nth-child(n+5) { animation-delay: .24s; }
+  #detail.reveal > * { animation: setdown .45s .2s cubic-bezier(.2, .7, .2, 1) both; }
+  #result.reveal .chip { animation: stamp .35s .45s cubic-bezier(.3, 1.6, .5, 1) both; }
+  @keyframes setdown { from { opacity: 0; transform: translateY(6px); } }
+  @keyframes stamp { from { opacity: 0; transform: rotate(-30deg) scale(1.5); } }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .001s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; }
+  }
+  .work-head { display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 18px; padding-bottom: 12px; border-bottom: 1px solid var(--ink); }
+  .work-title { font: italic 400 28px/1 var(--serif); }
+  .work-title::after { content: "\2026"; display: inline-block; width: 1ch; overflow: hidden; vertical-align: bottom; animation: dots 1.4s steps(4) infinite; }
+  @keyframes dots { from { width: 0; } to { width: 1.25ch; } }
+  .elapsed { font: 500 22px/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--red); }
+  .work-note { margin: 14px 0 0; font-size: 14px; color: var(--faint); }
+  .work-route { margin: 0 0 4px; max-width: 64ch; font-size: 15px; color: var(--ink-2); }
+  /* The three readers: one row each, kept on the page through every state. The name is a toggle
+     for that reader's layer on the survey map; the body holds the description, then the stages
+     while waiting, then what the reader returned. */
+  .instrument { margin-top: 18px; }
+  .readers { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+  .reader { display: grid; grid-template-columns: 150px 1fr; gap: 16px; padding: 11px 0; border-bottom: 1px solid var(--rule); color: var(--ink-2); }
+  .reader.t-TEXT { --ink-r: var(--text); } .reader.t-LOOK { --ink-r: var(--look); } .reader.t-MAP { --ink-r: var(--map); }
+  .reader-toggle { display: flex; align-items: center; flex-wrap: wrap; gap: 0; align-self: start; padding: 2px 6px 2px 2px; margin: -2px 0 0 -2px;
+    border: 0; background: none; color: var(--ink-r); text-align: left; font: 400 17px/1.6 var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+  .reader-toggle:disabled { cursor: default; }
+  .reader-state { flex-basis: 100%; padding-left: 27px; font: 13.5px/1.2 var(--mono); letter-spacing: .04em; text-transform: none; color: var(--faint); }
+  /* A reader with a tracing on the map reads as a control: dotted underline, an ink swatch that is
+     filled while the tracing is down and hollow once it is lifted, and a tint under the row on hover.
+     A lifted tracing dims the whole row. */
+  .reader-toggle .swatch { display: none; flex: none; width: 11px; height: 11px; margin: 0 9px 0 -2px; border: 1.5px solid currentColor; order: 3; }
+  .reader-toggle .reader-name { order: 2; } .reader-toggle .glyph { order: 1; } .reader-toggle .reader-state { order: 4; }
+  .reader-toggle:not(:disabled) { cursor: pointer; }
+  .reader-toggle:not(:disabled) .swatch { display: inline-block; margin-left: 9px; }
+  .reader-toggle[aria-pressed="true"]:not(:disabled) .swatch { background: currentColor; }
+  .reader-toggle:not(:disabled) .reader-name { text-decoration: underline dotted currentColor; text-decoration-thickness: 1.5px; text-underline-offset: 5px; }
+  .reader:has(.reader-toggle:not(:disabled)):hover { background: color-mix(in srgb, var(--ink-r) 8%, transparent); }
+  .reader.off .reader-toggle .glyph, .reader.off .reader-name { opacity: .4; }
+  .reader.off .reader-body { opacity: .45; }
+  .reader.off .reader-name { text-decoration-style: dashed; }
+  .reader > * { min-width: 0; }
+  .reader-body { color: var(--ink-2); }
+  .reader-body .vpath { color: var(--ink); }
+  .reader-desc { margin: 0; }
+  .reader-rows { list-style: none; margin: 0; padding: 0; }
+  .reader-rows li { display: flex; align-items: baseline; gap: 10px; padding: 2px 0; }
+  .reader-rows .vpath { font-size: 17px; }
+  .reader-rows li > :last-child { min-width: 0; }
+  .reader-rows .vstep { white-space: nowrap; }
+  /* Ledger stamps: a small inked box, slightly askew. Pending ones breathe until the answer comes. */
+  .stamp { flex: none; display: inline-block; min-width: 74px; padding: 2px 6px 1px; border: 1.5px solid currentColor; transform: rotate(-2deg);
+    font: 12.5px/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; text-align: center; }
+  .stamp.pending { color: var(--faint); border-style: dashed; animation: breathe 1.8s ease-in-out infinite; }
+  .stamp.done { color: var(--ink-r); }
+  .stamp.agree { color: var(--red); }
+  .stamp.none { color: var(--faint); }
+  @keyframes breathe { 50% { opacity: .35; } }
+  /* The consensus rings: one per reader, dashed until it returns. A reader that voted is tinted, one
+     that agrees is inked solid, and when two or more agree the centre is pressed into a wax seal. */
+  .instrument-grid { margin-top: 16px; }
+  /* In Column I the rings sit beside their caption, under a thin rule, filling the space below the hint. */
+  .consensus { display: grid; grid-template-columns: 150px 1fr; gap: 16px; align-items: center; margin: 18px 0 0; padding-top: 14px; border-top: 1px solid var(--rule); }
+  .consensus svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .ring .ring-line { fill: none; stroke: currentColor; stroke-width: 1.3; stroke-dasharray: 4 4; }
+  .ring .ring-fill { fill: currentColor; opacity: 0; transition: opacity .5s var(--d, 0s); }
+  .ring.voted .ring-fill { opacity: .13; }
+  .ring.agree .ring-fill { opacity: .2; }
+  .ring.agree .ring-line { stroke-dasharray: none; stroke-width: 2; }
+  .consensus.working .ring { animation: breathe 2.2s ease-in-out infinite; }
+  .consensus.working .ring.t-LOOK { animation-delay: .7s; } .consensus.working .ring.t-MAP { animation-delay: 1.4s; }
+  .ring-tag { font: 15px var(--mono); letter-spacing: .1em; text-transform: uppercase; fill: currentColor; text-anchor: middle; }
+  .slot circle { fill: none; stroke: var(--faint); stroke-width: 1; stroke-dasharray: 2 3; }
+  .slot text { font: italic 15px var(--serif); fill: var(--faint); text-anchor: middle; }
+  .slot { transition: opacity .3s; }
+  .seal { opacity: 0; transform: scale(.25) rotate(-40deg); transform-box: fill-box; transform-origin: center; transition: opacity .25s .7s, transform .55s .7s cubic-bezier(.3, 1.5, .5, 1); }
+  .seal-wax { fill: var(--red); filter: drop-shadow(0 2px 1px rgba(40, 10, 0, .45)); }
+  .seal-rim { fill: none; stroke: rgba(0, 0, 0, .28); stroke-width: 1.5; }
+  .seal-text { font: 9.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; fill: rgba(255, 232, 210, .92); text-anchor: middle; }
+  .consensus.fixed .seal { opacity: 1; transform: scale(1) rotate(-8deg); }
+  .consensus.fixed .slot { opacity: 0; }
+  /* The engraved survey map: a degree-graduated frame, dotted graticule, water-lined coast,
+     provinces in dash-dot boundaries, six cities. Idle it is etched faint under a turning reticle. */
+  .survey { margin: 0; min-width: 0; }
+  /* The survey map takes the height the window leaves below the readers, so at laptop sizes the
+     whole sheet fits on one screen down to the bottom neatline. --map-k is the height of everything
+     else on the page, measured at 1280 to 1920 wide; the compact rules below lower it on short screens. */
+  .findings { --map-k: 662px; }
+  @media (min-width: 1400px) { .findings { --map-k: 640px; } }
+  .survey-svg { display: block; width: auto; max-width: 100%; height: clamp(200px, calc(100vh - var(--map-k)), 560px); margin: 0 auto; }
+  .sv-band-bg { fill: var(--paper); stroke: var(--ink); stroke-width: .8; }
+  .sv-band { fill: var(--ink); }
+  .sv-neat { fill: none; stroke: var(--ink); stroke-width: .9; } .sv-neat.outer { stroke-width: .6; }
+  .sv-deg { font: 12px var(--mono); fill: var(--ink-2); text-anchor: middle; letter-spacing: .04em; }
+  .sv-base, .sv-cities { transition: opacity .6s; }
+  .survey.idle .sv-base, .survey.idle .sv-cities, .survey.working .sv-base, .survey.working .sv-cities { opacity: .5; }
+  .sv-grat { fill: none; stroke: var(--ink-2); stroke-width: .6; stroke-dasharray: 1 4; opacity: .7; }
+  .sv-water use { fill: none; stroke: #3f6577; }
+  .sv-outline { fill: none; stroke: var(--ink); stroke-width: 2.4; }
+  .sv-provinces path { fill: #f0e3c2; stroke: var(--ink-2); stroke-width: .7; stroke-dasharray: 4 1.6 .7 1.6; }
+  .sv-prov { font: 12px var(--mono); letter-spacing: .2em; text-transform: uppercase; fill: var(--ink-2); text-anchor: middle; opacity: .8; }
+  .sv-prov.sm { font-size: 9.5px; letter-spacing: .08em; }
+  .sv-sea { font: italic 16px var(--serif); fill: #3f6577; text-anchor: middle; letter-spacing: .1em; }
+  .sv-nb { font: italic 14px var(--serif); fill: var(--faint); text-anchor: middle; letter-spacing: .06em; }
+  .sv-city { fill: var(--ink); } .sv-city.cap { fill: none; stroke: var(--ink); stroke-width: 1; }
+  .sv-city-label { font: italic 13.5px var(--serif); fill: var(--ink); }
+  .sv-reticle-pos { opacity: .4; transition: opacity .5s; } /* behind the cartography, not across it */
+  .sv-reticle * { fill: none; stroke: var(--red); stroke-width: .8; vector-effect: non-scaling-stroke; }
+  .sv-reticle .thin { stroke-width: .5; stroke-dasharray: 2 3; }
+  .sv-reticle .ticks { stroke-width: 4; stroke-dasharray: .6 5.75; vector-effect: none; }
+  .sv-reticle .north { fill: var(--red); stroke: none; }
+  .sv-reticle { transform-box: fill-box; transform-origin: center; animation: spin 120s linear infinite; }
+  .survey.working .sv-reticle { animation-duration: 24s; }
+  .survey:not(.idle):not(.working) .sv-reticle-pos { opacity: 0; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  /* The readers' tracings on the survey map. Each layer fades in after the last, and a toggle
+     lifts it off and lays it back like a sheet of tracing paper. */
+  .sv-layer { transition: opacity .35s; }
+  .sv-layer.off { opacity: 0; }
+  .sv-layer > * { animation: fadein .6s both; }
+  #lay-LOOK > * { animation-delay: .2s; } #lay-TEXT > * { animation-delay: .45s; } #lay-MAP > * { animation-delay: .7s; } #lay-X > * { animation-delay: 1s; }
+  @keyframes fadein { from { opacity: 0; } }
+  .sv-wash { fill: var(--look); fill-opacity: .22; stroke: var(--look); stroke-width: 1.4; stroke-opacity: .8; }
+  .sv-hatch { fill: url(#hatch-look); stroke: none; }
+  .sv-arc { fill: none; stroke: var(--text); stroke-width: 2.2; stroke-dasharray: 7 5; stroke-linecap: round; }
+  .sv-arc-ring { fill: none; stroke: var(--text); stroke-width: 1.8; }
+  .sv-arc-dot { fill: var(--text); }
+  .sv-pin { fill: var(--map); stroke: #4d300b; stroke-width: .9; }
+  .sv-pin-eye { fill: var(--paper); }
+  .sv-x { fill: var(--red); }
+  .sv-state { font: italic 17px var(--serif); fill: var(--ink-2); text-anchor: end; }
+  .survey-cap { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; max-width: 620px; margin-top: 8px; font: 13px/1.35 var(--mono); letter-spacing: .03em; color: var(--faint); }
+  .venn-cap { margin: 0; font: italic 15px/1.35 var(--sans); color: var(--ink-2); }
+  .venn-cap b { display: block; margin-bottom: 4px; font: 400 15px/1 var(--mono); font-style: normal; letter-spacing: .1em; text-transform: uppercase; color: var(--ink); }
+  .reader-rows li.fresh { animation: setdown .4s cubic-bezier(.2, .7, .2, 1) both; animation-delay: var(--d, 0s); }
+  .idle-lede { margin: 0 0 22px; max-width: 46ch; font: italic 400 22px/1.3 var(--serif); color: var(--ink); }
+  .glyph { display: inline-block; width: 19px; height: 19px; margin-right: 8px; vertical-align: -3px; flex: none; }
+  .idle-rule { margin: 18px 0 0; font-size: 14px; color: var(--ink-2); }
+  .idle-rule em { font: italic 500 17px/1 var(--serif); color: var(--red); }
+  /* The verdict is sealed in wax: a lumpy disc of wax with a pressed ring and the word
+     raised in it. Red for a locked answer, ochre for a partial one, black for a refusal.
+     An unknown verdict gets no seal, only a faded ink ring, since nothing was sealed. */
+  .chip {
+    --wax: var(--red);
+    display: inline-grid; place-items: center; width: 108px; height: 104px; padding: 0 10px;
+    border-radius: 52% 48% 50% 46% / 48% 53% 47% 52%; transform: rotate(-9deg);
+    background:
+      radial-gradient(circle at 34% 30%, rgba(255, 255, 255, .28), transparent 38%),
+      radial-gradient(circle at 50% 50%, transparent 52%, rgba(0, 0, 0, .22) 54%, transparent 57%),
+      radial-gradient(circle at 60% 66%, rgba(0, 0, 0, .25), transparent 60%),
+      var(--wax);
+    box-shadow: 0 2px 0 rgba(0, 0, 0, .25), 0 5px 10px -4px rgba(40, 20, 5, .55), inset 0 0 0 3px rgba(0, 0, 0, .1);
+    font: 400 15px/1 var(--mono); letter-spacing: .08em; text-align: center; color: rgba(255, 235, 215, .9);
+    text-shadow: 0 -1px 0 rgba(0, 0, 0, .45), 0 1px 0 rgba(255, 255, 255, .18);
+  }
+  .chip.LOCKED { --wax: #8f1d14; } .chip.PARTIAL { --wax: #8a5a16; } .chip.REFUSED { --wax: #231710; }
+  .chip.UNKNOWN { background: none; box-shadow: none; border: 2px dashed var(--faint); color: var(--faint); text-shadow: none; }
+  .verdict-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--ink); }
+  .verdict-head .chip { flex: none; margin: -4px 4px 0 0; }
+  #headline { margin: 0; font: 400 40px/1.08 var(--serif); letter-spacing: -.015em; text-wrap: balance; }
+  .agreed { margin: 10px 0 0; font: 400 15px/1.4 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+  .agreed b { font-weight: 600; }
+  /* A refused photo was never read, so there is no zoom, no vote and no clue to show. */
+  .findings[data-status="REFUSED"] .descent, .findings[data-status="REFUSED"] .evidence { display: none; }
+  .findings[data-status="REFUSED"] .verdict-head { border-bottom: 0; }
+  .findings[data-status="REFUSED"] #headline { color: var(--red); }
+  .meaning { margin: 10px 0 0; max-width: 60ch; font-size: 14px; color: var(--ink-2); }
+  /* The zoom from country to area, one step per column, each a little further down the sheet. */
+  .descent { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--rule); }
+  .descent li { position: relative; padding: 14px 16px 14px 0; }
+  .descent li + li { padding-left: 16px; border-left: 2px dotted var(--rule-2); }
+  .descent li:nth-child(2) { margin-top: 8px; } .descent li:nth-child(3) { margin-top: 16px; } .descent li:nth-child(4) { margin-top: 24px; }
+  .descent .lv { display: block; font: 500 13px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); }
+  .descent .pl { display: block; margin: 6px 0 8px; font: 500 21px/1.1 var(--serif); overflow-wrap: anywhere; }
+  .descent li:last-child .pl { color: var(--red); }
+  .descent li:last-child .pl::after { content: "\2715"; margin-left: 8px; font: 600 18px/1 var(--sans); vertical-align: 2px; }
+  .descent .sh { display: flex; align-items: center; gap: 8px; font: 400 14px/1 var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .descent .sh i { flex: 1; max-width: 90px; height: 3px; background: linear-gradient(90deg, var(--ink) var(--w), var(--rule) var(--w)); }
+  #map { height: 360px; margin: 0; border: 4px double var(--ink); background: var(--paper-2); font-family: var(--sans); }
+  /* Tiles aged to sepia and multiplied into the parchment, so the map reads as part of the chart and the red ink stands out. */
+  #map .leaflet-tile-pane { filter: grayscale(1) sepia(.85) saturate(1.25) contrast(.88) brightness(1.02); mix-blend-mode: multiply; opacity: .9; }
+  #map .leaflet-control-attribution { background: rgba(236, 220, 181, .9); font: 13px var(--mono); color: var(--ink-2); }
+  #map .leaflet-bar { border: 1px solid var(--ink); border-radius: 0; box-shadow: none; }
+  #map .leaflet-bar a { border-radius: 0 !important; background: var(--paper); color: var(--ink); border-color: var(--ink); font: 500 16px/26px var(--mono); }
+  #map .leaflet-bar a:hover { background: var(--paper-3); }
+  .fix { color: var(--red); filter: drop-shadow(0 0 1.5px var(--paper)) drop-shadow(0 0 1px var(--paper)); }
+  .fix svg { display: block; width: 44px; height: 44px; transform: rotate(4deg); }
+  .mapfig { margin: 22px 0 0; }
+  .coords { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0 0; font: 400 14.5px/1.4 var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .coords a { color: var(--ink); white-space: nowrap; }
+  /* Section headings inside the findings are numbered with a section mark and Roman numerals, and ruled across the panel. */
+  .findings { counter-reset: sec; }
+  #detail h2 { display: flex; align-items: center; gap: 12px; margin: 34px 0 14px; font: 500 14px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink); }
+  #detail h2::before { counter-increment: sec; content: "\00a7\2009" counter(sec, upper-roman); color: var(--red); }
+  #detail h2::after { content: ""; flex: 1; height: 1px; background: var(--ink); }
   table { border-collapse: collapse; width: 100%; }
-  td { padding: 6px 8px; border-top: 1px solid var(--line); vertical-align: top; }
-  td:first-child { width: 70px; font-weight: 700; }
+  td { padding: 10px 8px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  td:first-child { width: 72px; padding-left: 0; font: 600 14.5px/1.9 var(--mono); letter-spacing: .1em; }
+  .vpath { font-family: var(--serif); font-size: 18px; line-height: 1.3; }
+  .vpath.muted { font: italic 15px/1.5 var(--serif); }
+  .vstep small { margin-left: 5px; font: 400 13.5px/1 var(--mono); color: var(--faint); vertical-align: 2px; }
+  .vsep { margin: 0 10px; color: var(--rule-2); }
+  .vor { margin: 0 7px; font: italic 15px var(--sans); color: var(--faint); }
+  .clue .kind { display: block; font: 400 13.5px/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
+  .clue .val { font: 400 17px/1.35 var(--serif); }
+  .clue q { quotes: "\201C" "\201D"; }
+  .clue .to { margin: 0 8px; color: var(--faint); font-family: var(--sans); }
+  .clue .place { font-style: italic; }
+  /* The best guess is set in pencil grey and dashed, so it never reads as an answer. */
+  .guess-note { margin: 0 0 8px; font-style: italic; color: var(--ink-2); }
+  .guess { display: grid; grid-template-columns: 110px 1fr; gap: 6px 14px; margin: 0; padding: 10px 14px; border: 1px dashed var(--rule-2); }
+  .guess dt { font: 15px/1.5 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+  .guess dd { margin: 0; font: 18px/1.4 var(--serif); color: #4f4a40; }
+  .notes { list-style: none; margin: 0; padding: 0; max-width: 64ch; }
+  .notes li { position: relative; margin: 0 0 6px; padding-left: 22px; font: 400 18px/1.4 var(--serif); }
+  .notes li::before { content: "\2014"; position: absolute; left: 0; color: var(--red); }
+  .margin-notes { list-style: none; margin: 0; padding: 0; }
+  .margin-notes li { margin: 0 0 8px; padding: 6px 0 6px 14px; border-left: 2px solid var(--red); font: italic 400 16px/1.4 var(--serif); color: var(--ink-2); }
+  .margin-notes li::first-letter { text-transform: uppercase; }
+  .ledger { list-style: none; margin: 0; padding: 0; counter-reset: r; font: 400 14px/1.6 var(--log); }
+  .ledger li { counter-increment: r; display: grid; grid-template-columns: 40px 1fr; padding: 7px 0; border-bottom: 1px dotted var(--rule-2); }
+  .ledger li::before { content: "R" counter(r, decimal-leading-zero); color: var(--faint); }
+  .ledger .kw { font-weight: 600; color: var(--red); }
+  .ledger .act { font-weight: 600; color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule-2); text-underline-offset: 3px; }
+  .age { display: inline-block; margin-left: 10px; padding: 1px 6px; border: 1px solid var(--rule-2); font: 400 13.5px/1.5 var(--mono); color: var(--ink-2); vertical-align: 2px; }
+  .age.old { border-color: var(--red); color: var(--red); }
+  .gauge { width: 150px; white-space: nowrap; text-align: right; vertical-align: middle; }
+  .gauge i { display: inline-block; width: 4px; height: 13px; margin-left: 3px; background: var(--rule); vertical-align: middle; }
+  .gauge i.f { background: currentColor; }
+  .gauge small { display: inline-block; width: 34px; font: 400 13.5px/1 var(--mono); color: var(--ink-2); vertical-align: middle; }
   .t-TEXT { color: var(--text); } .t-LOOK { color: var(--look); } .t-MAP { color: var(--map); }
-  ul { margin: 0; padding-left: 18px; }
-  li { margin: 3px 0; }
   .muted { color: var(--muted); }
-  .bar { display: inline-block; height: 6px; border-radius: 3px; background: currentColor; opacity: .55; vertical-align: middle; margin-left: 6px; }
-  details { margin-top: 14px; }
-  pre { white-space: pre-wrap; background: #f6f8fa; border-radius: 8px; padding: 10px; font-size: 12.5px; }
-  #error { display: none; color: var(--refused); margin-top: 10px; }
-  #examples { display: none; margin: 16px 28px 0; }
-  #examples h2 { margin-top: 0; }
-  #examples ul { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
-  #examples button { margin: 0; padding: 6px; background: #fff; color: var(--ink); border: 1px solid var(--line); text-align: left; font-size: 13px; height: 100%; }
-  #examples button:hover, #examples button.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-  #examples img { display: block; width: 100%; height: 100px; object-fit: cover; border-radius: 5px; margin-bottom: 6px; }
-  #examples small { display: block; font-weight: 400; color: var(--muted); }
-  #truth { display: none; margin-top: 6px; padding: 6px 10px; border-left: 3px solid var(--accent); background: #eef4ff; }
-  footer { padding: 0 28px 24px; color: var(--muted); font-size: 12.5px; }
+  .printout { margin-top: 34px; border-top: 1px solid var(--ink); }
+  .printout summary { display: flex; align-items: center; gap: 10px; padding: 12px 0; cursor: pointer; list-style: none; font: 500 14px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; }
+  .printout summary::-webkit-details-marker { display: none; }
+  .printout summary::before { content: "+"; display: inline-grid; place-items: center; width: 18px; height: 18px; border: 1px solid var(--ink); font-size: 13px; letter-spacing: 0; }
+  .printout[open] summary::before { content: "\2212"; }
+  .printout-bar { display: flex; justify-content: flex-end; margin-bottom: 6px; }
+  .printout-bar .textbtn + .textbtn { margin-left: 8px; border-left: 1px solid var(--rule-2); }
+  .printout-bar .textbtn:first-child { border-left: 0; }
+  /* The report as a page of a ship's log: ruled brown lines and a red margin rule. */
+  pre {
+    margin: 0; padding: 14px 18px 14px 58px; white-space: pre-wrap; font: 400 12.5px/24px var(--log); color: var(--ink);
+    background:
+      linear-gradient(90deg, transparent 40px, rgba(143, 29, 20, .45) 40px 41px, transparent 41px 44px, rgba(143, 29, 20, .45) 44px 45px, transparent 45px),
+      repeating-linear-gradient(transparent 0 23px, rgba(85, 55, 25, .28) 23px 24px),
+      rgba(255, 248, 228, .35);
+    border: 1px solid var(--rule-2); background-position: 0 0, 0 14px, 0 0;
+  }
+  #error {
+    display: none; margin-top: 14px; padding: 10px 12px 10px 14px; border-left: 3px solid var(--red);
+    background: var(--red-wash); color: var(--ink); font-size: 13.5px;
+  }
+  #error::before { content: "Correction"; display: block; margin-bottom: 3px; font: 600 13px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--red); }
+  /* Printing a verdict: white paper, no grid, no controls, the full report open. */
+  @media print {
+    html, body { background: #fff; }
+    body::after, .rhumbs, .loupe, #survey-hint, .reader-state, #work-note, .specimens, .sv-reticle-pos { display: none !important; }
+    #go, .hint, #error, #clear, .printout-bar, .leaflet-control-container, #working, #idle { display: none !important; }
+    main { grid-template-columns: 240px 1fr; }
+    .card { padding: 14px 16px; }
+    #result.reveal > *, #result.reveal .chip { animation: none !important; }
+    .printout summary::before { display: none; }
+    .printout > *:not(summary) { display: block !important; }
+    h2, .verdict-head, .mapfig, tr { break-inside: avoid; }
+  }
+  /* Laptop screens (up to 960 tall): tighter margins, a smaller drop zone and rings, closer
+     rows, and no idle lede (the title block says the same), so the map keeps a useful height. */
+  @media (max-height: 960px) and (min-width: 861px) {
+    .findings { --map-k: 428px; }
+    .chart { margin: 10px 14px 14px; padding: 18px 26px 8px; }
+    .titleblock { padding-bottom: 10px; gap: 24px; }
+    h1 { font-size: 46px; } .tb-mark { width: 60px; height: 60px; } .tb-lede { font-size: 15px; }
+    .card { padding: 14px 22px 14px; }
+    .panel-label { margin-bottom: 10px; }
+    #drop { min-height: 120px; padding: 14px; }
+    #drop.has-photo #preview { max-height: 240px; }
+    #go { margin-top: 12px; }
+    .specimens { margin-top: 10px; } .specimens-note { display: none; } /* the label keeps it as a tooltip */
+    .hint { margin-top: 10px; font-size: 12px; }
+    .consensus { grid-template-columns: 92px 1fr; margin-top: 10px; padding-top: 10px; }
+    #idle .idle-lede { display: none; }
+    .instrument { margin-top: 4px; }
+    .reader { padding: 6px 0; } .reader-desc { font-size: 15.5px; line-height: 1.35; }
+    .idle-rule { margin-top: 8px; }
+    .instrument-grid { margin-top: 8px; }
+    .strip { padding: 8px 2px 0; }
+  }
+  /* Narrow screens. Kept last so these rules win over the ones above. */
+  @media (max-width: 860px) {
+    main { grid-template-columns: 1fr; }
+    .card + .card { border-left: 0; border-top: 1px solid var(--ink); }
+  }
+  @media (max-width: 1100px) {
+    .titleblock { grid-template-columns: auto 1fr auto; }
+    .tb-lede { grid-column: 1 / -1; grid-row: 2; }
+  }
+  @media (max-width: 640px) {
+    .chart { margin: 10px 8px 24px; padding: 20px 14px 14px; }
+    .strip { grid-template-columns: 1fr; gap: 12px; } .strip-colophon { text-align: left; }
+    .titleblock { grid-template-columns: auto 1fr; gap: 16px; }
+    .tb-meta { grid-column: 1 / -1; }
+    .tb-meta div { flex: 1; }
+    h1 { font-size: 38px; }
+    .card { padding: 18px 4px 24px; }
+    #headline { font-size: 30px; }
+    .verdict-head { flex-direction: column-reverse; gap: 12px; }
+    .descent { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
+    .descent li, .descent li + li { margin-top: 0 !important; padding: 10px 10px 10px 0; border-left: 0; border-top: 1px solid var(--rule); }
+    .gauge { width: 64px; } .gauge i { display: none; } .gauge small { width: auto; }
+    #map { height: 260px; }
+    .coords { flex-direction: column; gap: 4px; }
+    .reader { grid-template-columns: 1fr; gap: 4px; }
+    .consensus { grid-template-columns: 130px 1fr; }
+    .survey-svg { width: 100%; height: auto; max-width: 560px; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <h1>Clueless</h1>
-  <p>Drop a photo taken in Pakistan. It reads the signs, looks at the scene and checks the map, and only names a place when two kinds of evidence agree.</p>
+<div class="rhumbs" aria-hidden="true"></div>
+<!-- Survey glyphs for the three readers, drawn in each reader's ink (currentColor):
+     a quill for TEXT, an eye over terrain contours for LOOK, a surveyor's pin for MAP. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="g-TEXT" viewBox="0 0 20 20"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M17.2 2.3C10.6 3 6.6 7.6 5.4 14.2l-.9 3.4 2.6-2.7c6.2-.9 9.9-5.6 10.1-12.6z"/><path d="M5.9 16.1 12.8 7.2" stroke-width="1"/><path d="M2.5 18.2h6" stroke-width="1.1"/></g></symbol>
+  <symbol id="g-LOOK" viewBox="0 0 20 20"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M2.2 7.5S5 3.2 10 3.2s7.8 4.3 7.8 4.3S15 11.8 10 11.8 2.2 7.5 2.2 7.5z"/><circle cx="10" cy="7.5" r="2" fill="currentColor" stroke="none"/>
+    <path d="M2 15.2c2.3-1.8 4.2-2 6.3-.7s4.3 1.5 6.5-.4c1-.8 2-1.1 3.2-1.1" stroke-width="1.1"/><path d="M3.8 18.2c1.9-1 3.6-1 5.4 0s3.8 1 5.7-.2" stroke-width=".9"/></g></symbol>
+  <symbol id="g-MAP" viewBox="0 0 20 20"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 18.6s-5.6-5.7-5.6-9.6a5.6 5.6 0 0 1 11.2 0c0 3.9-5.6 9.6-5.6 9.6z"/><circle cx="10" cy="9" r="2.1"/><path d="M10 4.6v1.6M10 11.8v1.6M5.6 9h1.6M12.8 9h1.6" stroke-width="1"/></g></symbol>
+</svg>
+<div class="chart">
+<header class="titleblock">
+  <!-- A compass rose: 32 ticks on the ring, the four winds as long half-inked points, the
+       four half-winds shorter behind them, and north tipped in red. -->
+  <svg class="tb-mark" viewBox="0 0 100 100" aria-hidden="true">
+    <defs>
+      <g id="wind"><path d="M50 50 L50 5 L44.5 44.5 Z" fill="currentColor"/><path d="M50 50 L50 5 L55.5 44.5 Z" fill="var(--paper)" stroke="currentColor" stroke-width="1"/></g>
+      <g id="half"><path d="M50 50 L50 20 L46.5 46.5 Z" fill="currentColor"/><path d="M50 50 L50 20 L53.5 46.5 Z" fill="var(--paper)" stroke="currentColor" stroke-width=".8"/></g>
+    </defs>
+    <circle cx="50" cy="50" r="41" fill="none" stroke="currentColor" stroke-width="1"/>
+    <circle cx="50" cy="50" r="37" fill="none" stroke="currentColor" stroke-width=".6"/>
+    <circle cx="50" cy="50" r="39" fill="none" stroke="currentColor" stroke-width="4" stroke-dasharray=".7 6.96"/>
+    <use href="#half" transform="rotate(45 50 50)"/><use href="#half" transform="rotate(135 50 50)"/>
+    <use href="#half" transform="rotate(225 50 50)"/><use href="#half" transform="rotate(315 50 50)"/>
+    <use href="#wind" transform="rotate(90 50 50)"/><use href="#wind" transform="rotate(180 50 50)"/><use href="#wind" transform="rotate(270 50 50)"/>
+    <use href="#wind"/>
+    <path d="M50 50 L50 5 L44.5 44.5 Z" fill="var(--red)"/>
+    <circle cx="50" cy="50" r="3" fill="var(--paper)" stroke="currentColor" stroke-width="1"/>
+  </svg>
+  <div class="tb-name">
+    <h1>Clueless</h1>
+    <p class="tb-sub">Where in Pakistan was this taken?</p>
+  </div>
+  <p class="tb-lede">Give it one photo. It reads the signs, looks at the scene and checks the map, and only names a place when two of the three kinds of evidence agree.</p>
+  <dl class="tb-meta">
+    <div><dt>Chart</dt><dd id="tb-chart" aria-live="polite">Pakistan</dd></div>
+    <div id="tb-rule"><dt>Rule</dt><dd>two of three<span class="tb-met" aria-hidden="true"> &#10003;</span></dd></div>
+    <div><dt>Datum</dt><dd>WGS 84</dd></div>
+  </dl>
 </header>
-<section class="card" id="examples">
-  <h2>Example photos: <span id="exLabel"></span></h2>
-  <p class="hint">Picked by hand to show different behaviours. They say nothing about how often Clueless is right.</p>
-  <ul id="exList"></ul>
-</section>
 <main>
-  <section class="card">
+  <section class="card" aria-labelledby="intake-label">
+    <h2 class="panel-label" id="intake-label"><span class="idx">I</span>The photograph</h2>
     <div id="drop" tabindex="0" role="button" aria-label="Choose a photo">
-      <strong>Drop a photo here</strong><br>or click to choose (JPEG or PNG)
+      <i class="crop tl"></i><i class="crop tr"></i><i class="crop bl"></i><i class="crop br"></i>
+      <strong>Drop a photo here</strong>
+      <span class="drop-sub">or click to choose, or paste<br>JPEG or PNG</span>
+      <img id="preview" alt="The photo you chose">
+      <div id="loupe" class="loupe" aria-hidden="true"></div>
       <input id="file" type="file" accept="image/jpeg,image/png" hidden>
     </div>
-    <img id="preview" alt="The photo you chose">
+    <p id="caption" class="caption" hidden><span class="plate"><b id="cap-plate">Plate I</b> &middot; <span id="cap-name"></span><span id="cap-dims"></span></span><span id="cap-size"></span><button id="clear" class="textbtn" type="button">Remove</button></p>
     <button id="go" disabled>Where was this taken?</button>
-    <div id="error"></div>
-    <p class="hint">Takes up to a minute: the sign reader and the scene model run on the model server.</p>
+    <div id="specimens" class="specimens" hidden><p class="specimens-label" title="Picked by hand to show different behaviours. They say nothing about how often Clueless is right.">Or try an example <span id="ex-label"></span></p><div id="specimen-row" class="specimen-row"></div>
+      <p class="specimens-note">Picked by hand to show different behaviours. They say nothing about how often Clueless is right.</p></div>
+    <div id="error" role="alert"></div>
+    <p class="hint">Takes up to a minute: the sign reader and the scene model run on the model server. <kbd>Ctrl</kbd>&thinsp;+&thinsp;<kbd>Enter</kbd> starts it from the keyboard. Hover over the photo to read small signs through the loupe.</p>
+    <figure id="consensus" class="consensus">
+      <svg id="venn" viewBox="0 0 220 222" role="img" aria-labelledby="venn-title"><title id="venn-title">Which readers agree</title>
+        <g class="ring t-TEXT" data-type="TEXT"><circle class="ring-fill" cx="84" cy="88" r="54"/><circle class="ring-line" cx="84" cy="88" r="54"/></g><g class="ring t-LOOK" data-type="LOOK"><circle class="ring-fill" cx="136" cy="88" r="54"/><circle class="ring-line" cx="136" cy="88" r="54"/></g><g class="ring t-MAP" data-type="MAP"><circle class="ring-fill" cx="110" cy="133" r="54"/><circle class="ring-line" cx="110" cy="133" r="54"/></g>
+        <text class="ring-tag t-TEXT" x="40" y="22">Text</text><text class="ring-tag t-LOOK" x="180" y="22">Look</text><text class="ring-tag t-MAP" x="110" y="216">Map</text>
+        <g class="slot" transform="translate(110 103)"><circle r="17"/><text y="5">?</text></g>
+        <g transform="translate(110 103)"><g class="seal">
+          <path class="seal-wax" d="M32.3 0.0L32.4 5.1L29.5 9.6L28.3 14.4L25.7 18.7L21.5 21.5L17.4 24.0L13.1 25.7L9.5 29.1L5.3 33.3L0.0 32.6L-4.8 30.4L-9.6 29.5L-13.8 27.0L-17.8 24.5L-21.2 21.2L-23.8 17.3L-28.8 14.7L-32.4 10.5L-31.2 4.9L-30.2 0.0L-29.4 -4.7L-28.4 -9.2L-27.7 -14.1L-24.6 -17.9L-21.6 -21.6L-19.6 -27.0L-15.0 -29.5L-9.4 -29.0L-4.6 -29.1L-0.0 -29.0L4.8 -30.3L10.0 -30.6L14.0 -27.5L18.5 -25.5L23.4 -23.4L25.5 -18.5L26.5 -13.5L27.4 -8.9L28.9 -4.6Z"/><circle class="seal-rim" r="24"/>
+          <text class="seal-text" y="-2" id="seal-l1">Location</text><text class="seal-text" y="10" id="seal-l2">Fixed</text>
+        </g></g>
+      </svg>
+      <figcaption class="venn-cap"><b>Consensus</b><span id="venn-cap">Two rings must meet on one place before it is named.</span></figcaption>
+    </figure>
   </section>
-  <section class="card" id="result" aria-live="polite">
-    <span id="status" class="chip"></span>
-    <div id="headline"></div>
-    <div id="path"></div>
-    <div id="truth"></div>
-    <div id="map"></div>
-    <a id="maplink" target="_blank" rel="noopener">Open this place on OpenStreetMap</a>
-    <div id="guessBox"><h2>Best guess, not confirmed</h2><p class="hint">The vote did not agree on a place; these are only the most likely places from the evidence.</p><div id="guess"></div></div>
-    <h2>Votes</h2>
-    <table id="votes"></table>
+  <section class="card findings" id="findings" aria-labelledby="findings-label">
+  <h2 class="panel-label" id="findings-label"><span class="idx">II</span>The findings</h2>
+  <div id="idle">
+    <p class="idle-lede">Nothing charted yet. Three independent readers will look at your photo, each marking the chart in its own ink.</p>
+  </div>
+  <div id="working" hidden>
+    <p class="work-head"><span class="work-title">Reading the photo</span><span id="elapsed" class="elapsed">00:00</span></p>
+    <p class="work-route">First the privacy gate, then the three readers side by side, then the rule engine, the zoom from province to area and the map check.</p>
+  </div>
+  <div id="result" aria-live="polite">
+    <div class="verdict-head">
+      <div>
+        <h3 id="headline"></h3>
+        <p id="agreed" class="agreed"></p>
+        <p id="meaning" class="meaning"></p>
+        <p id="truth" class="truth" hidden></p>
+      </div>
+      <span id="status" class="chip"></span>
+    </div>
+    <ol id="path" class="descent" aria-label="How far the search zoomed in"></ol>
+  </div>
+  <div id="instrument" class="instrument">
+    <ol class="readers" aria-label="The three readers">
+      <li class="reader t-TEXT" data-type="TEXT">
+        <button type="button" class="reader-toggle" aria-pressed="true" aria-controls="lay-TEXT" disabled>
+          <svg class="glyph" aria-hidden="true"><use href="#g-TEXT"/></svg><span class="swatch" aria-hidden="true"></span><span class="reader-name">Text</span><span class="reader-state"></span>
+        </button>
+        <div class="reader-body">
+          <p class="reader-desc">Words on signs, phone area codes, the electricity company on a billboard, the script it is written in.</p>
+          <ol class="reader-rows" hidden></ol>
+        </div>
+      </li>
+      <li class="reader t-LOOK" data-type="LOOK">
+        <button type="button" class="reader-toggle" aria-pressed="true" aria-controls="lay-LOOK" disabled>
+          <svg class="glyph" aria-hidden="true"><use href="#g-LOOK"/></svg><span class="swatch" aria-hidden="true"></span><span class="reader-name">Look</span><span class="reader-state"></span>
+        </button>
+        <div class="reader-body">
+          <p class="reader-desc">What the scene looks like: terrain, plants, buildings, the kind of street.</p>
+          <ol class="reader-rows" hidden></ol>
+        </div>
+      </li>
+      <li class="reader t-MAP" data-type="MAP">
+        <button type="button" class="reader-toggle" aria-pressed="true" aria-controls="lay-MAP" disabled>
+          <svg class="glyph" aria-hidden="true"><use href="#g-MAP"/></svg><span class="swatch" aria-hidden="true"></span><span class="reader-name">Map</span><span class="reader-state"></span>
+        </button>
+        <div class="reader-body">
+          <p class="reader-desc">Names from the photo checked against OpenStreetMap, place by place.</p>
+          <ol class="reader-rows" hidden></ol>
+        </div>
+      </li>
+    </ol>
+    <p id="readers-note" class="idle-rule">A place is only named when <em>two of the three</em> agree on it. One loud clue is not enough.</p>
+    <p id="work-note" class="work-note" hidden>The server answers once, when every stage is done, so each row is stamped only when that answer arrives. Nothing is shown before it is real.
+      <button id="stop" class="textbtn" type="button">Stop waiting</button> <kbd>Esc</kbd></p>
+    <div class="instrument-grid">
+      <figure id="survey-fig" class="survey idle">
+        <!-- Province and territory outlines: geoBoundaries gbOpen PAK ADM1 (public domain),
+             projected equirectangular about 30.25°N on WGS 84 and simplified to about 900 points. -->
+        <svg id="survey" class="survey-svg" viewBox="0 0 534 518" role="img" aria-labelledby="survey-title survey-desc">
+        <title id="survey-title">Survey map of Pakistan</title>
+        <desc id="survey-desc">Provinces and territories of Pakistan with six cities marked. After a photo is located, each reader's vote is drawn on it in that reader's ink.</desc>
+        <defs><path id="pk-all" d="M194.4 426.6L198.5 425.3L199.0 424.4L202.1 423.8L203.1 420.3L206.3 416.8L208.1 410.5L211.0 407.9L211.5 406.3L214.3 402.4L214.4 393.2L208.6 382.3L207.0 376.1L207.7 366.8L208.4 364.8L207.7 356.9L208.5 355.3L208.6 351.1L213.5 343.6L214.5 339.0L218.2 339.2L220.4 338.1L224.2 338.2L224.8 336.8L228.0 335.7L229.2 333.9L235.9 328.4L239.6 327.3L240.6 324.3L242.1 323.0L264.7 321.6L263.1 318.3L265.5 317.1L267.0 313.4L268.7 312.0L267.0 309.3L267.3 308.1L272.4 302.0L274.1 297.2L273.3 295.9L271.5 295.7L270.9 292.8L269.1 291.8L269.7 286.0L270.7 284.3L273.5 283.1L276.9 277.3L277.8 273.7L278.9 273.2L279.1 269.9L280.9 267.8L280.7 266.5L278.5 264.7L281.9 257.1L281.4 253.6L284.6 251.3L286.1 248.2L286.7 231.7L285.7 231.2L283.0 232.5L281.9 234.4L281.3 234.1L280.9 231.1L279.1 230.5L278.8 229.5L279.5 228.6L279.6 226.1L278.8 222.7L279.8 220.2L277.8 219.6L277.6 216.9L276.2 216.5L276.8 214.5L275.3 213.7L272.4 214.4L271.7 216.3L269.3 218.1L264.2 218.2L263.1 216.6L261.3 216.5L254.9 224.1L251.6 225.6L249.2 225.5L243.6 219.1L241.6 219.2L240.0 221.0L237.0 221.0L233.1 218.8L232.0 219.8L231.7 221.7L229.0 224.3L225.2 224.7L222.3 227.7L217.4 228.0L218.6 231.3L223.1 231.6L223.5 233.3L223.0 233.9L218.2 236.0L213.2 237.0L206.2 236.8L204.3 236.0L204.3 233.9L202.2 234.0L196.0 238.0L195.5 240.6L192.2 244.2L190.2 244.7L188.3 245.3L187.0 247.4L184.6 256.6L186.0 260.0L185.9 265.8L183.3 271.6L186.3 274.6L186.3 275.6L184.5 277.6L182.5 278.4L154.1 286.8L144.8 285.6L136.0 286.6L127.7 290.9L123.0 289.3L115.4 288.4L86.0 291.3L81.0 289.2L43.8 278.2L45.3 281.1L54.9 291.5L56.5 297.9L59.7 300.7L63.3 309.1L67.4 313.9L72.5 317.9L84.5 321.0L89.3 326.3L93.9 326.0L94.0 330.5L93.1 334.6L94.6 339.3L95.2 345.9L95.1 349.4L93.7 352.3L93.7 355.4L96.2 356.6L98.5 356.7L104.4 355.1L106.9 356.6L107.6 358.9L105.6 360.5L105.3 366.7L104.6 366.9L103.5 374.1L95.2 373.6L90.6 375.5L84.5 375.8L80.1 378.9L79.5 382.5L78.0 385.7L76.6 385.6L76.0 384.1L74.2 383.3L70.0 384.9L68.1 386.4L66.1 397.2L66.5 398.7L67.3 398.8L67.3 400.7L63.5 401.5L62.2 415.0L62.2 416.7L65.0 417.1L66.4 418.7L64.8 422.5L68.1 422.4L69.2 420.1L74.2 419.8L74.3 417.9L76.8 416.2L79.8 418.3L79.9 421.0L80.7 421.4L82.5 420.5L81.7 419.2L82.5 417.2L86.0 415.6L88.8 415.7L92.6 417.2L97.4 416.5L98.9 417.8L103.3 416.1L105.4 417.2L111.8 417.9L112.3 415.4L116.2 412.9L120.0 412.9L122.4 414.5L128.9 413.9L136.7 417.6L140.5 416.4L141.4 417.8L141.0 419.4L142.8 419.9L143.7 418.7L142.6 417.8L143.0 416.3L144.2 414.9L145.6 414.7L149.8 414.5L152.9 415.6L156.8 415.5L157.4 414.3L160.1 413.6L165.1 413.7L165.4 414.7L168.3 415.1L173.3 413.3L176.5 413.4L177.8 412.6L183.6 411.6L189.7 413.2L189.6 412.1L185.8 410.1L180.9 411.3L181.3 409.0L185.5 408.1L187.5 408.5L192.1 411.5L192.4 415.9L196.2 418.5L196.3 421.0L195.3 422.4L194.4 426.6ZM194.4 426.6L193.9 427.7L194.7 428.9L198.0 428.9L201.4 430.5L203.8 430.0L206.9 432.5L206.7 438.1L209.4 442.3L211.4 451.8L214.4 456.8L218.8 459.9L223.2 460.9L224.3 460.3L224.9 458.0L225.4 458.1L225.8 459.9L228.8 462.1L229.4 461.9L229.9 458.5L232.2 459.2L237.0 456.7L238.2 455.0L239.5 455.9L247.9 455.6L248.1 445.7L249.6 445.7L250.6 447.7L252.4 445.9L253.5 447.4L254.5 447.5L256.4 446.3L259.7 447.1L262.1 446.3L268.1 446.8L269.8 445.9L273.1 449.3L281.0 449.4L282.2 448.7L283.5 445.7L294.6 442.2L295.2 442.6L295.3 447.0L296.3 447.7L302.2 447.6L304.6 444.4L307.5 443.9L308.9 442.3L308.7 441.4L306.6 441.1L306.1 440.0L306.2 435.7L307.7 434.5L307.6 432.7L304.0 425.8L303.1 420.4L297.0 412.6L296.7 403.5L295.2 402.7L291.3 403.4L286.6 403.0L286.1 401.3L281.8 396.1L281.2 392.6L283.4 387.5L283.8 378.3L282.9 377.0L280.5 375.9L278.1 376.8L274.2 376.6L266.1 371.2L266.4 364.0L267.8 359.6L275.0 352.4L279.2 346.9L283.1 339.0L282.4 337.8L279.1 335.6L278.8 333.8L276.5 331.9L274.7 322.5L267.5 319.9L263.8 322.0L242.1 323.0L240.6 324.3L239.6 327.3L235.9 328.4L229.2 333.9L228.0 335.7L224.8 336.8L224.2 338.2L220.4 338.1L218.2 339.2L214.5 339.0L213.5 343.6L208.6 351.1L208.5 355.3L207.7 356.9L208.4 364.8L207.7 366.8L207.0 376.1L208.6 382.3L214.4 393.2L214.3 402.4L211.5 406.3L211.0 407.9L208.1 410.5L206.3 416.8L203.1 420.3L202.1 423.8L199.0 424.4L198.5 425.3L194.4 426.6ZM422.6 135.6L426.3 135.8L428.3 136.8L433.0 136.6L436.6 132.7L443.4 133.4L445.3 131.2L448.1 130.0L449.4 128.5L455.6 128.2L456.9 126.0L461.8 122.6L468.7 120.9L470.2 119.2L473.2 118.5L475.5 115.5L480.6 113.3L482.7 109.9L482.4 108.9L481.0 108.5L476.9 109.9L472.1 110.1L470.5 108.7L466.5 107.9L464.6 105.3L462.5 105.1L461.7 104.1L453.4 99.8L453.1 97.1L452.2 96.1L448.0 98.2L442.3 97.9L440.1 94.4L436.6 93.7L435.5 92.4L435.5 90.8L437.3 87.5L436.7 85.0L437.3 82.3L433.2 74.8L429.7 71.8L428.5 71.5L422.9 72.7L420.9 67.0L417.0 66.4L414.8 64.4L410.7 64.4L407.9 66.1L406.9 65.0L404.1 64.0L401.4 64.0L399.8 65.0L394.5 65.4L389.6 66.8L388.0 68.6L385.2 69.5L383.9 69.3L381.7 67.3L378.3 67.4L376.1 68.3L376.7 69.5L380.6 71.4L381.3 72.9L380.6 73.8L378.8 74.5L372.6 74.5L370.9 73.1L367.1 72.8L361.4 74.3L360.7 75.1L360.5 77.3L358.1 80.0L355.7 81.1L354.0 84.1L347.4 87.3L346.2 89.4L346.0 97.8L347.8 99.5L349.7 100.1L353.2 99.1L357.7 99.8L361.4 99.3L361.1 102.6L363.5 105.6L369.0 108.0L375.1 108.8L377.7 110.3L377.8 111.4L376.1 114.0L376.3 116.7L377.4 118.2L381.3 118.5L382.6 119.8L386.0 120.7L389.4 122.7L392.2 122.8L395.5 121.5L397.6 121.5L399.4 123.6L400.3 127.7L403.1 128.8L406.3 131.5L408.6 132.2L416.8 132.3L422.6 135.6ZM386.8 121.4L385.9 122.6L385.7 126.4L383.2 129.5L377.2 131.0L375.1 134.0L375.0 137.4L371.0 137.3L369.2 138.1L368.1 144.3L370.3 149.4L370.9 155.6L372.3 157.7L372.2 165.4L373.2 167.6L372.1 172.4L372.9 177.3L373.9 179.3L373.2 180.6L373.5 181.6L378.1 183.8L380.5 183.1L382.9 185.7L392.6 190.1L391.9 184.1L387.9 183.1L383.3 178.1L383.5 176.2L387.0 173.7L388.0 170.9L387.9 168.6L386.6 166.5L383.2 164.8L383.1 162.7L385.0 159.7L389.7 158.6L391.4 155.0L390.3 154.1L382.3 153.7L380.8 152.2L381.7 150.6L383.9 149.5L383.7 147.3L382.4 145.4L379.5 144.9L378.6 143.3L382.5 135.6L385.3 134.1L387.6 134.0L392.0 131.4L394.0 131.4L402.3 134.5L409.5 135.3L410.5 135.9L414.9 136.4L422.6 135.6L416.8 132.3L408.6 132.2L406.3 131.5L403.1 128.8L400.3 127.7L399.4 123.6L397.6 121.5L396.0 121.4L391.6 122.8L389.4 122.7L386.8 121.4ZM286.7 241.9L288.6 240.5L291.0 240.2L291.4 237.9L294.0 236.3L298.6 236.5L299.8 237.7L302.6 233.0L302.3 226.1L306.5 220.0L308.1 212.1L310.2 210.8L310.6 207.1L314.1 203.8L314.0 200.1L312.2 199.9L311.9 197.9L310.1 197.6L309.2 195.2L309.3 188.5L311.5 186.2L318.0 184.7L317.2 183.5L316.9 178.9L318.7 179.5L320.9 179.0L322.5 182.2L324.4 181.8L325.5 180.1L325.4 178.8L324.0 176.8L324.7 174.5L328.4 172.7L330.6 170.2L330.7 166.8L332.6 163.1L334.3 161.9L337.9 161.3L338.3 157.9L343.7 154.0L346.0 153.9L346.6 155.2L348.0 155.7L348.2 157.5L349.9 157.2L351.2 155.8L351.8 156.9L352.9 157.2L354.4 161.9L362.1 159.5L363.1 157.8L364.7 157.4L367.1 153.7L370.2 152.1L370.3 149.4L368.1 144.3L369.2 138.1L371.0 137.3L375.0 137.4L375.1 134.0L377.2 131.0L383.2 129.5L385.7 126.4L386.6 121.0L382.6 119.8L381.3 118.5L377.4 118.2L376.3 116.7L376.1 114.0L377.8 111.4L377.7 110.3L375.1 108.8L369.0 108.0L363.5 105.6L361.1 102.6L361.4 99.3L357.7 99.8L353.2 99.1L350.4 100.1L347.8 99.5L346.0 97.8L346.4 88.9L347.4 87.3L354.0 84.1L355.7 81.1L358.1 80.0L360.5 77.3L360.7 75.1L361.4 74.3L367.1 72.8L370.9 73.1L372.6 74.5L378.8 74.5L380.6 73.8L381.3 72.9L380.6 71.4L376.7 69.5L376.1 68.3L348.2 69.6L345.6 70.9L338.2 72.5L336.4 75.3L327.0 81.4L325.5 81.4L324.6 80.2L322.9 80.3L322.0 83.9L313.5 89.8L311.0 93.0L315.5 96.0L318.3 99.0L320.2 103.2L319.3 105.6L321.2 107.0L321.5 109.0L322.9 111.0L322.8 112.1L319.8 115.3L321.9 117.9L318.6 125.4L314.9 127.1L312.2 130.5L308.8 132.9L308.3 137.3L305.4 137.4L305.4 139.7L306.2 141.1L309.8 143.9L309.2 150.4L307.3 153.0L302.1 155.7L289.8 155.5L279.7 152.3L278.7 152.3L276.9 154.2L276.8 157.1L278.4 160.2L279.6 161.7L283.3 162.7L284.5 165.4L284.1 168.8L287.2 171.7L287.9 173.7L286.8 175.9L278.7 180.9L275.6 181.4L270.5 180.4L267.7 181.8L266.7 184.3L267.3 185.5L270.5 185.8L270.7 190.0L268.4 190.8L267.4 192.3L267.4 197.1L261.2 201.3L260.8 211.3L262.2 216.2L264.2 218.2L269.3 218.1L271.7 216.3L272.4 214.4L275.3 213.7L276.8 214.5L276.2 216.5L277.6 216.9L277.8 219.6L279.8 220.2L278.8 222.7L279.6 226.1L278.9 230.1L280.9 231.1L281.6 234.5L283.0 232.5L285.7 231.2L286.7 231.7L286.7 241.9ZM264.7 321.4L266.5 320.0L268.7 319.9L270.5 321.3L272.8 321.4L274.7 322.5L276.5 331.9L278.8 333.8L279.1 335.6L282.4 337.8L283.1 339.0L287.4 334.3L290.5 333.1L292.2 333.1L295.6 336.0L295.8 338.8L297.2 341.8L298.4 342.7L302.5 342.7L311.0 338.3L323.1 337.3L326.7 335.3L327.6 334.7L329.3 328.4L334.4 324.0L336.0 321.7L337.8 313.9L340.1 310.7L349.5 305.0L354.6 302.9L355.9 299.7L359.1 295.7L363.0 288.1L366.3 275.5L371.3 273.2L376.8 271.9L380.9 268.6L381.5 266.8L381.1 264.2L379.1 262.9L379.0 262.0L380.3 260.4L382.1 258.4L384.8 257.1L385.7 254.7L389.9 254.1L391.1 251.0L393.9 248.6L398.8 241.9L401.7 241.5L401.2 239.7L397.9 240.2L396.7 239.0L397.5 237.0L397.5 233.1L399.5 230.1L398.1 224.8L396.6 222.5L396.6 220.6L401.1 215.7L404.1 215.3L407.1 211.7L409.6 212.5L411.2 212.3L417.0 210.1L420.0 206.0L419.9 205.2L415.2 201.0L413.0 200.9L411.8 199.1L410.9 198.9L409.3 200.2L406.3 199.1L401.7 199.1L399.9 196.1L401.1 194.8L400.4 192.3L401.2 189.3L397.7 191.7L395.1 190.2L393.1 190.7L390.1 188.7L382.9 185.7L380.5 183.1L378.1 183.8L373.8 182.0L373.2 180.6L373.8 178.6L372.9 177.3L372.1 172.4L373.2 167.6L372.2 165.4L372.3 157.7L370.9 155.6L370.2 152.1L367.1 153.7L364.7 157.4L363.1 157.8L361.8 159.7L364.9 162.2L365.4 164.0L364.2 164.4L363.9 166.7L361.7 169.2L359.6 168.8L360.0 166.9L358.2 164.6L354.0 166.7L352.3 163.7L355.0 162.0L353.7 161.0L352.9 157.2L351.8 156.9L351.2 155.8L349.9 157.2L348.2 157.5L348.0 155.7L346.6 155.2L346.0 153.9L343.7 154.0L338.3 157.9L337.9 161.3L334.3 161.9L332.6 163.1L330.7 166.8L330.6 170.2L328.4 172.7L324.7 174.5L324.0 176.8L325.4 178.8L325.5 180.1L324.4 181.8L322.5 182.2L320.9 179.0L318.7 179.5L316.9 178.9L317.2 183.5L318.0 184.7L311.5 186.2L309.3 188.5L309.2 195.2L310.1 197.6L311.9 197.9L312.2 199.9L314.0 200.1L314.1 203.8L310.6 207.1L310.2 210.8L308.1 212.1L306.5 220.0L302.3 226.1L302.6 233.0L301.3 234.4L300.5 237.3L299.8 237.7L298.6 236.5L294.0 236.3L291.4 237.9L291.0 240.2L287.1 241.5L286.0 244.5L285.9 248.8L284.6 251.3L281.4 253.6L281.9 257.1L278.5 264.7L280.7 266.5L280.9 267.8L279.1 269.9L278.9 273.2L277.8 273.7L276.9 277.3L273.5 283.1L270.7 284.3L269.7 286.0L269.1 291.8L270.9 292.8L271.5 295.7L273.3 295.9L274.1 297.2L272.4 302.0L267.3 308.1L267.0 309.3L268.7 312.0L267.0 313.4L265.5 317.1L263.1 318.3L264.7 321.4ZM355.0 162.0L352.4 163.4L352.9 165.5L354.0 166.7L358.2 164.6L360.0 166.9L359.6 168.8L360.8 169.3L361.7 169.2L363.9 166.7L364.2 164.4L365.6 163.7L364.9 162.2L361.8 159.7L357.1 160.8L355.0 162.0Z"/><clipPath id="sea-clip"><rect x="63" y="401.5" width="190.0" height="82.5"/></clipPath>
+        <clipPath id="plot-clip"><rect x="34" y="34" width="466.5" height="450.0"/></clipPath></defs>
+        <g class="sv-frame">
+        <rect x="29" y="29" width="476.5" height="460.0" class="sv-band-bg"/>
+        <path class="sv-band" d="M34 29h13.0v5h-13.0zM34 484h13.0v5h-13.0zM72.9 29h25.9v5h-25.9zM72.9 484h25.9v5h-25.9zM124.7 29h25.9v5h-25.9zM124.7 484h25.9v5h-25.9zM176.5 29h25.9v5h-25.9zM176.5 484h25.9v5h-25.9zM228.4 29h25.9v5h-25.9zM228.4 484h25.9v5h-25.9zM280.2 29h25.9v5h-25.9zM280.2 484h25.9v5h-25.9zM332 29h25.9v5h-25.9zM332 484h25.9v5h-25.9zM383.9 29h25.9v5h-25.9zM383.9 484h25.9v5h-25.9zM435.7 29h25.9v5h-25.9zM435.7 484h25.9v5h-25.9zM487.5 29h13.0v5h-13.0zM487.5 484h13.0v5h-13.0zM29 34v30.0h5v-30.0zM500.5 34v30.0h5v-30.0zM29 94v30.0h5v-30.0zM500.5 94v30.0h5v-30.0zM29 154v30.0h5v-30.0zM500.5 154v30.0h5v-30.0zM29 214v30.0h5v-30.0zM500.5 214v30.0h5v-30.0zM29 274v30.0h5v-30.0zM500.5 274v30.0h5v-30.0zM29 334v30.0h5v-30.0zM500.5 334v30.0h5v-30.0zM29 394v30.0h5v-30.0zM500.5 394v30.0h5v-30.0zM29 454v30.0h5v-30.0zM500.5 454v30.0h5v-30.0z"/>
+        <rect class="sv-neat" x="34" y="34" width="466.5" height="450.0"/>
+        <rect class="sv-neat outer" x="26" y="26" width="482.5" height="466.0"/>
+        <text class="sv-deg" x="150.6" y="22">65°E</text>
+        <text class="sv-deg" x="150.6" y="506">65°E</text>
+        <text class="sv-deg" x="280.2" y="22">70°E</text>
+        <text class="sv-deg" x="280.2" y="506">70°E</text>
+        <text class="sv-deg" x="409.8" y="22">75°E</text>
+        <text class="sv-deg" x="409.8" y="506">75°E</text>
+        <text class="sv-deg" transform="translate(21 424) rotate(-90)">25°N</text>
+        <text class="sv-deg" transform="translate(513.5 424) rotate(90)">25°N</text>
+        <text class="sv-deg" transform="translate(21 274) rotate(-90)">30°N</text>
+        <text class="sv-deg" transform="translate(513.5 274) rotate(90)">30°N</text>
+        <text class="sv-deg" transform="translate(21 124) rotate(-90)">35°N</text>
+        <text class="sv-deg" transform="translate(513.5 124) rotate(90)">35°N</text>
+        </g>
+        <g class="sv-base">
+        <path class="sv-grat" d="M150.6 34V484M280.2 34V484M409.8 34V484M34 424H500.5M34 274H500.5M34 124H500.5"/>
+        <g clip-path="url(#sea-clip)" class="sv-water">
+        <use href="#pk-all" stroke-width="22" stroke-opacity="0.1"/>
+        <use href="#pk-all" stroke-width="15" stroke-opacity="0.16"/>
+        <use href="#pk-all" stroke-width="9" stroke-opacity="0.24"/>
+        <use href="#pk-all" stroke-width="4" stroke-opacity="0.4"/>
+        </g>
+        <use href="#pk-all" class="sv-outline"/>
+        <g class="sv-provinces">
+        <path id="prov-balochistan" data-name="Balochistan" d="M194.4 426.6L198.5 425.3L199.0 424.4L202.1 423.8L203.1 420.3L206.3 416.8L208.1 410.5L211.0 407.9L211.5 406.3L214.3 402.4L214.4 393.2L208.6 382.3L207.0 376.1L207.7 366.8L208.4 364.8L207.7 356.9L208.5 355.3L208.6 351.1L213.5 343.6L214.5 339.0L218.2 339.2L220.4 338.1L224.2 338.2L224.8 336.8L228.0 335.7L229.2 333.9L235.9 328.4L239.6 327.3L240.6 324.3L242.1 323.0L264.7 321.6L263.1 318.3L265.5 317.1L267.0 313.4L268.7 312.0L267.0 309.3L267.3 308.1L272.4 302.0L274.1 297.2L273.3 295.9L271.5 295.7L270.9 292.8L269.1 291.8L269.7 286.0L270.7 284.3L273.5 283.1L276.9 277.3L277.8 273.7L278.9 273.2L279.1 269.9L280.9 267.8L280.7 266.5L278.5 264.7L281.9 257.1L281.4 253.6L284.6 251.3L286.1 248.2L286.7 231.7L285.7 231.2L283.0 232.5L281.9 234.4L281.3 234.1L280.9 231.1L279.1 230.5L278.8 229.5L279.5 228.6L279.6 226.1L278.8 222.7L279.8 220.2L277.8 219.6L277.6 216.9L276.2 216.5L276.8 214.5L275.3 213.7L272.4 214.4L271.7 216.3L269.3 218.1L264.2 218.2L263.1 216.6L261.3 216.5L254.9 224.1L251.6 225.6L249.2 225.5L243.6 219.1L241.6 219.2L240.0 221.0L237.0 221.0L233.1 218.8L232.0 219.8L231.7 221.7L229.0 224.3L225.2 224.7L222.3 227.7L217.4 228.0L218.6 231.3L223.1 231.6L223.5 233.3L223.0 233.9L218.2 236.0L213.2 237.0L206.2 236.8L204.3 236.0L204.3 233.9L202.2 234.0L196.0 238.0L195.5 240.6L192.2 244.2L190.2 244.7L188.3 245.3L187.0 247.4L184.6 256.6L186.0 260.0L185.9 265.8L183.3 271.6L186.3 274.6L186.3 275.6L184.5 277.6L182.5 278.4L154.1 286.8L144.8 285.6L136.0 286.6L127.7 290.9L123.0 289.3L115.4 288.4L86.0 291.3L81.0 289.2L43.8 278.2L45.3 281.1L54.9 291.5L56.5 297.9L59.7 300.7L63.3 309.1L67.4 313.9L72.5 317.9L84.5 321.0L89.3 326.3L93.9 326.0L94.0 330.5L93.1 334.6L94.6 339.3L95.2 345.9L95.1 349.4L93.7 352.3L93.7 355.4L96.2 356.6L98.5 356.7L104.4 355.1L106.9 356.6L107.6 358.9L105.6 360.5L105.3 366.7L104.6 366.9L103.5 374.1L95.2 373.6L90.6 375.5L84.5 375.8L80.1 378.9L79.5 382.5L78.0 385.7L76.6 385.6L76.0 384.1L74.2 383.3L70.0 384.9L68.1 386.4L66.1 397.2L66.5 398.7L67.3 398.8L67.3 400.7L63.5 401.5L62.2 415.0L62.2 416.7L65.0 417.1L66.4 418.7L64.8 422.5L68.1 422.4L69.2 420.1L74.2 419.8L74.3 417.9L76.8 416.2L79.8 418.3L79.9 421.0L80.7 421.4L82.5 420.5L81.7 419.2L82.5 417.2L86.0 415.6L88.8 415.7L92.6 417.2L97.4 416.5L98.9 417.8L103.3 416.1L105.4 417.2L111.8 417.9L112.3 415.4L116.2 412.9L120.0 412.9L122.4 414.5L128.9 413.9L136.7 417.6L140.5 416.4L141.4 417.8L141.0 419.4L142.8 419.9L143.7 418.7L142.6 417.8L143.0 416.3L144.2 414.9L145.6 414.7L149.8 414.5L152.9 415.6L156.8 415.5L157.4 414.3L160.1 413.6L165.1 413.7L165.4 414.7L168.3 415.1L173.3 413.3L176.5 413.4L177.8 412.6L183.6 411.6L189.7 413.2L189.6 412.1L185.8 410.1L180.9 411.3L181.3 409.0L185.5 408.1L187.5 408.5L192.1 411.5L192.4 415.9L196.2 418.5L196.3 421.0L195.3 422.4L194.4 426.6Z"><title>Balochistan</title></path>
+        <path id="prov-sindh" data-name="Sindh" d="M194.4 426.6L193.9 427.7L194.7 428.9L198.0 428.9L201.4 430.5L203.8 430.0L206.9 432.5L206.7 438.1L209.4 442.3L211.4 451.8L214.4 456.8L218.8 459.9L223.2 460.9L224.3 460.3L224.9 458.0L225.4 458.1L225.8 459.9L228.8 462.1L229.4 461.9L229.9 458.5L232.2 459.2L237.0 456.7L238.2 455.0L239.5 455.9L247.9 455.6L248.1 445.7L249.6 445.7L250.6 447.7L252.4 445.9L253.5 447.4L254.5 447.5L256.4 446.3L259.7 447.1L262.1 446.3L268.1 446.8L269.8 445.9L273.1 449.3L281.0 449.4L282.2 448.7L283.5 445.7L294.6 442.2L295.2 442.6L295.3 447.0L296.3 447.7L302.2 447.6L304.6 444.4L307.5 443.9L308.9 442.3L308.7 441.4L306.6 441.1L306.1 440.0L306.2 435.7L307.7 434.5L307.6 432.7L304.0 425.8L303.1 420.4L297.0 412.6L296.7 403.5L295.2 402.7L291.3 403.4L286.6 403.0L286.1 401.3L281.8 396.1L281.2 392.6L283.4 387.5L283.8 378.3L282.9 377.0L280.5 375.9L278.1 376.8L274.2 376.6L266.1 371.2L266.4 364.0L267.8 359.6L275.0 352.4L279.2 346.9L283.1 339.0L282.4 337.8L279.1 335.6L278.8 333.8L276.5 331.9L274.7 322.5L267.5 319.9L263.8 322.0L242.1 323.0L240.6 324.3L239.6 327.3L235.9 328.4L229.2 333.9L228.0 335.7L224.8 336.8L224.2 338.2L220.4 338.1L218.2 339.2L214.5 339.0L213.5 343.6L208.6 351.1L208.5 355.3L207.7 356.9L208.4 364.8L207.7 366.8L207.0 376.1L208.6 382.3L214.4 393.2L214.3 402.4L211.5 406.3L211.0 407.9L208.1 410.5L206.3 416.8L203.1 420.3L202.1 423.8L199.0 424.4L198.5 425.3L194.4 426.6Z"><title>Sindh</title></path>
+        <path id="prov-gilgit-baltistan" data-name="Gilgit-Baltistan" d="M422.6 135.6L426.3 135.8L428.3 136.8L433.0 136.6L436.6 132.7L443.4 133.4L445.3 131.2L448.1 130.0L449.4 128.5L455.6 128.2L456.9 126.0L461.8 122.6L468.7 120.9L470.2 119.2L473.2 118.5L475.5 115.5L480.6 113.3L482.7 109.9L482.4 108.9L481.0 108.5L476.9 109.9L472.1 110.1L470.5 108.7L466.5 107.9L464.6 105.3L462.5 105.1L461.7 104.1L453.4 99.8L453.1 97.1L452.2 96.1L448.0 98.2L442.3 97.9L440.1 94.4L436.6 93.7L435.5 92.4L435.5 90.8L437.3 87.5L436.7 85.0L437.3 82.3L433.2 74.8L429.7 71.8L428.5 71.5L422.9 72.7L420.9 67.0L417.0 66.4L414.8 64.4L410.7 64.4L407.9 66.1L406.9 65.0L404.1 64.0L401.4 64.0L399.8 65.0L394.5 65.4L389.6 66.8L388.0 68.6L385.2 69.5L383.9 69.3L381.7 67.3L378.3 67.4L376.1 68.3L376.7 69.5L380.6 71.4L381.3 72.9L380.6 73.8L378.8 74.5L372.6 74.5L370.9 73.1L367.1 72.8L361.4 74.3L360.7 75.1L360.5 77.3L358.1 80.0L355.7 81.1L354.0 84.1L347.4 87.3L346.2 89.4L346.0 97.8L347.8 99.5L349.7 100.1L353.2 99.1L357.7 99.8L361.4 99.3L361.1 102.6L363.5 105.6L369.0 108.0L375.1 108.8L377.7 110.3L377.8 111.4L376.1 114.0L376.3 116.7L377.4 118.2L381.3 118.5L382.6 119.8L386.0 120.7L389.4 122.7L392.2 122.8L395.5 121.5L397.6 121.5L399.4 123.6L400.3 127.7L403.1 128.8L406.3 131.5L408.6 132.2L416.8 132.3L422.6 135.6Z"><title>Gilgit-Baltistan</title></path>
+        <path id="prov-azad-kashmir" data-name="Azad Kashmir" d="M386.8 121.4L385.9 122.6L385.7 126.4L383.2 129.5L377.2 131.0L375.1 134.0L375.0 137.4L371.0 137.3L369.2 138.1L368.1 144.3L370.3 149.4L370.9 155.6L372.3 157.7L372.2 165.4L373.2 167.6L372.1 172.4L372.9 177.3L373.9 179.3L373.2 180.6L373.5 181.6L378.1 183.8L380.5 183.1L382.9 185.7L392.6 190.1L391.9 184.1L387.9 183.1L383.3 178.1L383.5 176.2L387.0 173.7L388.0 170.9L387.9 168.6L386.6 166.5L383.2 164.8L383.1 162.7L385.0 159.7L389.7 158.6L391.4 155.0L390.3 154.1L382.3 153.7L380.8 152.2L381.7 150.6L383.9 149.5L383.7 147.3L382.4 145.4L379.5 144.9L378.6 143.3L382.5 135.6L385.3 134.1L387.6 134.0L392.0 131.4L394.0 131.4L402.3 134.5L409.5 135.3L410.5 135.9L414.9 136.4L422.6 135.6L416.8 132.3L408.6 132.2L406.3 131.5L403.1 128.8L400.3 127.7L399.4 123.6L397.6 121.5L396.0 121.4L391.6 122.8L389.4 122.7L386.8 121.4Z"><title>Azad Kashmir</title></path>
+        <path id="prov-khyber-pakhtunkhwa" data-name="Khyber Pakhtunkhwa" d="M286.7 241.9L288.6 240.5L291.0 240.2L291.4 237.9L294.0 236.3L298.6 236.5L299.8 237.7L302.6 233.0L302.3 226.1L306.5 220.0L308.1 212.1L310.2 210.8L310.6 207.1L314.1 203.8L314.0 200.1L312.2 199.9L311.9 197.9L310.1 197.6L309.2 195.2L309.3 188.5L311.5 186.2L318.0 184.7L317.2 183.5L316.9 178.9L318.7 179.5L320.9 179.0L322.5 182.2L324.4 181.8L325.5 180.1L325.4 178.8L324.0 176.8L324.7 174.5L328.4 172.7L330.6 170.2L330.7 166.8L332.6 163.1L334.3 161.9L337.9 161.3L338.3 157.9L343.7 154.0L346.0 153.9L346.6 155.2L348.0 155.7L348.2 157.5L349.9 157.2L351.2 155.8L351.8 156.9L352.9 157.2L354.4 161.9L362.1 159.5L363.1 157.8L364.7 157.4L367.1 153.7L370.2 152.1L370.3 149.4L368.1 144.3L369.2 138.1L371.0 137.3L375.0 137.4L375.1 134.0L377.2 131.0L383.2 129.5L385.7 126.4L386.6 121.0L382.6 119.8L381.3 118.5L377.4 118.2L376.3 116.7L376.1 114.0L377.8 111.4L377.7 110.3L375.1 108.8L369.0 108.0L363.5 105.6L361.1 102.6L361.4 99.3L357.7 99.8L353.2 99.1L350.4 100.1L347.8 99.5L346.0 97.8L346.4 88.9L347.4 87.3L354.0 84.1L355.7 81.1L358.1 80.0L360.5 77.3L360.7 75.1L361.4 74.3L367.1 72.8L370.9 73.1L372.6 74.5L378.8 74.5L380.6 73.8L381.3 72.9L380.6 71.4L376.7 69.5L376.1 68.3L348.2 69.6L345.6 70.9L338.2 72.5L336.4 75.3L327.0 81.4L325.5 81.4L324.6 80.2L322.9 80.3L322.0 83.9L313.5 89.8L311.0 93.0L315.5 96.0L318.3 99.0L320.2 103.2L319.3 105.6L321.2 107.0L321.5 109.0L322.9 111.0L322.8 112.1L319.8 115.3L321.9 117.9L318.6 125.4L314.9 127.1L312.2 130.5L308.8 132.9L308.3 137.3L305.4 137.4L305.4 139.7L306.2 141.1L309.8 143.9L309.2 150.4L307.3 153.0L302.1 155.7L289.8 155.5L279.7 152.3L278.7 152.3L276.9 154.2L276.8 157.1L278.4 160.2L279.6 161.7L283.3 162.7L284.5 165.4L284.1 168.8L287.2 171.7L287.9 173.7L286.8 175.9L278.7 180.9L275.6 181.4L270.5 180.4L267.7 181.8L266.7 184.3L267.3 185.5L270.5 185.8L270.7 190.0L268.4 190.8L267.4 192.3L267.4 197.1L261.2 201.3L260.8 211.3L262.2 216.2L264.2 218.2L269.3 218.1L271.7 216.3L272.4 214.4L275.3 213.7L276.8 214.5L276.2 216.5L277.6 216.9L277.8 219.6L279.8 220.2L278.8 222.7L279.6 226.1L278.9 230.1L280.9 231.1L281.6 234.5L283.0 232.5L285.7 231.2L286.7 231.7L286.7 241.9Z"><title>Khyber Pakhtunkhwa</title></path>
+        <path id="prov-punjab" data-name="Punjab" d="M264.7 321.4L266.5 320.0L268.7 319.9L270.5 321.3L272.8 321.4L274.7 322.5L276.5 331.9L278.8 333.8L279.1 335.6L282.4 337.8L283.1 339.0L287.4 334.3L290.5 333.1L292.2 333.1L295.6 336.0L295.8 338.8L297.2 341.8L298.4 342.7L302.5 342.7L311.0 338.3L323.1 337.3L326.7 335.3L327.6 334.7L329.3 328.4L334.4 324.0L336.0 321.7L337.8 313.9L340.1 310.7L349.5 305.0L354.6 302.9L355.9 299.7L359.1 295.7L363.0 288.1L366.3 275.5L371.3 273.2L376.8 271.9L380.9 268.6L381.5 266.8L381.1 264.2L379.1 262.9L379.0 262.0L380.3 260.4L382.1 258.4L384.8 257.1L385.7 254.7L389.9 254.1L391.1 251.0L393.9 248.6L398.8 241.9L401.7 241.5L401.2 239.7L397.9 240.2L396.7 239.0L397.5 237.0L397.5 233.1L399.5 230.1L398.1 224.8L396.6 222.5L396.6 220.6L401.1 215.7L404.1 215.3L407.1 211.7L409.6 212.5L411.2 212.3L417.0 210.1L420.0 206.0L419.9 205.2L415.2 201.0L413.0 200.9L411.8 199.1L410.9 198.9L409.3 200.2L406.3 199.1L401.7 199.1L399.9 196.1L401.1 194.8L400.4 192.3L401.2 189.3L397.7 191.7L395.1 190.2L393.1 190.7L390.1 188.7L382.9 185.7L380.5 183.1L378.1 183.8L373.8 182.0L373.2 180.6L373.8 178.6L372.9 177.3L372.1 172.4L373.2 167.6L372.2 165.4L372.3 157.7L370.9 155.6L370.2 152.1L367.1 153.7L364.7 157.4L363.1 157.8L361.8 159.7L364.9 162.2L365.4 164.0L364.2 164.4L363.9 166.7L361.7 169.2L359.6 168.8L360.0 166.9L358.2 164.6L354.0 166.7L352.3 163.7L355.0 162.0L353.7 161.0L352.9 157.2L351.8 156.9L351.2 155.8L349.9 157.2L348.2 157.5L348.0 155.7L346.6 155.2L346.0 153.9L343.7 154.0L338.3 157.9L337.9 161.3L334.3 161.9L332.6 163.1L330.7 166.8L330.6 170.2L328.4 172.7L324.7 174.5L324.0 176.8L325.4 178.8L325.5 180.1L324.4 181.8L322.5 182.2L320.9 179.0L318.7 179.5L316.9 178.9L317.2 183.5L318.0 184.7L311.5 186.2L309.3 188.5L309.2 195.2L310.1 197.6L311.9 197.9L312.2 199.9L314.0 200.1L314.1 203.8L310.6 207.1L310.2 210.8L308.1 212.1L306.5 220.0L302.3 226.1L302.6 233.0L301.3 234.4L300.5 237.3L299.8 237.7L298.6 236.5L294.0 236.3L291.4 237.9L291.0 240.2L287.1 241.5L286.0 244.5L285.9 248.8L284.6 251.3L281.4 253.6L281.9 257.1L278.5 264.7L280.7 266.5L280.9 267.8L279.1 269.9L278.9 273.2L277.8 273.7L276.9 277.3L273.5 283.1L270.7 284.3L269.7 286.0L269.1 291.8L270.9 292.8L271.5 295.7L273.3 295.9L274.1 297.2L272.4 302.0L267.3 308.1L267.0 309.3L268.7 312.0L267.0 313.4L265.5 317.1L263.1 318.3L264.7 321.4Z"><title>Punjab</title></path>
+        <path id="prov-islamabad-capital-territory" data-name="Islamabad Capital Territory" d="M355.0 162.0L352.4 163.4L352.9 165.5L354.0 166.7L358.2 164.6L360.0 166.9L359.6 168.8L360.8 169.3L361.7 169.2L363.9 166.7L364.2 164.4L365.6 163.7L364.9 162.2L361.8 159.7L357.1 160.8L355.0 162.0Z"><title>Islamabad Capital Territory</title></path>
+        </g>
+        <text class="sv-prov" x="161" y="331">Balochistan</text>
+        <text class="sv-prov" x="247.8" y="385">Sindh</text>
+        <text class="sv-prov" x="335.9" y="251.5">Punjab</text>
+        <text class="sv-prov sm" x="338.5" y="115">Khyber<tspan x="338.5" dy="10">Pakhtunkhwa</tspan></text>
+        <text class="sv-prov sm" x="434.4" y="75.4">Gilgit-<tspan x="434.4" dy="10">Baltistan</tspan></text>
+        <text class="sv-sea" x="129.9" y="461.5">Arabian Sea</text>
+        <text class="sv-nb" x="166.2" y="166">Afghanistan</text>
+        <text class="sv-nb" x="54.7" y="352.0">Iran</text>
+        <text class="sv-nb" x="443.5" y="322">India</text>
+        <text class="sv-nb" x="470.7" y="45.4">China</text>
+        </g>
+        <g class="sv-cities">
+        <circle class="sv-city cap" cx="359.2" cy="163.5" r="4"/>
+        <circle class="sv-city" cx="359.2" cy="163.5" r="1.8"/>
+        <text class="sv-city-label" x="366.2" y="160.5" text-anchor="start">Islamabad</text>
+        <circle class="sv-city" cx="393.2" cy="228.4" r="2.2"/>
+        <text class="sv-city-label" x="400.2" y="232.4" text-anchor="start">Lahore</text>
+        <circle class="sv-city" cx="202.5" cy="428.2" r="2.2"/>
+        <text class="sv-city-label" x="195.5" y="432.2" text-anchor="end">Karachi</text>
+        <circle class="sv-city" cx="201.8" cy="268.6" r="2.2"/>
+        <text class="sv-city-label" x="208.8" y="272.6" text-anchor="start">Quetta</text>
+        <circle class="sv-city" cx="319.7" cy="153.5" r="2.2"/>
+        <text class="sv-city-label" x="319.7" y="168.5" text-anchor="middle">Peshawar</text>
+        <circle class="sv-city" cx="391.8" cy="96.4" r="2.2"/>
+        <text class="sv-city-label" x="384.8" y="100.4" text-anchor="end">Gilgit</text>
+        </g>
+        <g clip-path="url(#plot-clip)"><g id="lay-LOOK" class="sv-layer"></g><g id="lay-TEXT" class="sv-layer"></g><g id="lay-MAP" class="sv-layer"></g><g id="lay-X" class="sv-layer"></g></g>
+        <g class="sv-reticle-pos" transform="translate(262.1 299.5) scale(.82)"><g class="sv-reticle">
+        <circle r="58"/><circle r="40" class="thin"/><circle r="61" class="ticks"/>
+        <path d="M0 -74V-46M0 46V74M-74 0H-46M46 0H74"/><path class="thin" d="M-36 -36L-28 -28M36 -36L28 -28M-36 36L-28 28M36 36L28 28"/>
+        <path class="north" d="M0 -74L-4 -62H4Z"/></g></g>
+        <text id="survey-state" class="sv-state" x="494" y="470.5">Awaiting bearing…</text>
+        </svg>
+        <figcaption class="survey-cap"><span>Pakistan, provinces and territories &middot; WGS&nbsp;84 &middot; outlines: geoBoundaries</span><span id="survey-hint"></span></figcaption>
+      </figure>
+    </div>
+  </div>
+  <div id="detail" hidden>
+    <figure id="mapfig" class="mapfig">
+      <div id="map"></div>
+      <figcaption class="coords"><span id="coords"></span><a id="maplink" target="_blank" rel="noopener">Open on OpenStreetMap &#8599;</a></figcaption>
+    </figure>
+    <div id="guessBox"><h2>Best guess, not confirmed</h2>
+      <p class="guess-note">The vote did not agree on a place; these are only the most likely places from the evidence.</p>
+      <dl id="guess" class="guess"></dl></div>
+    <div id="notesBox"><h2>Why this answer</h2><ul id="notes" class="notes"></ul></div>
+    <div class="evidence">
     <h2>Clues</h2>
     <table id="clues"></table>
-    <div id="firedBox"><h2>Rules that fired</h2><ul id="fired"></ul></div>
-    <div id="warnBox"><h2>Warnings</h2><ul id="warnings"></ul></div>
-    <details><summary>Full evidence report</summary><pre id="report"></pre></details>
+    </div>
+    <div id="firedBox"><h2>Rules that fired</h2><ol id="fired" class="ledger"></ol></div>
+    <div id="warnBox"><h2>Warnings</h2><ul id="warnings" class="margin-notes"></ul></div>
+    <details class="printout">
+      <summary>Full evidence report</summary>
+      <div class="printout-bar"><button id="copy" class="textbtn" type="button">Copy as text</button><button id="save" class="textbtn" type="button">Save as .txt</button></div>
+      <pre id="report"></pre>
+    </details>
+  </div>
   </section>
 </main>
-<footer>
-  Map data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors (ODbL); district boundaries from geoBoundaries.
-  The photo is sent only to this computer's server and the model server; the model server's sign reader may use an online AI service.
+<footer class="strip">
+  <p class="strip-status"><span id="srv-dot" class="srv-dot" data-state="unknown" aria-hidden="true"></span><span id="srv-label">Model server: not checked</span></p>
+  <p class="strip-privacy">The photo goes only to this computer&rsquo;s server and the model server, though the sign reader there may use an online AI service.</p>
+  <figure class="scalebar">
+    <svg id="scalebar" width="168" height="26" viewBox="0 0 168 26" role="img" aria-label="Scale bar: 0, 200 and 400 kilometres on the survey map">
+      <g id="scalebar-bars"></g>
+    </svg>
+    <figcaption>Scale of the survey map</figcaption>
+  </figure>
+  <p class="strip-colophon">Engraved for <i>Clueless</i><br>Impression MMXXVI</p>
 </footer>
+</div>
 <script>
 (() => {
   const $ = id => document.getElementById(id);
+  // Paper grain: one 256px tile of warm noise, drawn once and used as a CSS background. Random
+  // noise has no structure, so the tile repeats without a visible seam.
+  (function grain() {
+    try {
+      const c = document.createElement("canvas"); c.width = c.height = 256;
+      const g = c.getContext("2d"), img = g.createImageData(256, 256), px = img.data;
+      for (let i = 0; i < px.length; i += 4) {
+        const v = Math.random();
+        px[i] = 86; px[i + 1] = 55; px[i + 2] = 20; px[i + 3] = v < .45 ? 0 : Math.round((v - .45) * 48);
+      }
+      g.putImageData(img, 0, 0);
+      document.documentElement.style.setProperty("--grain", "url(" + c.toDataURL() + ")");
+    } catch (e) { /* no canvas: plain parchment */ }
+  })();
+  // Parallax for the rhumb lines, only while the reader allows motion: up to 7px against the mouse.
+  (function parallax() {
+    const layer = document.querySelector(".rhumbs"), motion = matchMedia("(prefers-reduced-motion: no-preference)");
+    let raf = 0, dx = 0, dy = 0;
+    window.addEventListener("mousemove", e => {
+      if (!layer || !motion.matches) return;
+      dx = (e.clientX / innerWidth - .5) * -14; dy = (e.clientY / innerHeight - .5) * -14;
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; layer.style.transform = "translate3d(" + dx.toFixed(1) + "px," + dy.toFixed(1) + "px,0)"; });
+    }, { passive: true });
+    motion.addEventListener("change", () => { if (!motion.matches && layer) layer.style.transform = ""; });
+  })();
   const drop = $("drop"), input = $("file"), go = $("go");
   let chosen = null, example = null, map = null, layer = null;
+  const MAX_UPLOAD = 15 * 1024 * 1024; // DemoServer.DEFAULT_MAX_UPLOAD
+  const MEANING = {
+    LOCKED: "At least two independent kinds of evidence point to this place, down to the last step shown below.",
+    PARTIAL: "The evidence agrees on the province but not on a city inside it.",
+    UNKNOWN: "The readers found something, but no two of them point to the same place. A photo with a readable sign, a phone number or a landmark gives them more to go on.",
+    REFUSED: "Clueless does not locate private homes or private people, so this photo was not located."
+  };
+  // The footer scale bar: four alternating 100 km blocks, labelled 0, 200 and 400 km. pxPer100 is
+  // measured from the survey map when it is on the page, so the bar matches the map as drawn.
+  function drawScaleBar(pxPer100) {
+    const g = $("scalebar-bars"), NS = "http://www.w3.org/2000/svg", w = Math.max(12, Math.min(60, pxPer100 || 38)), x0 = 8;
+    const mk = (tag, a, t) => { const n = document.createElementNS(NS, tag); for (const k in a) n.setAttribute(k, a[k]); if (t != null) n.textContent = t; return n; };
+    g.replaceChildren();
+    for (let i = 0; i < 4; i++) g.append(mk("rect", { x: x0 + i * w, y: 15, width: w, height: 6, class: i % 2 ? "sb-hollow" : "sb-fill" }));
+    // Below about 24px a block, "200" would run into its neighbours, so only the ends are labelled.
+    (w < 24 ? [[0, "0"], [4, "400 km"]] : [[0, "0"], [2, "200"], [4, "400 km"]]).forEach(([i, t]) => g.append(mk("text", { x: x0 + i * w, y: 11 }, t)));
+    $("scalebar").setAttribute("width", x0 * 2 + 4 * w + 14); $("scalebar").setAttribute("viewBox", "0 0 " + (x0 * 2 + 4 * w + 14) + " 26");
+  }
+
+  // Model server status for the footer. The page can only reach DemoServer, which serves "/" and
+  // "/api/locate" and has no health route, so there is nothing honest to poll yet and the dot stays
+  // neutral. To wire it, give DemoServer a GET route (say /api/health) that calls
+  // ModelServerClient.health(), and set HEALTH_URL to it: {"status": "ok"} shows green, anything
+  // else (or no answer) shows crimson.
+  const HEALTH_URL = null;
+  async function checkModelServer() {
+    if (!HEALTH_URL) return null;
+    try {
+      const r = await fetch(HEALTH_URL, { cache: "no-store" });
+      return r.ok && (await r.json()).status === "ok";
+    } catch (e) { return false; }
+  }
+  function showServerStatus(ok) {
+    $("srv-dot").dataset.state = ok === null ? "unknown" : ok ? "up" : "down";
+    $("srv-label").textContent = ok === null ? "Model server: not checked" : ok ? "Model server: answering" : "Model server: not answering";
+  }
+  checkModelServer().then(showServerStatus);
+  if (HEALTH_URL) setInterval(() => checkModelServer().then(showServerStatus), 30000);
+
+  const STALE_YEARS = 5; // map data older than this is flagged, as the server's warnings do
+
+  drawScaleBar();
+
+  // Each photo chosen in this visit is the next plate in the catalogue: Plate I, II, III...
+  let plates = 0;
+  function roman(n) {
+    const r = [[1000, "M"], [900, "CM"], [500, "D"], [400, "CD"], [100, "C"], [90, "XC"], [50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]];
+    let out = ""; for (const [v, s] of r) while (n >= v) { out += s; n -= v; } return out;
+  }
+  // The loupe over the photo. contentRect is the picture's own box inside the <img>, which can be
+  // smaller than the element when object-fit: contain letterboxes a tall photo.
+  const loupe = $("loupe"), ZOOM = 2.5, BRASS = "linear-gradient(135deg, #e6c97c, #9c7428 35%, #e0bf6a 60%, #7d5a1c)";
+  function contentRect(img) {
+    const r = img.getBoundingClientRect(), nw = img.naturalWidth, nh = img.naturalHeight;
+    if (!nw || !nh) return r;
+    const k = Math.min(r.width / nw, r.height / nh), w = nw * k, h = nh * k;
+    return { left: r.left + (r.width - w) / 2, top: r.top + (r.height - h) / 2, width: w, height: h };
+  }
+  function hideLoupe() { loupe.classList.remove("on"); }
+  drop.addEventListener("pointermove", e => {
+    if (e.pointerType === "touch" || !chosen || drop.classList.contains("working")) return hideLoupe();
+    const c = contentRect($("preview")), x = e.clientX - c.left, y = e.clientY - c.top;
+    if (x < 0 || y < 0 || x > c.width || y > c.height) return hideLoupe();
+    const d = drop.getBoundingClientRect(), half = 80, inner = 74;
+    loupe.style.transform = "translate3d(" + (e.clientX - d.left - half) + "px," + (e.clientY - d.top - half) + "px,0)";
+    loupe.style.backgroundSize = (c.width * ZOOM) + "px " + (c.height * ZOOM) + "px, 100% 100%";
+    loupe.style.backgroundPosition = (inner - x * ZOOM) + "px " + (inner - y * ZOOM) + "px, 0 0";
+    loupe.classList.add("on");
+  });
+  drop.addEventListener("pointerleave", hideLoupe);
 
   function choose(file) {
     if (!file || !/^image\/(jpeg|png)$/.test(file.type)) { showError("Please choose a JPEG or PNG photo."); return; }
+    if (file.size > MAX_UPLOAD) { showError("That photo is " + bytes(file.size) + ". The server takes photos up to 15 MB."); return; }
     chosen = file; example = null;
-    document.querySelectorAll("#exList button").forEach(b => b.classList.remove("on"));
+    document.querySelectorAll(".specimen").forEach(b => b.classList.remove("on"));
+    if ($("preview").src) URL.revokeObjectURL($("preview").src);
     $("preview").src = URL.createObjectURL(file);
-    $("preview").style.display = "block";
+    loupe.style.backgroundImage = "url(\"" + $("preview").src + "\"), " + BRASS;
+    drop.classList.add("has-photo", "loupe-ready");
+    plates++;
+    $("cap-plate").textContent = "Plate " + roman(plates);
+    $("cap-name").textContent = file.name || "pasted photo";
+    $("cap-name").title = file.name || "";
+    $("cap-size").textContent = bytes(file.size);
+    $("cap-dims").textContent = "";
+    $("preview").onload = () => { $("cap-dims").textContent = " \u00b7 " + $("preview").naturalWidth + "\u00d7" + $("preview").naturalHeight; };
+    $("caption").hidden = false;
     go.disabled = false;
     showError("");
   }
+  function clearPhoto() {
+    chosen = null;
+    if ($("preview").src) URL.revokeObjectURL($("preview").src);
+    $("preview").removeAttribute("src");
+    drop.classList.remove("has-photo", "loupe-ready");
+    hideLoupe(); loupe.style.backgroundImage = "";
+    $("caption").hidden = true;
+    input.value = "";
+    go.disabled = true;
+    drop.focus();
+  }
+  $("clear").addEventListener("click", clearPhoto);
+  $("save").addEventListener("click", () => {
+    const blob = new Blob([$("report").textContent + "\n"], { type: "text/plain;charset=utf-8" });
+    const a = el("a"); a.href = URL.createObjectURL(blob);
+    a.download = "clueless-" + (lastId || "report") + ".txt";
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  $("copy").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText($("report").textContent);
+      $("copy").textContent = "Copied";
+    } catch (e) {
+      $("copy").textContent = "Copy failed: select the text instead";
+    }
+    setTimeout(() => { $("copy").textContent = "Copy as text"; }, 1800);
+  });
+  let timer = null, hasResult = false, inflight = null, lastId = null, lastData = null;
+  $("stop").addEventListener("click", () => inflight && inflight.abort());
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && inflight) inflight.abort(); });
+  function setWorking(on) {
+    if (!on) inflight = null;
+    $("clear").disabled = on;
+    drop.classList.toggle("working", on);
+    if (on) hideLoupe();
+    drop.setAttribute("aria-busy", on ? "true" : "false");
+    $("working").hidden = !on;
+    $("idle").hidden = on || hasResult;
+    $("result").style.display = !on && hasResult ? "block" : "none";
+    $("detail").hidden = on || !hasResult;
+    $("work-note").hidden = !on;
+    $("readers-note").hidden = on || hasResult;
+    const phase = on ? "working" : hasResult ? "result" : "idle";
+    renderReaders(phase, lastData); renderConsensus(phase, lastData); renderSurvey(phase, lastData);
+    if (phase !== "working") renderTitleBlock(phase, lastData);
+    clearInterval(timer);
+    if (on) {
+      const started = Date.now(), two = n => String(n).padStart(2, "0");
+      const tick = () => { const s = Math.floor((Date.now() - started) / 1000); $("elapsed").textContent = two(Math.floor(s / 60)) + ":" + two(s % 60); };
+      tick(); timer = setInterval(tick, 1000);
+    }
+  }
+  function bytes(n) { return n < 1024 * 1024 ? Math.max(1, Math.round(n / 1024)) + " KB" : (n / 1024 / 1024).toFixed(1) + " MB"; }
   function showError(msg) { $("error").textContent = msg; $("error").style.display = msg ? "block" : "none"; }
 
   drop.addEventListener("click", () => input.click());
@@ -123,108 +971,148 @@
   ["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
   ["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("over"); }));
   drop.addEventListener("drop", e => choose(e.dataTransfer.files[0]));
+  document.addEventListener("keydown", e => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !go.disabled) { e.preventDefault(); go.click(); }
+  });
+  // A photo dropped anywhere else on the page is taken too, instead of the browser leaving the page to show it.
+  ["dragover", "drop"].forEach(t => window.addEventListener(t, e => {
+    if (!e.dataTransfer || ![...e.dataTransfer.types].includes("Files")) return;
+    e.preventDefault();
+    if (t === "drop" && !drop.contains(e.target)) choose(e.dataTransfer.files[0]);
+  }));
+  // A photo copied to the clipboard (a screenshot, an image copied from a browser) can be pasted anywhere on the page.
+  document.addEventListener("paste", e => {
+    const item = [...(e.clipboardData?.items || [])].find(i => i.kind === "file" && i.type.startsWith("image/"));
+    if (!item) return;
+    e.preventDefault();
+    choose(item.getAsFile());
+  });
 
-  // example photos: one click chooses the photo and runs it
-  fetch("/api/examples").then(r => r.json()).then(d => {
-    if (!d.examples.length) return;
-    $("exLabel").textContent = d.label;
-    for (const x of d.examples) {
-      const b = el("button"), img = el("img"), li = el("li");
-      img.src = "/examples/" + x.file; img.alt = "";
-      b.append(img, el("span", x.title), el("small", x.shows));
-      b.addEventListener("click", async () => {
-        if (busy) return;
-        try {
-          const blob = await (await fetch(img.src)).blob();
-          choose(new File([blob], x.file, { type: blob.type }));
-          example = x; b.classList.add("on");
-          await run();
-        } catch (e) { showError("Could not open the example: " + e.message); }
-      });
-      li.append(b); $("exList").append(li);
-    }
-    $("examples").style.display = "block";
-  }).catch(() => {});
-
-  let busy = false;
-  go.addEventListener("click", run);
-  async function run() {
-    if (!chosen || busy) return;
-    busy = true; $("result").style.display = "none";
+  go.addEventListener("click", async () => {
+    if (!chosen) return;
     go.disabled = true; go.textContent = "Looking…"; showError("");
+    setWorking(true);
     try {
-      const res = await fetch("/api/locate", { method: "POST", headers: { "Content-Type": chosen.type }, body: chosen });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || ("server answered " + res.status));
+      let res;
+      inflight = new AbortController();
+      try {
+        res = await fetch("/api/locate", { method: "POST", headers: { "Content-Type": chosen.type }, body: chosen, signal: inflight.signal });
+      } catch (e) {
+        if (e.name === "AbortError") throw new Error("you stopped waiting. The server may still finish this photo in the background.");
+        throw new Error("the demo server is not answering. Is it still running?");
+      }
+      const text = await res.text();
+      let data = null;
+      try { data = JSON.parse(text); } catch (e) { /* not JSON: report the status below */ }
+      if (!res.ok || !data) throw new Error((data && data.error) || ("the server answered " + res.status + " " + res.statusText));
       show(data);
     } catch (e) {
       showError("Could not locate the photo: " + e.message);
     } finally {
-      busy = false; go.disabled = false; go.textContent = "Where was this taken?";
+      setWorking(false);
+      go.disabled = false; go.textContent = "Where was this taken?";
     }
-  }
+  });
 
   const pct = x => Math.round(x * 100) + "%";
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 
   function show(d) {
-    $("result").style.display = "block";
+    hasResult = true; lastId = d.photoId; lastData = d;
+    $("findings").dataset.status = d.status;
+    const dt = $("detail"); dt.classList.remove("reveal"); void dt.offsetWidth; dt.classList.add("reveal");
+    const r = $("result"); r.classList.remove("reveal"); void r.offsetWidth; r.classList.add("reveal");
     $("status").textContent = d.status; $("status").className = "chip " + d.status;
-    $("headline").textContent = d.headline;
-    $("path").textContent = d.path.map(p => p.place + " " + pct(p.share)).join("  ›  ");
-
-    $("truth").style.display = example ? "block" : "none";
-    $("truth").textContent = example ? "Really taken in: " + example.truth + " (the system was not told)" : "";
-
-    const where = d.path.length ? d.path[d.path.length - 1] : null;
-    drawMap(where, d.path.length);
-
-    const votes = $("votes"); votes.replaceChildren();
-    for (const [type, places] of Object.entries(d.votes)) {
-      const tr = el("tr"); tr.append(el("td", type, "t-" + type));
-      tr.append(el("td", places.length ? byLevel(places) : "no vote", places.length ? "" : "muted"));
-      votes.append(tr);
+    // "Gulberg, Lahore, Punjab (area), agreed by TEXT and MAP": the place goes in the headline,
+    // the agreement underneath with each type in its own ink.
+    const cut = d.headline.search(/,\s*agreed by /);
+    // The level in brackets is left out: the steps below already show how deep the search went.
+    $("headline").textContent = (cut >= 0 ? d.headline.slice(0, cut) : d.headline).replace(/\s*\((province|city|area|route)\)$/i, "");
+    const agreed = $("agreed"); agreed.replaceChildren();
+    if (d.agreeing && d.agreeing.length) {
+      agreed.append("Agreed by ");
+      d.agreeing.forEach((t, i) => {
+        if (i) agreed.append(i === d.agreeing.length - 1 ? " and " : ", ");
+        agreed.append(el("b", t, "t-" + t));
+      });
     }
+    $("meaning").textContent = MEANING[d.status] || "";
+    $("truth").hidden = !example;
+    $("truth").textContent = example ? "Really taken in: " + example.truth + " (the system was not told)" : "";
+    const step = (level, place, share) => {
+      const li = el("li"); li.append(el("span", level, "lv"), el("span", place, "pl"));
+      const sh = el("span", null, "sh");
+      if (share != null) { const bar = el("i"); bar.style.setProperty("--w", pct(share)); sh.append(bar, pct(share)); } else sh.append("where it starts");
+      li.append(sh); return li;
+    };
+    $("path").replaceChildren(step("Country", "Pakistan", null), ...d.path.map(p => step(p.level.toLowerCase(), p.place, p.share)));
+    // With nothing locked there was no zoom; "Pakistan" alone in red would read like an answer.
+    $("path").hidden = d.path.length === 0;
 
-    const g = d.bestGuess;
-    $("guessBox").style.display = g ? "block" : "none";
-    $("guess").textContent = g ? "Provinces: " + g.provinces.map(p => p.place + " " + pct(p.share)).join(", ")
-        + "   Districts: " + (g.districts.length ? g.districts.map(p => p.place + " " + pct(p.share)).join(", ")
-        : "none (no evidence at district level)") : "";
+    drawMap(d.path);
+
 
     const clues = $("clues"); clues.replaceChildren();
-    if (!d.clues.length) { const tr = el("tr"); tr.append(el("td", "")); tr.append(el("td", "none", "muted")); clues.append(tr); }
+    if (!d.clues.length) {
+      const tr = el("tr"), td = el("td", "No clues were read from this photo.", "vpath muted");
+      td.colSpan = 3; tr.append(td); clues.append(tr);
+    }
     for (const c of d.clues) {
       const tr = el("tr"); tr.append(el("td", c.type, "t-" + c.type));
-      const td = el("td");
-      td.append(el("span", c.kind.toLowerCase().replace(/_/g, " ") + ": ", "muted"));
-      td.append(document.createTextNode(c.value + (c.place ? "  →  " + c.place : "")));
-      const bar = el("span", null, "bar t-" + c.type); bar.style.width = Math.max(4, c.strength * 60) + "px"; bar.title = "strength " + c.strength.toFixed(2);
-      td.append(bar);
-      if (c.ageYears != null) td.append(el("span", "  (map data " + c.ageYears.toFixed(1) + " years old)", "muted"));
-      tr.append(td); clues.append(tr);
+      const td = el("td", null, "clue");
+      td.append(el("span", c.kind.toLowerCase().replace(/_/g, " "), "kind"));
+      const v = el("span", null, "val"); v.append(el("q", c.value));
+      if (c.place) v.append(el("span", "\u2192", "to"), el("span", c.place, "place"));
+      td.append(v);
+      if (c.ageYears != null) {
+        const old = c.ageYears > STALE_YEARS;
+        const tag = el("span", "map data " + c.ageYears.toFixed(1) + " yr" + (old ? " \u00b7 stale" : ""), "age" + (old ? " old" : ""));
+        tag.title = "How long ago this place was last edited on OpenStreetMap";
+        td.append(tag);
+      }
+      // Strength as ten ticks, filled in the reader's ink.
+      const gauge = el("td", null, "gauge t-" + c.type);
+      const filled = Math.round(c.strength * 10);
+      for (let i = 0; i < 10; i++) gauge.append(el("i", null, i < filled ? "f" : ""));
+      gauge.append(el("small", c.strength.toFixed(2)));
+      gauge.title = "strength " + c.strength.toFixed(2);
+      tr.append(td, gauge); clues.append(tr);
     }
 
+    // The best guess, only sent when the vote did not lock, labelled not confirmed.
+    const g = d.bestGuess, guess = $("guess");
+    $("guessBox").style.display = g ? "block" : "none";
+    guess.replaceChildren();
+    if (g) {
+      const row = (label, places, none) => {
+        guess.append(el("dt", label));
+        const dd = el("dd");
+        if (!places.length) dd.append(el("span", none, "muted"));
+        places.forEach((p, i) => { if (i) dd.append(", "); dd.append(p.place, " "); dd.append(el("small", pct(p.share), "muted")); });
+        guess.append(dd);
+      };
+      row("Provinces", g.provinces || [], "none");
+      row("Districts", g.districts || [], "none (no evidence at district level)");
+    }
+    // Sign texts that fired no rule and matched nothing on the map are left out of the clues; say how many.
     if (d.hiddenSigns) {
-      const tr = el("tr"); tr.append(el("td", ""));
-      tr.append(el("td", d.hiddenSigns + (d.hiddenSigns === 1 ? " other sign text not shown: it fired" : " other sign texts not shown: they fired")
-        + " no rule and matched nothing on the map", "muted"));
-      clues.append(tr);
+      const tr = el("tr"), td = el("td", d.hiddenSigns + (d.hiddenSigns === 1 ? " other sign text not shown: it fired" : " other sign texts not shown: they fired")
+        + " no rule and matched nothing on the map.", "vpath muted");
+      td.colSpan = 3; tr.append(td); clues.append(tr);
     }
-
+    list("notes", "notesBox", d.notes || []);
     list("fired", "firedBox", d.fired);
+    // Pick out the rule language (Rules.g4): its joining words in red, its actions in bold ink.
+    for (const li of $("fired").children) {
+      const parts = li.textContent.split(/\b(when|then|and|boost|restrict|lower|stop|refuse)\b/);
+      // One wrapper, so the rule stays one cell of the ledger's grid instead of a cell per word.
+      const line = el("span");
+      line.append(...parts.map(p => /^(when|then|and)$/.test(p) ? el("b", p, "kw")
+        : /^(boost|restrict|lower|stop|refuse)$/.test(p) ? el("b", p, "act") : document.createTextNode(p)));
+      li.replaceChildren(line);
+    }
     list("warnings", "warnBox", d.warnings);
     $("report").textContent = d.report.join("\n");
-  }
-
-  // tied places at one level are joined with "or", levels with "›"
-  function byLevel(places) {
-    const levels = [];
-    for (const p of places) {
-      const last = levels[levels.length - 1];
-      if (last && last.level === p.level) last.items.push(p); else levels.push({ level: p.level, items: [p] });
-    }
-    return levels.map(l => l.items.map(p => p.place + " " + pct(p.share)).join(" or ")).join("  ›  ");
   }
 
   function list(id, box, items) {
@@ -232,22 +1120,304 @@
     $(box).style.display = items.length ? "block" : "none";
   }
 
-  function drawMap(where, depth) {
-    const link = $("maplink");
-    if (!where || where.lat == null) { $("map").style.display = "none"; link.style.display = "none"; return; }
+  // The reader rows. Idle: the description. Working: each reader's real stages, stamped Pending,
+  // because the server reports nothing until the end. Result: what each reader actually returned.
+  const STAGES = {
+    TEXT: ["Scanning signs and script", "Matching phone codes and company names"],
+    LOOK: ["Classifying the scene and terrain", "Weighing each province"],
+    MAP: ["Checking names against OpenStreetMap", "Matching places to districts"]
+  };
+  // A vote lists places from province down; a reader may back two places tied at one level.
+  // byLevel groups them: [[Punjab], [Lahore, Kasur]] for Punjab, then Lahore or Kasur.
+  function byLevel(places) {
+    const out = [];
+    for (const p of places) {
+      const last = out[out.length - 1];
+      if (last && last[0].level === p.level) last.push(p); else out.push([p]);
+    }
+    return out;
+  }
+  function renderReaders(phase, d) {
+    document.querySelectorAll(".reader").forEach((li, n) => {
+      const t = li.dataset.type, rows = li.querySelector(".reader-rows"), state = li.querySelector(".reader-state");
+      li.querySelector(".reader-desc").hidden = phase !== "idle";
+      rows.hidden = phase === "idle";
+      rows.replaceChildren(); state.textContent = "";
+      const row = (stampText, stampCls, body, delay) => {
+        const r = el("li", null, phase === "result" ? "fresh" : "");
+        if (delay != null) r.style.setProperty("--d", delay + "s");
+        r.append(el("span", stampText, "stamp " + stampCls));
+        if (typeof body === "string") r.append(el("span", body)); else r.append(body);
+        rows.append(r);
+      };
+      if (phase === "working") { STAGES[t].forEach(st => row("Pending", "pending", st)); return; }
+      if (phase !== "result" || !d) return;
+      const delay = .15 + n * .18;
+      if (d.status === "REFUSED") { row("Not read", "none", "The privacy gate refused the photo before any reader saw it.", delay); return; }
+      const places = (d.votes && d.votes[t]) || [];
+      if (places.length) {
+        const p = el("span", null, "vpath");
+        // Levels are joined with \u203a; places tied at one level with "or".
+        byLevel(places).forEach((tied, i) => {
+          if (i) p.append(el("span", "\u203a", "vsep"), "\u200b"); // a place the line may break
+          tied.forEach((v, j) => {
+            if (j) p.append(el("span", "or", "vor"), "\u200b");
+            const sv = el("span", null, "vstep"); sv.append(el("span", v.place), el("small", pct(v.share))); p.append(sv);
+          });
+        });
+        row("Voted", "done", p, delay);
+      } else row("No vote", "none", "Found nothing it could place.", delay);
+      const n2 = (d.clues || []).filter(c => c.type === t).length;
+      row("Clues", n2 ? "done" : "none", n2 ? n2 + (n2 === 1 ? " clue read" : " clues read") : "No clues read.", delay + .06);
+      if ((d.agreeing || []).includes(t)) row("Agrees", "agree", "Part of the agreement behind the verdict.", delay + .12);
+    });
+  }
+  // The consensus rings follow the same three phases as the reader rows.
+  function renderConsensus(phase, d) {
+    const box = $("consensus"), result = phase === "result" && d;
+    const agree = new Set(result ? d.agreeing || [] : []);
+    box.classList.toggle("working", phase === "working");
+    box.querySelectorAll(".ring").forEach((g, i) => {
+      const t = g.dataset.type;
+      g.style.setProperty("--d", (.15 + i * .18) + "s");
+      g.classList.toggle("voted", !!(result && ((d.votes || {})[t] || []).length));
+      g.classList.toggle("agree", agree.has(t));
+    });
+    const fixed = !!(result && agree.size >= 2 && (d.status === "LOCKED" || d.status === "PARTIAL"));
+    $("seal-l1").textContent = result && d.status === "PARTIAL" ? "Province" : "Location";
+    box.classList.remove("fixed"); void box.offsetWidth; box.classList.toggle("fixed", fixed);
+    const names = [...agree].join(" and ");
+    $("venn-cap").textContent = phase === "working" ? "Waiting for the readers to return."
+      : !result ? "Two rings must meet on one place before it is named."
+      : d.status === "REFUSED" ? "Not read: the photo was refused."
+      : fixed ? names + " agree: " + (d.status === "PARTIAL" ? "province fixed." : "location fixed.")
+      : "No two rings meet on one place: no fix.";
+  }
+  // The survey map's state label and look follow the same phases; the readers' layers are drawn
+  // on it by plotSurvey once a result arrives.
+  function renderSurvey(phase, d) {
+    const fig = $("survey-fig"), result = phase === "result" && d;
+    fig.classList.toggle("idle", phase === "idle");
+    fig.classList.toggle("working", phase === "working");
+    const where = result && d.path && d.path.length ? d.path[d.path.length - 1] : null;
+    $("survey-state").textContent = phase === "working" ? "Taking bearings\u2026"
+      : !result ? "Awaiting bearing\u2026"
+      : d.status === "REFUSED" ? "No bearing: the photo was refused"
+      : where ? "Bearing taken: " + where.place
+      : "No bearing fixed";
+    if (typeof plotSurvey === "function") plotSurvey(result ? d : null);
+  }
+  // Drawing the votes on the survey map with the projection its outlines were drawn in:
+  // equirectangular about 30.25°N, 30 units a degree, 34 units of margin (see the comment on the SVG).
+  const SV = { lon0: 60.5, lat0: 38, s: 30, c: Math.cos(30.25 * Math.PI / 180), m: 34 };
+  const svx = lon => SV.m + (lon - SV.lon0) * SV.s * SV.c, svy = lat => SV.m + (SV.lat0 - lat) * SV.s;
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const sv = (tag, a, parent, title) => {
+    const n = document.createElementNS(SVG_NS, tag);
+    for (const k in a) n.setAttribute(k, a[k]);
+    if (title) { const t = document.createElementNS(SVG_NS, "title"); t.textContent = title; n.append(t); }
+    if (parent) parent.append(n);
+    return n;
+  };
+  const label = (t, p) => t + ": " + p.place + " (" + p.level.toLowerCase() + ", " + pct(p.share) + ")";
+  const WASH_R = { PROVINCE: 40, CITY: 13, AREA: 7, ROUTE: 5 };
+  (function hatch() { // diagonal hatching in LOOK's green, laid over its wash
+    const defs = document.querySelector("#survey defs"), p = sv("pattern", { id: "hatch-look", width: 6, height: 6, patternUnits: "userSpaceOnUse", patternTransform: "rotate(35)" }, defs);
+    sv("line", { x1: 0, y1: 0, x2: 0, y2: 6, stroke: "#43602c", "stroke-width": .9, "stroke-opacity": .55 }, p);
+  })();
+  // LOOK: a wash over each place it voted for. A province is washed in its real outline; a city or
+  // an area, which the map has no outline for, in a soft circle round its centre.
+  function lookWash(g, pts) {
+    for (const p of pts) {
+      const shape = p.level === "PROVINCE" && document.querySelector("#survey .sv-provinces path[data-name=\"" + CSS.escape(p.place) + "\"]");
+      if (shape) {
+        for (const cls of ["sv-wash", "sv-hatch"]) { const c = shape.cloneNode(false); c.removeAttribute("id"); c.setAttribute("class", cls); sv("title", {}, c).textContent = label("LOOK", p); g.append(c); }
+      } else {
+        const a = { cx: svx(p.lon), cy: svy(p.lat), r: WASH_R[p.level] || 8 };
+        sv("circle", { ...a, class: "sv-wash" }, g, label("LOOK", p)); sv("circle", { ...a, class: "sv-hatch" }, g);
+      }
+    }
+  }
+  // TEXT: a dashed arc through its vote from province to city to area, bowed like a plotted
+  // course, ending in a ring; a single place gets a dashed circle round it instead.
+  function textArc(g, all) {
+    // The course runs through the first place of each level; tied places each get a ring below.
+    const levels = byLevel(all), pts = levels.map(l => l[0]);
+    const xy = pts.map(p => [svx(p.lon), svy(p.lat)]);
+    if (xy.length > 1) {
+      let d = "M" + xy[0][0].toFixed(1) + " " + xy[0][1].toFixed(1);
+      for (let i = 1; i < xy.length; i++) {
+        const [ax, ay] = xy[i - 1], [bx, by] = xy[i], len = Math.hypot(bx - ax, by - ay) || 1;
+        const cx = (ax + bx) / 2 - (by - ay) / len * len * .28, cy = (ay + by) / 2 + (bx - ax) / len * len * .28;
+        d += "Q" + cx.toFixed(1) + " " + cy.toFixed(1) + " " + bx.toFixed(1) + " " + by.toFixed(1);
+      }
+      sv("path", { d, class: "sv-arc" }, g, pts.map(p => label("TEXT", p)).join(" \u203a "));
+    } else {
+      sv("circle", { cx: xy[0][0], cy: xy[0][1], r: WASH_R[pts[0].level] || 10, class: "sv-arc" }, g, label("TEXT", pts[0]));
+    }
+    for (const p of levels[levels.length - 1]) {
+      const x = svx(p.lon), y = svy(p.lat);
+      sv("circle", { cx: x, cy: y, r: 8, class: "sv-arc-ring" }, g, label("TEXT", p));
+      sv("circle", { cx: x, cy: y, r: 2.2, class: "sv-arc-dot" }, g);
+    }
+  }
+  // MAP: an ochre surveyor's pin at each place it named, the deepest one largest.
+  function mapPins(g, pts) {
+    const deepest = pts[pts.length - 1].level; // tied places at the deepest level are all full size
+    pts.forEach(p => {
+      const k = p.level === deepest ? 1 : .72;
+      const pin = sv("g", { transform: "translate(" + svx(p.lon).toFixed(1) + " " + svy(p.lat).toFixed(1) + ") scale(" + k + ")" }, g, label("MAP", p));
+      sv("path", { class: "sv-pin", d: "M0 0C-2.6-5.2-7-8.6-7-13.4a7 7 0 0 1 14 0C7-8.6 2.6-5.2 0 0Z" }, pin);
+      sv("circle", { class: "sv-pin-eye", cx: 0, cy: -13.4, r: 2.6 }, pin);
+    });
+  }
+  // The answer: a crimson X, as on the detail map.
+  function xMark(g, p) {
+    const x = sv("g", { transform: "translate(" + svx(p.lon).toFixed(1) + " " + svy(p.lat).toFixed(1) + ") rotate(4)" }, g, "Answer: " + p.place);
+    sv("path", { class: "sv-x", d: "M-9 -8Q-8.4-10.3-6.2-9.2L9.2 6.1Q10 9.2 6.9 8.6Z" }, x);
+    sv("path", { class: "sv-x", d: "M8.1-9.6Q10.1-8.7 8.9-6.4L-6.6 9.4Q-9.8 10.3-9.2 7.2Z" }, x);
+  }
+  function plotSurvey(d) {
+    const lay = t => $("lay-" + t);
+    ["LOOK", "TEXT", "MAP", "X"].forEach(t => lay(t).replaceChildren());
+    let plotted = null;
+    if (d) {
+      plotted = {};
+      for (const t of ["TEXT", "LOOK", "MAP"]) {
+        const pts = d.status === "REFUSED" ? [] : ((d.votes || {})[t] || []).filter(p => p.lat != null && p.lon != null);
+        plotted[t] = pts.length > 0;
+        if (!pts.length) continue;
+        if (t === "LOOK") lookWash(lay(t), pts); else if (t === "TEXT") textArc(lay(t), pts); else mapPins(lay(t), pts);
+      }
+      const where = d.status !== "REFUSED" && d.path && d.path.length ? d.path[d.path.length - 1] : null;
+      if (where && where.lat != null) xMark(lay("X"), where);
+    }
+    setToggles(plotted, !!(d && d.status === "REFUSED"));
+  }
+  // The reader names toggle their tracing. A reader with nothing to plot keeps a disabled toggle
+  // and says why; a new result lays every tracing back down.
+  function setToggles(plotted, refused) {
+    document.querySelectorAll(".reader").forEach(li => {
+      const t = li.dataset.type, btn = li.querySelector(".reader-toggle"), has = !!(plotted && plotted[t]);
+      btn.disabled = !has;
+      btn.setAttribute("aria-pressed", has ? "true" : "false");
+      btn.setAttribute("aria-label", t + " tracing on the survey map" + (has ? "" : ": nothing to plot"));
+      li.classList.remove("off"); $("lay-" + t).classList.remove("off");
+      btn.title = has ? "Lift this tracing off the map" : "";
+      li.querySelector(".reader-state").textContent = !plotted || refused ? "" : has ? "traced on the map" : "no location to plot";
+    });
+    $("survey-hint").textContent = plotted && Object.values(plotted).some(Boolean) ? "Click a reader\u2019s name to lift its tracing" : "";
+  }
+  document.querySelectorAll(".reader-toggle").forEach(btn => btn.addEventListener("click", () => {
+    const li = btn.closest(".reader"), t = li.dataset.type, on = btn.getAttribute("aria-pressed") !== "true";
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    li.classList.toggle("off", !on); $("lay-" + t).classList.toggle("off", !on);
+    li.querySelector(".reader-state").textContent = on ? "traced on the map" : "tracing lifted";
+    btn.title = on ? "Lift this tracing off the map" : "Lay this tracing back on the map";
+  }));
+
+  // The title block: CHART names the city (or the province) once a place is fixed, RULE flashes
+  // and keeps a check mark while two of three agree.
+  function renderTitleBlock(phase, d) {
+    const result = phase === "result" && d, fixed = result && (d.status === "LOCKED" || d.status === "PARTIAL");
+    const path = fixed ? d.path || [] : [];
+    const place = path.find(p => p.level === "CITY") || path.find(p => p.level === "PROVINCE");
+    $("tb-chart").textContent = place ? place.place : "Pakistan";
+    $("tb-chart").classList.toggle("fixed", !!place);
+    const rule = $("tb-rule"), met = !!(fixed && (d.agreeing || []).length >= 2);
+    rule.classList.remove("met"); void rule.offsetWidth; rule.classList.toggle("met", met);
+  }
+  // Keep the footer scale bar true to the survey map as drawn: 100 km is 100 / 111.32 of a degree
+  // of latitude, at 30 map units a degree, times the map's on-screen scale.
+  (function scaleToSurvey() {
+    const svg = $("survey"); if (!svg) return;
+    const measure = () => { const w = svg.getBoundingClientRect().width; if (w) drawScaleBar(100 / 111.32 * SV.s * w / svg.viewBox.baseVal.width); };
+    measure();
+    if ("ResizeObserver" in window) new ResizeObserver(measure).observe(svg); else window.addEventListener("resize", measure);
+  })();
+  renderReaders("idle", null);
+  renderConsensus("idle", null);
+  renderSurvey("idle", null);
+
+  function dms(x, pos, neg) {
+    // Round to whole seconds first, so 31.999999 reads 32°00′00″ and never 31°59′60″.
+    const t = Math.round(Math.abs(x) * 3600), d = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60;
+    return d + "\u00b0" + String(m).padStart(2, "0") + "\u2032" + String(s).padStart(2, "0") + "\u2033" + (x >= 0 ? pos : neg);
+  }
+  // Leaflet loads on its own time; if a result is already showing when it arrives, draw its map then.
+  window.addEventListener("leaflet-ready", () => { if (hasResult && lastData) drawMap(lastData.path); });
+  const RING = { PROVINCE: 160000, CITY: 12000, AREA: 1800, ROUTE: 800 }; // metres
+  function drawMap(path) {
+    const where = path.length ? path[path.length - 1] : null, depth = path.length;
+    if (!where || where.lat == null) { $("mapfig").hidden = true; return; }
+    $("mapfig").hidden = false;
     const zoom = depth >= 3 ? 13 : depth === 2 ? 10 : 7;
-    link.href = `https://www.openstreetmap.org/?mlat=${where.lat}&mlon=${where.lon}#map=${zoom}/${where.lat}/${where.lon}`;
-    if (typeof L === "undefined") { $("map").style.display = "none"; link.style.display = "inline-block"; return; }
-    $("map").style.display = "block"; link.style.display = "none";
+    $("maplink").href = `https://www.openstreetmap.org/?mlat=${where.lat}&mlon=${where.lon}#map=${zoom}/${where.lat}/${where.lon}`;
+    $("coords").textContent = where.place + " \u00b7 " + dms(where.lat, "N", "S") + "  " + dms(where.lon, "E", "W") + " \u00b7 centre of the " + where.level.toLowerCase();
+    // Without Leaflet (offline), the coordinates and the link still give the answer.
+    $("map").hidden = typeof L === "undefined";
+    if ($("map").hidden) return;
     if (!map) {
       map = L.map("map");
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "&copy; OpenStreetMap contributors" }).addTo(map);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors (ODbL) &middot; districts: geoBoundaries' }).addTo(map);
     }
     if (layer) layer.remove();
-    layer = L.marker([where.lat, where.lon]).addTo(map).bindPopup(where.place).openPopup();
+    // X marks the spot: two tapering strokes of red ink, as if brushed on by hand.
+    const icon = L.divIcon({
+      className: "fix", iconSize: [44, 44], iconAnchor: [22, 22],
+      html: '<svg viewBox="0 0 44 44" aria-hidden="true">'
+          + '<path d="M6.5 9.5 Q7.5 5.5 11.5 7.5 L38.5 33 Q40 38.5 34.5 37.5 Z" fill="currentColor"/>'
+          + '<path d="M36 6 Q39.5 7.5 37.5 11.5 L12 38 Q6.5 39.5 7.5 34 Z" fill="currentColor"/></svg>'
+    });
+    // One dashed ring per level of the zoom, roughly the size of a province, a city and an area.
+    layer = L.layerGroup().addTo(map);
+    let inner = null;
+    for (const p of path) {
+      if (p.lat == null) continue;
+      inner = L.circle([p.lat, p.lon], { radius: RING[p.level] || 2000, color: "#553c22", weight: 1.25, dashArray: "6 5", fill: p === where, fillColor: "#8f1d14", fillOpacity: .07, interactive: false }).addTo(layer);
+    }
+    // The trail: a dotted line from the province's centre to the city's to the area's,
+    // ending at the X, the way a route is drawn on a treasure map.
+    const trail = path.filter(p => p.lat != null).map(p => [p.lat, p.lon]);
+    if (trail.length > 1) L.polyline(trail, { color: "#8f1d14", weight: 3, dashArray: "1 8", lineCap: "round", interactive: false }).addTo(layer);
+    L.marker([where.lat, where.lon], { icon, title: where.place }).addTo(layer);
+    // The map is drawn while the findings are still hidden, so measure it and fit the view once it shows.
     map.setView([where.lat, where.lon], zoom);
-    setTimeout(() => map.invalidateSize(), 50);
+    setTimeout(() => {
+      map.invalidateSize();
+      if (inner) map.fitBounds(inner.getBounds().pad(0.6), { maxZoom: 14, animate: false });
+    }, 50);
   }
+
+  // Example photos from the server (GET /api/examples; the files are served under /examples/).
+  // One click chooses the photo and runs it; the answer then shows where it was really taken.
+  // With no examples configured the row stays hidden.
+  fetch("/api/examples").then(r => r.ok ? r.json() : null).then(d => {
+    if (!d || !d.examples || !d.examples.length) return;
+    $("ex-label").textContent = "(" + d.label + ")";
+    for (const x of d.examples) {
+      const b = el("button", null, "specimen"); b.type = "button";
+      b.title = x.title + (x.shows ? ": " + x.shows : "");
+      b.setAttribute("aria-label", "Run the example " + x.title);
+      const img = el("img"); img.src = "/examples/" + encodeURIComponent(x.file); img.alt = "";
+      b.append(img);
+      b.addEventListener("click", async () => {
+        if (inflight) return;
+        try {
+          const r = await fetch(img.src);
+          if (!r.ok) throw new Error("the server answered " + r.status);
+          const blob = await r.blob();
+          choose(new File([blob], x.file, { type: blob.type || "image/jpeg" }));
+          if (!chosen) return;
+          example = x; b.classList.add("on");
+          $("cap-name").textContent = x.title; $("cap-name").title = x.shows || "";
+          go.click();
+        } catch (e) { showError("Could not open the example: " + e.message + "."); }
+      });
+      $("specimen-row").append(b);
+    }
+    $("specimens").hidden = false;
+  }).catch(() => { /* no examples: the row stays hidden */ });
 })();
 </script>
 </body>
