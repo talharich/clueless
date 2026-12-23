@@ -80,9 +80,23 @@ Then:
 powershell -ExecutionPolicy Bypass -File scripts\demo.ps1
 ```
 
-It starts the model server and the demo page with six example photos, and works without the internet, except for the map picture. What to show is in [`docs/demo-script.md`](docs/demo-script.md).
+It starts the model server and the demo page with six example photos, and works without the internet, except for the map picture. Add `-Live` to also read the signs on photos you drop on the page: this uses the key in `model-server/.env`, needs the internet and sends those photos to the sign reader. What to show is in [`docs/demo-script.md`](docs/demo-script.md).
 
 StreetCLIP, the model behind the province guess, is licensed for non-commercial use only (CC BY-NC 4.0).
+
+## Demo page
+
+The demo server (`DemoServer`) serves one page, `src/main/resources/demo/index.html`, at http://127.0.0.1 on the chosen port. It is a single file with no build step: HTML, CSS and script together. Leaflet and the fonts come from a CDN and load without holding up the page, so without the internet it falls back to system fonts and leaves out only the detail map.
+
+- Drop, choose or paste (Ctrl+V) a JPEG or PNG up to 15 MB, then press the button or Ctrl+Enter. Esc stops waiting.
+- Or click one of the example photos under the button (from `/api/examples`, the `data/demo` folder): it runs at once, and the answer shows where the photo was really taken.
+- Hover over the photo for a loupe that magnifies small sign text.
+- The findings show the verdict, the zoom from province to area, and a row for each reader: its stages while the photo is read, then its vote, its clue count and whether it agrees. Consensus rings press a wax seal when two readers agree. An engraved survey map of Pakistan traces each reader's vote in its ink (click a reader's name to lift its tracing), and a detail map shows the answer with its coordinates. When the vote does not lock, the most likely provinces and districts are shown as a best guess, labelled not confirmed, and if nothing agreed at all the headline says "Probably X, not confirmed". If a sign matched a named place on the map, an ochre pin shows where that is. Then come the clues, the rules that fired and any warnings.
+- The full evidence report can be copied or saved as a text file, and the page prints as one sheet.
+- The survey map's province outlines are geoBoundaries gbOpen PAK ADM1 (public domain), simplified and embedded in the page.
+- Hooks in the page script, each explained in a comment there:
+  - `HEALTH_URL`: the footer's model server status. `DemoServer` has no health route yet, so it stays "not checked". Add a route that calls `ModelServerClient.health()` and set `HEALTH_URL` to it.
+- The page is styled as an old sea chart: parchment with rhumb lines, a compass rose, the answer marked with an X at the end of a dotted trail, and the verdict sealed in wax. The three kinds of evidence keep the same ink everywhere: blue for TEXT, green for LOOK, ochre for MAP. Red is kept for what the system concludes.
 
 ## Working on the repo
 
@@ -97,7 +111,7 @@ StreetCLIP, the model behind the province guess, is licensed for non-commercial 
 
 - Clueless is meant for photos of public places. It refuses photos that look like a private home. The check is automatic and can be wrong either way.
 - It has no feature for recognising or tracking people. The sign reader is told not to describe people or name private people, and to give only the city on a number plate, never the number.
-- To read signs, the model server sends the photo to an online AI service, unless the reading is already stored. The demo uses stored readings only.
+- To read signs, the model server sends the photo to an online AI service, unless the reading is already stored. The demo uses stored readings only, unless it is started with `-Live`.
 - Our photos come from Mapillary and Wikimedia Commons (openly licensed) and from people who took them and gave us permission.
 
 ## Team

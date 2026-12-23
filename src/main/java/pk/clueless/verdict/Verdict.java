@@ -17,8 +17,8 @@ import pk.clueless.geo.ScoredPlace;
  *                    shares in the combined map; non-empty exactly when LOCKED or PARTIAL
  * @param votes       for each evidence type, the places it voted for, shallowest first (empty
  *                    list if it voted nowhere); not null
- * @param agreeing    the evidence types that agree at the lock level: at least two when LOCKED
- *                    or PARTIAL, empty otherwise; not null
+ * @param agreeing    the evidence types that agree at the lock level (on the province, when its only
+ *                    city is the answer): at least two when LOCKED or PARTIAL, empty otherwise; not null
  * @param explanation plain lines for the evidence report; not null
  */
 public record Verdict(Status status, List<ScoredPlace> lockedPath, Map<EvidenceType, List<ScoredPlace>> votes,
@@ -26,7 +26,7 @@ public record Verdict(Status status, List<ScoredPlace> lockedPath, Map<EvidenceT
 
     /** How far the answer got. */
     public enum Status {
-        /** At least two evidence types agree at city level or deeper. */
+        /** At least two evidence types agree at city level or deeper, or on a province with one city. */
         LOCKED,
         /** At least two evidence types agree, but only at province level. */
         PARTIAL,

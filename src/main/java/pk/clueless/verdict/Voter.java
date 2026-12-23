@@ -24,6 +24,7 @@ import pk.clueless.engine.EngineOutcome;
 import pk.clueless.engine.RuleEngine;
 import pk.clueless.engine.SearchResult;
 import pk.clueless.engine.Support;
+import pk.clueless.engine.TextMatch;
 import pk.clueless.geo.GuessMap;
 import pk.clueless.geo.PlaceTree;
 import pk.clueless.geo.ScoredPlace;
@@ -54,13 +55,18 @@ import pk.clueless.geo.ScoredPlace;
  *       up on the map, so a single "Multan Sweets" sign would otherwise be two agreeing types on
  *       its own. The engine lists, for each boost, the sign texts behind it
  *       ({@link Support#signs()}). Taking only the boosts that back the place, TEXT and MAP are two
- *       votes if their signs together are at least two different texts, so that some sign drives
- *       TEXT and a different one drives MAP; or if a backing boost of either came from no sign at
+ *       votes if their signs together are at least two different texts (letter case and punctuation
+ *       don't count, since one board may be read both as a sign and as a landmark), so that some sign
+ *       drives TEXT and a different one drives MAP; or if a backing boost of either came from no sign at
  *       all. Otherwise they are one vote. LOOK never reads signs, so it always counts on its own.</li>
  *   <li><b>Locking.</b> Level by level, among the places inside the place agreed one level up, a
  *       level is agreed only if exactly one place gets at least two votes; two such places (the
  *       same tie in two types) agree on nothing. The answer locks at the deepest agreed level,
  *       never deeper than the engine's stop level.</li>
+ *   <li><b>A province with one city.</b> If a province is agreed, no city in it is, and it has only
+ *       one city in the place tree (Islamabad), the answer is that city: it could be no other. A
+ *       "city" that is only a placeholder named after the province ("Azad Kashmir, Azad Kashmir") is
+ *       not named.</li>
  *   <li>Status, as in the architecture doc: LOCKED if that level is city or area, PARTIAL if it
  *       is province, UNKNOWN if no level agrees, REFUSED if the search refused.</li>
  *   <li>When TEXT and MAP vote for the same place, the explanation line says either "agreeing
@@ -165,6 +171,14 @@ public final class Voter {
             List<String> agreed = byPlace.entrySet().stream()
                     .filter(e -> voteCount(e.getValue(), byType, e.getKey()) >= 2)
                     .map(Map.Entry::getKey).toList();
+            Optional<String> onlyCity = agreed.isEmpty() && depth == SCORED.indexOf(Level.CITY)
+                    ? onlyCityIn(parent) : Optional.empty();
+            if (onlyCity.isPresent()) {
+                explanation.add(level + " " + onlyCity.get() + ": the only city in " + parent);
+                agreedPath.add(onlyCity.get()); // the types that agreed on the province stand behind it
+                parent = onlyCity.get();
+                continue;
+            }
             if (agreed.isEmpty()) {
                 explanation.add(level + ": no two evidence types agree" + describe(byPlace, byType));
                 break; // deeper levels can't agree if this one doesn't
@@ -255,6 +269,13 @@ public final class Voter {
         }
         return Optional.of(new BestGuess(provinces.subList(0, Math.min(BestGuess.TOP, provinces.size())),
                 districts.subList(0, Math.min(BestGuess.TOP, districts.size()))));
+    }
+
+    /** The province's city if it has exactly one in the tree and that isn't a placeholder named after it. */
+    private Optional<String> onlyCityIn(String province) {
+        List<String> cities = places.childrenOf(province);
+        return cities.size() == 1 && !cities.get(0).startsWith(province) ? Optional.of(cities.get(0))
+                : Optional.empty();
     }
 
     /** True if a place at this depth lies inside parent (every province lies inside the root). */
@@ -376,7 +397,7 @@ public final class Voter {
 
     /**
      * True if TEXT and MAP both vote for this place from a single sign: no backing boost of
-     * either is from no sign, and together they name fewer than two sign texts.
+     * either is from no sign, and together they name fewer than two sign texts, compared normalised.
      */
     private static boolean oneSign(Set<EvidenceType> types, Map<EvidenceType, TypeVotes> byType, String place) {
         if (!types.contains(EvidenceType.TEXT) || !types.contains(EvidenceType.MAP)) {
@@ -384,7 +405,8 @@ public final class Voter {
         }
         Backing text = byType.get(EvidenceType.TEXT).backing().get(place);
         Backing map = byType.get(EvidenceType.MAP).backing().get(place);
-        return !text.fromNoSign() && !map.fromNoSign() && signsOf(text, map).size() < 2;
+        return !text.fromNoSign() && !map.fromNoSign()
+                && signsOf(text, map).stream().map(TextMatch::key).distinct().count() < 2;
     }
 
     /** The number of votes a place gets: its types, with TEXT and MAP as one if one sign is behind both. */

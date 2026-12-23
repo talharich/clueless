@@ -6,9 +6,9 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-SIGN_READERS = ("openrouter", "gemini", "groq")
-DEFAULT_SIGN_READER = "openrouter"
-DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
+SIGN_READERS = ("gemini", "openrouter", "groq")
+DEFAULT_SIGN_READER = "gemini"
+DEFAULT_GEMINI_MODEL = "gemini-3.1-flash-lite"
 DEFAULT_GROQ_MODELS = ("qwen/qwen3.8-27b",)
 # seconds between sign-reading calls: Groq's free tier allows 7,000 input tokens a minute and a
 # photo is about 2,360, so fewer than 3 a minute; the others allow 20 requests a minute
@@ -50,7 +50,7 @@ def load_settings(env_file: Path | None = DEFAULT_ENV_FILE) -> Settings:
     """Reads env_file (if it exists; values already in the environment win), then the environment.
     Empty values mean "use the default".
 
-    Raises ValueError if SIGN_READER is not one of openrouter, gemini or groq, if OPENROUTER_MODELS
+    Raises ValueError if SIGN_READER is not one of gemini, openrouter or groq, if OPENROUTER_MODELS
     names a model that is not free (its id must end in ":free"), or if SIGN_MIN_INTERVAL_S is not
     a number of seconds, 0 or more.
     """

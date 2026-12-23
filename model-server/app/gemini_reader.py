@@ -1,4 +1,4 @@
-"""Reading signs with Google Gemini (SIGN_READER=gemini). Needs a Gemini key with API access.
+"""Reading signs with Google Gemini (SIGN_READER=gemini, the default). Needs a Gemini key with API access.
 
 Limits: each call may take GEMINI_TIMEOUT_S and is tried at most GEMINI_ATTEMPTS times. Without
 them the SDK kept retrying a 503 ("high demand") with backoff, and a request hung for minutes.

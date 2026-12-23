@@ -1,4 +1,4 @@
-"""Reading signs with OpenRouter's free vision models (SIGN_READER=openrouter, the default).
+"""Reading signs with OpenRouter's free vision models (SIGN_READER=openrouter).
 
 Uses the OpenAI-compatible chat completions API with the image as a base64 data URL. The models
 in OPENROUTER_MODELS are tried in order:

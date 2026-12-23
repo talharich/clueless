@@ -135,6 +135,9 @@ final class ConditionCheck {
      * The largest number of evidence types that agree on one place at a level. Each type
      * votes with its strongest clue that names a place and has strength at least {@link #VOTE}
      * (the first one wins a tie); a vote that can't be mapped to the level is not counted.
+     * Clues that name no place never count, not even when a rule gives them one ("LESCO" boosts
+     * Lahore), so on real photos TEXT is not seen here. That is why no shipped rule uses this
+     * condition to limit how deep an answer goes: the 2-of-3 vote does that, and it counts rules.
      */
     static int agreeingCount(List<Clue> clues, Level level, PlaceTree places) {
         Map<EvidenceType, Clue> strongestByType = new EnumMap<>(EvidenceType.class);
