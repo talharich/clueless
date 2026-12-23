@@ -243,17 +243,16 @@ public final class FeatureIndex {
         }
         return cache.computeIfAbsent(new Key(place, level), k -> {
             loads.incrementAndGet();
-            return all.stream().filter(i -> isIn(i.feature(), place, level)).toList();
+            // the tree re-checks itself on every question, so ask once per city, not once per feature
+            Map<String, Boolean> cityInside = new HashMap<>();
+            return all.stream().filter(i -> switch (level) {
+                case CITY -> i.feature().city().equals(place);
+                case AREA -> i.feature().area().map(place::equals).orElse(false);
+                case PROVINCE -> cityInside.computeIfAbsent(i.feature().city(),
+                        c -> places.ancestorAt(c, Level.PROVINCE).map(place::equals).orElse(false));
+                case ROUTE -> false;
+            }).toList();
         });
-    }
-
-    private boolean isIn(Feature f, String place, Level level) {
-        return switch (level) {
-            case CITY -> f.city().equals(place);
-            case AREA -> f.area().map(place::equals).orElse(false);
-            case PROVINCE -> places.ancestorAt(f.city(), Level.PROVINCE).map(place::equals).orElse(false);
-            case ROUTE -> false;
-        };
     }
 
     /** Every feature with its normalised texts, in file order. */

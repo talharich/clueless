@@ -203,16 +203,19 @@ public final class DemoServer implements AutoCloseable {
         }
         String type = ex.getRequestHeaders().getFirst("Content-Type");
         String suffix = type != null && type.contains("png") ? ".png" : ".jpg";
+        int status = 200;
+        Object answer;
         Path file = Files.createTempFile("clueless-upload-", suffix);
         try {
             Files.write(file, body);
-            PhotoResult result = locator.locate(new Photo("upload-" + uploads.incrementAndGet(), file));
-            json(ex, 200, answer(result));
+            answer = answer(locator.locate(new Photo("upload-" + uploads.incrementAndGet(), file)));
         } catch (RuntimeException e) {
-            json(ex, 500, Map.of("error", "locating failed: " + e.getMessage()));
+            status = 500;
+            answer = Map.of("error", "locating failed: " + e.getMessage());
         } finally {
             Files.deleteIfExists(file);
         }
+        json(ex, status, answer); // only now, so the photo is already gone when the answer arrives
     }
 
     private Map<String, Object> answer(PhotoResult r) {

@@ -254,6 +254,19 @@ always guessing the most common province, and a 95% range. The range comes from 
 uploaders, because photos by one uploader are not independent. A resample can miss a province that
 has only one or two uploaders; the average is then over the provinces drawn.
 
+### Scoring the whole system
+
+`evaluate_folds.py` runs `clueless evaluate` on every non-test photo in five folds that share no
+uploader, each with the looks-like cut-off chosen on the other four. Take the five cut-offs from
+`model-server/tools/choose_province_cutoff.py`; the model server must be running.
+
+```
+.venv\Scripts\python evaluate_folds.py 0.83,0.84,0.82,0.78,0.86
+```
+
+Every photo's result goes to `data/eval/folds-results.csv`. Photos with no sign reading in the cache are
+sent to the sign reader if one is set up, which uses up its free quota.
+
 ## Tests
 
 ```

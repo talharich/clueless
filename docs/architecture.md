@@ -172,7 +172,8 @@ The models (sign reading, the looks-like model, the private-house detector) run 
 | Endpoint | Input | Returns | Used by |
 | --- | --- | --- | --- |
 | `POST /read-signs` | image | list of text found: words, script (Urdu / Sindhi / Pashto / English), confidence | `TextAgent` |
-| `POST /looks-like` | image | a score per province, plus terrain and building tags | `LooksLikeAgent` |
+| `POST /looks-like` | image, labels | how well each label fits: terrain, plants, buildings (CLIP) | `LooksLikeAgent` |
+| `POST /province-scores` | image | a score per province, adding up to 1 (StreetCLIP) | `LooksLikeAgent` |
 | `POST /private-house` | image | private home yes/no + confidence | `PrivacyGate` |
 | `GET /health` | – | server is up | startup check |
 
@@ -233,13 +234,15 @@ on training photos only; the test photos were not looked at.
   names made rules no sign will fire ("Altstadt von Lahore"). That took the file from 3,301 rules
   to 1,837 (1,470 gone, 1,236 of them in Arabic script and 234 in Latin; 6 new, for town names
   that were only ambiguous because of a dropped alias).
-- **The looks-like agent's province guess comes from a trained classifier.** Asking zero-shot
+- **The looks-like agent's province guess came from a trained classifier** (since replaced, see
+  "Province guess from StreetCLIP" below). Asking zero-shot
   CLIP "a street in Punjab, Pakistan" was right 29% of the time, below the 47% of always answering
   the most common province. A linear classifier on CLIP image features, trained on 158 cleaned
   training photos (see the next point), is right on 54 of the 77 validation photos (70%; always
   answering Sindh gets 42, 55%), and on 28 of the 30 where it is at least 70% sure (93%). Only those
   sure guesses become clues (`LooksLikeAgent.CLASSIFIER_MIN_SCORE`).
-- **The looks-like agent's province guess is off by default** (`--look-province` turns it on). The
+- **The trained classifier's guess was switched off by default** (the guess is on again since it comes
+  from StreetCLIP, see below). The
   photo set's split kept sample points apart but not uploaders: 57 of the 77 validation photos
   share an uploader with the classifier's training photos, one uploader has 132 of the 235 train
   and validation photos, and with uploaders kept apart the classifier is right on 54 of 235, and on
@@ -447,14 +450,73 @@ in `spikes/skyline/README.md` there); nothing is wired into the app.
     1 of 14 says nothing about finding a photo in a whole province.
 - **No more skyline work is planned.**
 
+### Province guess from StreetCLIP (23 December 2026)
+
+StreetCLIP (`geolocal/StreetCLIP`, a CLIP ViT-L/14 trained on street photos by country and city) now
+gives the looks-like agent its province guess. It is used as published, with no training of ours: it
+compares the photo with one sentence per province or territory, the same seven as in the spike. The
+guess is on by default (`--no-look-province` turns it off).
+
+- **Licence: CC BY-NC 4.0, non-commercial use only.** Fine for this university project. **It must be
+  replaced if Clueless is ever used commercially.**
+- **Cut-off: 0.83** (`LooksLikeAgent.PROVINCE_MIN_SCORE`). A guess becomes a clue only at or above it;
+  below it the agent says nothing about the province. The aim was that about 80% of the clues are right.
+- **How it was chosen** (`model-server/tools/choose_province_cutoff.py`), on the 359 non-test photos by
+  88 uploaders: the lowest cut-off, in steps of 0.01, from which at least 80% of the answers are right,
+  there and at every higher cut-off that leaves at least 30 answers. The rule was run five times, each
+  time without one fold of uploaders, and scored on that fold. The five cut-offs were 0.83, 0.84, 0.82,
+  0.78 and 0.86. The app uses the one the rule gives on all 359 photos.
+- **How often the clue is right, on uploaders the cut-off never saw:** 75 of 95 (79%), 95% range 68% to
+  87%; average over provinces 76%, range 62% to 86%. Always saying the most common province of those 95
+  photos: 24 of 95 (25%), average 14%. So one clue in five is wrong; it takes a second evidence type to
+  give an answer.
+- **By province named, right / times named:** Azad Kashmir 8 / 11, Balochistan 5 / 5, Gilgit-Baltistan
+  18 / 19, Islamabad 24 / 29, Khyber Pakhtunkhwa 4 / 7, Punjab 11 / 15, Sindh 5 / 9.
+- **If it always answered:** right on 200 of 359 (56%), range 48% to 63%; average over provinces 69%,
+  range 61% to 74%. Always saying Punjab: 174 of 359 (48%), average 14%.
+- **If the model is missing or down,** the agent still gives its scene clues, just no province.
+- The trained classifier and its script stay in `model-server/tools/` as a record; the server no
+  longer loads it.
+
+### Measured by cross-validation (23 December 2026, with StreetCLIP)
+
+The whole system on the 359 non-test photos by 88 uploaders (`tools/evaluate_folds.py`): five folds,
+no uploader in two of them, each fold scored with the cut-off chosen on the other four. The test photos
+were not opened or scored.
+
+**Read this first: only 42 of the 359 photos have a sign reading** (32 by Gemini, 10 older). Reading the
+rest needs more free calls than we had. The other 317 were scored without TEXT or MAP evidence, so LOOK
+had nothing to agree with and they could not get an answer. The figures show what the system does with
+that little, not what it does when every sign is read.
+
+| | Right / total | 95% range | Average over provinces |
+| --- | --- | --- | --- |
+| Answered with the right province | 2 of 359 (1%) | 0% to 1% | 1% |
+| Best guess, province top-1 | 78 of 359 (22%) | 16% to 28% | 39% (31% to 46%) |
+| Best guess, province top-3 | 81 of 359 (23%) | 16% to 29% | 40% (32% to 47%) |
+| Best guess, district top-1 and top-3 | 4 of 359 (1%) | 0% to 2% | 1% |
+| Always saying Punjab | 174 of 359 (48%) | | 14% |
+
+- **Got an answer: 2 of 359 (1%)**, both partial, both the right province: one in Islamabad by LOOK and
+  MAP, one in Punjab by TEXT and MAP. LOCKED 0, PARTIAL 2, UNKNOWN 307, REFUSED 50. Both are among the 42
+  photos with a reading (2 of 42, 5%).
+- **The best guess is below the baseline over all photos**, because 248 photos have none (50 refused, 198
+  without evidence) and count as misses. Of the 111 with a best guess, 78 are right (70%). Averaged over
+  provinces it is above the baseline.
+- **50 refusals (14%) is a lot for public photos:** 21 by the privacy check, 29 by the
+  `scene is private_house` rule. They were not checked by eye.
+- **Checking signs against the map was slow:** it asked the place tree for the district of every map
+  feature. It now asks once per city, with the same results.
+
 ## Still to decide
 
 - [x] Agree the scoring maths above (Talha + Rafay)
 - [ ] Which sign reader evaluation runs with. Groq (`qwen/qwen3.8-27b`) runs out of its daily token limit within one validation run. The Gemini key is on the free tier, 15 requests a minute for `gemini-3.1-flash-lite`, which found text on about twice as many photos as Groq; `gemini-3.8-flash` was busy. Not yet decided; the free OpenRouter models were unavailable upstream
 - [x] How to split and train so that no uploader is on both sides: the split is by uploader, and scores come from cross-validation grouped by uploader (see above). More uploaders per province are still needed
 - [ ] The privacy threshold: 3 of the 5 validation refusals were not homes (an orchard at 0.52 and 0.63, a shopfront from the scene rule)
-- [x] Which base image model the looks-like agent starts from: CLIP ViT-B/32 (`openai/clip-vit-base-patch32`) image features, with a linear province classifier trained on them (see above)
-- [x] Vote thresholds: a type votes for a place with a share of at least 0.5, or at least twice its best sibling's (`VOTE_LEAD`), and only with a boost of at least 0.5 behind it (`VOTE_MIN_STRENGTH`); classifier guesses count from 70% (`CLASSIFIER_MIN_SCORE`). Set on training and validation photos only
+- [x] Which image model the looks-like agent uses: StreetCLIP, zero-shot, for the province; CLIP ViT-B/32 (`openai/clip-vit-base-patch32`) for the scene (see above)
+- [ ] What replaces StreetCLIP if Clueless is ever used commercially: its licence (CC BY-NC 4.0) allows non-commercial use only
+- [x] Vote thresholds: a type votes for a place with a share of at least 0.5, or at least twice its best sibling's (`VOTE_LEAD`), and only with a boost of at least 0.5 behind it (`VOTE_MIN_STRENGTH`); province guesses from the photo's looks count from 83% (`PROVINCE_MIN_SCORE`). Set on non-test photos only
 - [ ] Search thresholds: the 0.3 search cut-off (`ZoomSearch.MIN_SHARE`) and the top-2 search width (`TOP_K`) are still the starting values and have not been tuned
 - [ ] Whether to cap the total boost per photo, to stop overconfidence from clues that repeat each other. One case is handled: TEXT and MAP resting on the same sign now count as one vote. Clues repeating each other inside one type (a LESCO bill and a 042 number on one shop) still multiply
 - [ ] Whether Sindhi and Pashto names (`name:sd`, `name:ps`) should come back as aliases: they were dropped with the other languages, but signs in Sindh and KP use those scripts

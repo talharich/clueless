@@ -2,6 +2,7 @@ package pk.clueless.engine;
 
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -81,12 +82,15 @@ public final class NationwideLookup {
         Objects.requireNonNull(photoClues, "photoClues must not be null");
         photoClues.forEach(c -> Objects.requireNonNull(c, "photoClues must not contain null"));
         PlaceTree places = index.places();
+        // the tree re-checks itself on every question, so ask once per city, not once per feature
+        Map<String, Boolean> isCity = new HashMap<>();
         List<Clue> out = new ArrayList<>();
         for (MapMatch.Sign sign : MapMatch.signs(photoClues, brands)) {
             Map<String, MapMatch.Match> bestByCity = new LinkedHashMap<>();
             for (FeatureIndex.Indexed f : index.all()) {
                 String city = f.feature().city();
-                if (!places.ancestorAt(city, Level.CITY).map(city::equals).orElse(false)) {
+                if (!isCity.computeIfAbsent(city,
+                        c -> places.ancestorAt(c, Level.CITY).map(c::equals).orElse(false))) {
                     continue;
                 }
                 Optional<MapMatch.Match> m = MapMatch.score(sign, f, index);
