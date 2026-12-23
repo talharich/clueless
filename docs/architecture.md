@@ -263,8 +263,41 @@ on training photos only; the test photos were not looked at.
   that belongs to a district. The sign reader is asked for posters and banners, the plate filter no
   longer drops a bare code, and `rules/constituencies.rules` (863 rules for 846 of the 852
   constituencies of the 2023 delimitation, from `tools/build_constituencies.py`) boosts its district.
-- **Tuning uses a validation set:** a third of the training sample points, held back from the
-  classifier (`data/photos/validation/`). The test set is for the final run only.
+- **The photo set is split by uploader** (`tools/photo_split.py`, `tools/rebuild_photos.py`, 23
+  December 2026). The first split kept sample points apart but not uploaders: one Mapillary
+  uploader had 132 of the 235 train photos, 57 of the 77 validation photos and 41 of the 45 test
+  photos shared an uploader with the classifier's training photos, and the classifier's score
+  mostly measured recognising that uploader's photos. Now no uploader, capture sequence or sample
+  point is in two splits (a test checks the real set), there are at most 10 photos per uploader,
+  every uploader of the old set is train-only, and new uploaders go about 20% each to validation
+  and test. **The old test set is retired** (its 45 photos are listed in `rejected.csv`, unopened):
+  it shared uploaders with training, so it could not measure anything fairly.
+- **The rebuilt set falls far short of the aim** of 60 photos per province from 15 uploaders.
+  Photos and uploaders (photos / uploaders):
+
+  | Province | Train | Validation | Test |
+  |---|---|---|---|
+  | Azad Kashmir | 2 / 1 | 0 | 0 |
+  | Balochistan | 16 / 8 | 0 | 0 |
+  | Gilgit-Baltistan | 20 / 8 | 0 | 0 |
+  | Islamabad Capital Territory | 18 / 5 | 0 | 0 |
+  | Khyber Pakhtunkhwa | 48 / 14 | 0 | 3 / 1 |
+  | Punjab | 164 / 34 | 6 / 4 | 1 / 1 |
+  | Sindh | 54 / 14 | 0 | 1 / 1 |
+
+  Mapillary in Pakistan is mostly a few heavy uploaders (around most sample points the first 50
+  images came from one). Wikimedia Commons refused connections from this network for most of 23
+  December; once it answered, a run searching it at up to 8 points per district added 7 photos in
+  2.5 hours before it was stopped at 65% of the points. 333 photos in all (282 Mapillary, 51
+  Wikimedia). The ground-level photo check was not
+  loosened. Validation and test (5 photos each) are too small to measure anything yet.
+- **The province classifier on the new split** (report only; the looks-like province guess stays
+  off, see above). Validation: right on 4 of the 5 photos, never at least 70% sure; always guessing
+  Punjab gets 5 of 5 (all 5 are in Punjab). With so few validation photos, a cross-validation over
+  the 316 train photos, grouped so no uploader is on both sides, says more: right on 172 of 316
+  (54%), and on 60 of 75 (80%) when at least 70% sure; always guessing each fold's most common
+  province gets 158 (50%). Averaged over provinces, 25% against 14%: it mostly answers Punjab
+  (143 of 158 Punjab photos right, Sindh 7 of 54, Balochistan and Islamabad 0).
 - **One sign is one vote.** TEXT reads the signs and MAP looks the same signs up on the map, so a
   single "Multan Sweets" board could lock Multan on its own. Every clue now records the sign text
   it came from (`Clue.sourceText`, required for map matches; the Latin and original text of one

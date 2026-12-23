@@ -82,7 +82,7 @@ class MainTest {
 
     @Test
     void evaluateNeedsAKnownSplit() {
-        assertEquals(2, main("evaluate", "--split", "validation"));
+        assertEquals(2, main("evaluate", "--split", "holdout"));
         assertTrue(err().contains("--split"), err());
     }
 

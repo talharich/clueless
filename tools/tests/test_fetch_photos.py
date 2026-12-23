@@ -59,6 +59,12 @@ class TestMapillary:
         assert [p["id"] for p in picked] == ["3", "5"]
         assert used == {"S0", "S1", "S2"}
 
+    def test_an_image_with_no_location_is_skipped(self):
+        no_place = mly("7", "S7")
+        del no_place["computed_geometry"]
+        picked = fp.pick_mapillary([no_place, mly("8", "S8")], set(), 5)
+        assert [p["id"] for p in picked] == ["8"]
+
     def test_cap(self):
         assert len(fp.pick_mapillary([mly(str(i), f"S{i}") for i in range(9)], set(), 2)) == 2
 
@@ -126,9 +132,11 @@ class TestGroundTruth:
 class FakeWeb:
     def __init__(self, mapillary, wikimedia):
         self.mapillary, self.wikimedia, self.downloads, self.calls = mapillary, wikimedia, [], []
+        self.params = []
 
     def json(self, url, params, headers=None):
         self.calls.append(url)
+        self.params.append(params)
         return {"data": self.mapillary} if "mapillary" in url else {"query": {"pages": self.wikimedia}}
 
     def download(self, url, path):
@@ -166,6 +174,106 @@ class TestRun:
         assert len(list(csv.DictReader(open(out / "photos.csv", encoding="utf-8")))) == len(manifest)
 
 
+class TestUploaderSplit:
+    """Split by uploader: the split comes from the uploader, at most a set number of photos per
+    uploader (counting those already in the set), and a sample point keeps one split."""
+
+    def setup(self, tmp_path):
+        adm2 = {"type": "FeatureCollection", "features": [
+            {"type": "Feature", "properties": {"shapeName": "Lahore"}, "geometry": square(74, 31, 75, 32)}]}
+        (tmp_path / "geoBoundaries-PAK-ADM2.geojson").write_text(json.dumps(adm2), encoding="utf-8")
+        places = [p for p in PLACES if p["name"] in ("Pakistan", "Punjab", "Lahore")]
+        (tmp_path / "places.json").write_text(json.dumps(places), encoding="utf-8")
+        (tmp_path / "towns.json").write_text("[]", encoding="utf-8")
+
+    @staticmethod
+    def img(id_, seq, user):
+        m = mly(id_, seq)
+        m["creator"] = {"username": user} if user is not None else None
+        return m
+
+    def run(self, tmp_path, images, split_of, cap=10):
+        out = tmp_path / "photos"
+        fp.run(tmp_path, out, FakeWeb(images, {}), per_district_points=1, mapillary_per_point=10,
+               wikimedia_per_district=0, sources=("mapillary",), progress=False,
+               uploader_split=split_of, max_per_uploader=cap)
+        return list(csv.DictReader(open(out / "photos.csv", encoding="utf-8")))
+
+    def test_the_split_comes_from_the_uploader(self, tmp_path):
+        self.setup(tmp_path)
+        rows = self.run(tmp_path, [self.img("1", "S1", "ann"), self.img("2", "S2", "ann")],
+                        lambda key: "validation")
+        assert [r["split"] for r in rows] == ["validation", "validation"]
+
+    def test_at_most_cap_photos_per_uploader(self, tmp_path):
+        self.setup(tmp_path)
+        rows = self.run(tmp_path, [self.img(str(i), f"S{i}", "ann") for i in range(5)], lambda key: "train", cap=3)
+        assert len(rows) == 3
+
+    def test_the_cap_counts_photos_already_in_the_set(self, tmp_path):
+        self.setup(tmp_path)
+        self.run(tmp_path, [self.img("1", "S1", "ann"), self.img("2", "S2", "ann")], lambda key: "train", cap=3)
+        rows = self.run(tmp_path, [self.img(str(i), f"S{i}", "ann") for i in range(3, 8)], lambda key: "train", cap=3)
+        assert len(rows) == 3
+
+    def test_a_point_keeps_the_split_of_its_first_photo(self, tmp_path):
+        self.setup(tmp_path)
+        split = {"ann": "train", "bob": "test"}
+        rows = self.run(tmp_path, [self.img("1", "S1", "ann"), self.img("2", "S2", "bob"),
+                                   self.img("3", "S3", "ann")], lambda key: split[key])
+        assert [r["id"] for r in rows] == ["mapillary-1", "mapillary-3"]
+
+    def test_mapillary_is_asked_for_many_images_per_point(self, tmp_path):
+        # with 50, most points showed one uploader; with 2000, Lahore showed 14
+        self.setup(tmp_path)
+        web = FakeWeb([], {})
+        fp.run(tmp_path, tmp_path / "photos", web, per_district_points=1, mapillary_per_point=3,
+               wikimedia_per_district=0, sources=("mapillary",), progress=False,
+               uploader_split=lambda key: "train", max_per_uploader=10)
+        assert web.params[0]["limit"] == fp.MAPILLARY_LIMIT == 2000
+
+    def test_uploaders_with_fewer_photos_in_the_set_are_tried_first(self, tmp_path):
+        self.setup(tmp_path)
+        self.run(tmp_path, [self.img("1", "S1", "ann"), self.img("2", "S2", "ann")], lambda key: "train")
+        rows = self.run(tmp_path, [self.img("3", "S3", "ann"), self.img("4", "S4", "bob")],
+                        lambda key: "train", cap=10)
+        # one more photo is wanted at the point (mapillary_per_point is 10, but only bob's is new to the set first)
+        new = [r["id"] for r in rows][2:]
+        assert new[0] == "mapillary-4"
+
+    def test_a_photo_with_no_uploader_name_is_skipped(self, tmp_path):
+        self.setup(tmp_path)
+        rows = self.run(tmp_path, [self.img("1", "S1", None), self.img("2", "S2", "ann")], lambda key: "train")
+        assert [r["id"] for r in rows] == ["mapillary-2"]
+
+
+class TestWriteCsv:
+    def test_a_replace_refused_for_a_moment_is_tried_again(self, tmp_path, monkeypatch):
+        # on Windows another program (a virus scanner, the search indexer) can hold a file just written
+        real, calls = fp.os.replace, []
+
+        def flaky(src, dst):
+            calls.append(dst)
+            if len(calls) < 3:
+                raise PermissionError(5, "Access is denied")
+            real(src, dst)
+
+        monkeypatch.setattr(fp.os, "replace", flaky)
+        monkeypatch.setattr(fp.time, "sleep", lambda s: None)
+        fp._write_csv(tmp_path / "x.csv", ["a"], [{"a": "1"}])
+        assert (tmp_path / "x.csv").read_text(encoding="utf-8") == "a\n1\n"
+        assert len(calls) == 3
+
+    def test_a_replace_refused_for_long_is_an_error(self, tmp_path, monkeypatch):
+        def refused(src, dst):
+            raise PermissionError(5, "Access is denied")
+
+        monkeypatch.setattr(fp.os, "replace", refused)
+        monkeypatch.setattr(fp.time, "sleep", lambda s: None)
+        with pytest.raises(PermissionError):
+            fp._write_csv(tmp_path / "x.csv", ["a"], [{"a": "1"}])
+
+
 class TestCallBudget:
     def test_wikimedia_is_asked_once_per_district_mapillary_once_per_point(self, tmp_path):
         adm2 = {"type": "FeatureCollection", "features": [
@@ -180,3 +288,16 @@ class TestCallBudget:
                wikimedia_per_district=1, sources=("mapillary", "wikimedia"), progress=False)
         assert sum("mapillary" in u for u in web.calls) == 4
         assert sum("wikimedia" in u for u in web.calls) == 3
+
+    def test_wikimedia_can_be_searched_at_more_points_per_district(self, tmp_path):
+        adm2 = {"type": "FeatureCollection", "features": [
+            {"type": "Feature", "properties": {"shapeName": "Lahore"}, "geometry": square(74, 31, 75, 32)},
+            {"type": "Feature", "properties": {"shapeName": "Kasur"}, "geometry": square(74, 30, 75, 31)}]}
+        (tmp_path / "geoBoundaries-PAK-ADM2.geojson").write_text(json.dumps(adm2), encoding="utf-8")
+        (tmp_path / "places.json").write_text(json.dumps(PLACES), encoding="utf-8")
+        (tmp_path / "towns.json").write_text(json.dumps(TOWNS), encoding="utf-8")
+        web = FakeWeb([], {})
+        # Lahore has 2 points, Kasur and Islamabad 1 each: searched at up to 2 points per district, 4 searches
+        fp.run(tmp_path, tmp_path / "photos", web, per_district_points=2, mapillary_per_point=1,
+               wikimedia_per_district=1, sources=("wikimedia",), progress=False, wikimedia_points_per_district=2)
+        assert sum("wikimedia" in u for u in web.calls) == 4

@@ -44,7 +44,7 @@ public final class Main {
               run PHOTO|FOLDER...   locate photos (.jpg, .jpeg, .png) and print each evidence report
               serve [--port N]      start the demo page on http://127.0.0.1:N/ (default 8080)
               evaluate              score the system on the photos from tools/fetch_photos.py
-                --split S           train (default), test or all; tune on train only
+                --split S           train (default), validation, test or all; tune on train and validation only
                 --limit N           only the first N photos of the split (by id)
                 --photos DIR        folder with photos.csv and ground-truth.csv (default data/photos)
             options:

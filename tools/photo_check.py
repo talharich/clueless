@@ -26,8 +26,10 @@ import argparse
 import base64
 import csv
 import json
+import os
 import re
 import sys
+import time
 import urllib.request
 from collections import Counter
 from dataclasses import dataclass, field
@@ -136,13 +138,25 @@ def _read(path: Path) -> list[dict]:
         return list(csv.DictReader(f))
 
 
+REPLACE_TRIES = 10
+
+
 def _write(path: Path, columns: list[str], rows: list[dict]) -> None:
+    """Writes via a .part file; a replace refused by another program holding the file (Windows)
+    is tried again, up to REPLACE_TRIES times, a moment apart."""
     tmp = path.with_suffix(".part")
     with open(tmp, "w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, fieldnames=columns, lineterminator="\n")
         w.writeheader()
         w.writerows(rows)
-    tmp.replace(path)
+    for attempt in range(REPLACE_TRIES):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if attempt == REPLACE_TRIES - 1:
+                raise
+            time.sleep(0.2 * (attempt + 1))
 
 
 def add_rejected(photos_dir: Path, rows: list[dict]) -> None:

@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from app.main import create_app
 from app.province_probe import ProvinceProbe
 from tests.fakes import FakeClip, tiny_png
-from tools.train_province_probe import fit, is_validation_point
+from tools.train_province_probe import fit, score_report, split_rows
 
 CLASSES = ["Punjab", "Sindh"]
 # feature [1, 0, 0] points to Sindh, [0, 1, 0] to Punjab
@@ -75,11 +75,24 @@ class TestEndpoint:
 
 
 class TestTraining:
-    def test_validation_points_are_a_stable_third(self):
-        points = [f"District {i}|Town {i}" for i in range(600)]
-        chosen = [p for p in points if is_validation_point(p)]
-        assert chosen == [p for p in points if is_validation_point(p)]
-        assert 150 < len(chosen) < 250
+    def test_fit_on_train_score_on_validation_never_test(self):
+        rows = [{"id": "a", "split": "train"}, {"id": "b", "split": "validation"}, {"id": "c", "split": "test"},
+                {"id": "d", "split": "train"}]
+        fit_rows, val_rows = split_rows(rows)
+        assert [r["id"] for r in fit_rows] == ["a", "d"]
+        assert [r["id"] for r in val_rows] == ["b"]
+
+    def test_score_report_counts_overall_per_province_and_sure(self):
+        truth = ["Punjab", "Punjab", "Punjab", "Sindh"]
+        guess = ["Punjab", "Punjab", "Sindh", "Sindh"]
+        sure = [0.9, 0.5, 0.8, 0.7]
+        r = score_report(truth, guess, sure, train_labels=["Punjab", "Punjab", "Sindh"])
+        assert (r["right"], r["total"]) == (3, 4)
+        assert r["per_province_average"] == pytest.approx((2 / 3 + 1) / 2)
+        assert (r["sure_right"], r["sure_total"]) == (2, 3)          # 0.7 counts as sure, 0.5 does not
+        assert r["baseline_province"] == "Punjab"
+        assert r["baseline_right"] == 3
+        assert r["baseline_per_province_average"] == pytest.approx(0.5)
 
     def test_fit_learns_separable_classes(self):
         X = np.array([[1, 0, 0], [0.9, 0.1, 0], [0, 1, 0], [0.1, 0.9, 0]], dtype=float)

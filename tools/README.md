@@ -188,6 +188,33 @@ On the 278 training photos of December 2026, checked by eye, it caught 39 of the
 place (missed: a shrine interior, a man seen from behind in a field, a blurred wall) and wrongly
 rejected 3 of the 231 good ones (a harbour, a covered bazaar, a blossoming tree).
 
+### Splitting by uploader
+
+The first photo set was split by sample point only, and one uploader's camera and routes ended up on
+both sides: 57 of the 77 validation photos and 41 of the 45 test photos shared an uploader with the
+classifier's training photos, and the classifier's score mostly measured recognising that uploader.
+The set is now split by uploader (`photo_split.py`):
+
+- No uploader, capture sequence or sample point is in two splits. `tests/test_photo_split.py`
+  checks the real set in `data/photos/` and fails if anything is.
+- At most 10 photos per uploader across the whole set.
+- Uploaders who were in the set before the rebuild are train-only (`data/photos/train-only-uploaders.txt`).
+  New uploaders go about 20% each to validation and test, by a stable hash of their name.
+- A sample point keeps the split of its first photo; a photo there from an uploader of another split
+  is skipped.
+- Photos with no uploader name are not used: they cannot be kept apart.
+
+To rebuild (the model server must be running, for the photo check):
+
+```
+.venv\Scripts\python rebuild_photos.py --points-per-district 8 --mapillary 3 --wikimedia 6
+```
+
+The first run retires the old test set, puts the rest in train, applies the cap (dropped photos are
+listed in `rejected.csv` with the reason, and their files deleted), then fetches. Later runs only
+fetch. It prints photos and uploaders per province and split, and exits with an error if anything is
+in two splits. Never open the test photos; the photo check looks at them automatically.
+
 ## Tests
 
 ```
