@@ -26,6 +26,9 @@ TEST_BAND = (0.2, 0.4)
 FOLDS = 5
 MAX_PER_UPLOADER = 10
 SPLITS = ("train", "test")
+# photos whose location was read off a sign in the photo itself (import_photos.py): scored on their
+# own, never trained on and in neither of the splits above, so problems() and folds() leave them out
+SIGN_LABEL = "sign-label"
 OLD_TEST_REASON = ("old test set retired: split by sample point only, 41 of its 45 photos shared an "
                    "uploader with the training photos")
 CAP_REASON = f"over the cap of {MAX_PER_UPLOADER} photos per uploader"
@@ -72,6 +75,8 @@ def problems(photos: list[dict], truth: list[dict]) -> list[str]:
     by_id = {t["id"]: t for t in truth}
     seen = {"uploader": defaultdict(set), "sequence": defaultdict(set), "sample point": defaultdict(set)}
     for p in photos:
+        if p["split"] == SIGN_LABEL:
+            continue
         t = by_id.get(p["id"], {})
         key = uploader_key(p["author"])
         if key:

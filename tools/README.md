@@ -219,6 +219,31 @@ fetch. A photo set from before the validation split was dropped is converted by 
 `rebuild_photos.py --no-fetch`, which does nothing else. It prints photos and uploaders per province and split, and exits with an error if anything is
 in two splits. Never open the test photos; the photo check looks at them automatically.
 
+### Photos people send us
+
+`docs/collecting-photos.md` is the page to send to volunteers. Put what they send in
+`data/incoming/<code>/`: the photos in `photos/`, and one CSV with a `file` column and any of `person`,
+`lat`, `lon`, `precision` (`gps`, `area`, `district`), `place` and `status`. `<code>` is a random ID with at
+least one digit, never a name. Give each person their own code, and the same code every time.
+
+```
+.venv\Scripts\python import_photos.py k7m2              # needs the model server
+.venv\Scripts\python import_photos.py --remove k7m2     # take them out again (or list single files)
+```
+
+- Folders listed in `data/incoming/development.txt` go to train, **all others to test**.
+- The place comes from the photo's GPS, else `lat`/`lon`, else the place text matched against the place
+  tree. Unknown or ambiguous places and bare provinces are rejected, never guessed. If the sources
+  name different districts, the photo is listed as "you decide".
+- Photos known only by area or district are stored without coordinates: they count for province and
+  district, never for distances.
+- With a `status` column, only rows starting with "ok" are imported. In development folders, "ok" rows
+  whose status also says "label read from the photo's own sign" get the split `sign-label`, scored
+  alone with `clueless evaluate --split sign-label`.
+- Each photo is copied without metadata, then goes through the ground-level check and the privacy gate.
+  At most 10 per person are kept. HEIC files are not read: convert them to JPEG first.
+- `data/photos/import-reports/<code>.csv` says what happened to every row.
+
 ### Reporting a result
 
 `scoring.py` (and `pk.clueless.eval.Score` in the Java evaluator) always reports four things

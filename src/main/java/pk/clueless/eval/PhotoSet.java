@@ -26,12 +26,12 @@ public record PhotoSet(List<Entry> entries) {
      *
      * @param id       the photo id, e.g. mapillary-123; not blank
      * @param file     the photo file, resolved against the CSV's folder; not null
-     * @param source   mapillary or wikimedia
+     * @param source   mapillary, wikimedia or incoming
      * @param licence  e.g. CC BY-SA 4.0
      * @param author   who took it, for credits
      * @param pageUrl  the photo's page at its source, for credits
      * @param captured when it was taken (yyyy-mm-dd) or ""
-     * @param split    train (every photo that is not test) or test
+     * @param split    train (photos to develop on), test, or sign-label (see {@link #SPLITS})
      */
     public record Entry(String id, Path file, String source, String licence, String author, String pageUrl,
                         String captured, String split) {
@@ -52,10 +52,11 @@ public record PhotoSet(List<Entry> entries) {
     }
 
     /**
-     * The splits {@link #photos} accepts. There is no way to ask for both at once, so test photos never
+     * The splits {@link #photos} accepts. sign-label holds photos whose true place was read off a sign in
+     * the photo itself: they are scored on their own, never in the main numbers. There is no way to ask for two at once, so test photos never
      * slip into another run.
      */
-    public static final List<String> SPLITS = List.of("train", "test");
+    public static final List<String> SPLITS = List.of("train", "test", "sign-label");
 
     private static final List<String> COLUMNS = List.of("id", "file", "source", "licence", "author", "page_url",
             "captured", "split");
@@ -97,7 +98,7 @@ public record PhotoSet(List<Entry> entries) {
     /**
      * The photos of one split, as the system sees them: id and file only.
      *
-     * @param split train or test
+     * @param split one of {@link #SPLITS}
      * @param limit the most photos to return, 0 or more. When it is smaller than the split, the
      *              photos are a stable spread over the whole split (the lowest {@link #spreadKey}),
      *              not the first ids, which can cluster by source or district.

@@ -23,7 +23,8 @@ import pk.clueless.verdict.Verdict;
  * <ul>
  *   <li><b>Hierarchy:</b> of the photos answered (LOCKED or PARTIAL), how many have the right
  *       province; of the LOCKED ones, how many have the right city (district).</li>
- *   <li><b>Distance</b>, as published geolocation papers report it: the share of <i>all</i> photos
+ *   <li><b>Distance</b>, as published geolocation papers report it: the share of all photos with exact
+ *       coordinates (photos known only by area or district are left out, see {@link #located()})
  *       whose answer is within 25, 200, 750 and 2500 km of the true spot, measured from the centre
  *       of the deepest place answered. A photo with no answer counts as a miss.</li>
  *   <li><b>Best guess</b>, over <i>all</i> photos: how often the true province (district) is the
@@ -49,7 +50,8 @@ public record Evaluation(List<Outcome> outcomes) {
      * @param provinceRight whether the province answered is the true one; empty with no answer
      * @param cityRight     whether the city answered is the true district; empty unless locked at
      *                      city level or deeper
-     * @param distanceKm    from the answer's centre to the true spot; empty with no answer
+     * @param distanceKm    from the answer's centre to the true spot; empty with no answer or when the
+     *                      true spot is known only by area or district
      * @param truth         the ground truth
      * @param headline      the evidence report's headline
      * @param warnings      how many warnings the photo had
@@ -146,11 +148,16 @@ public record Evaluation(List<Outcome> outcomes) {
 
     /**
      * @param km a threshold in km
-     * @return how many photos (of all) have an answer within km of the true spot
+     * @return how many photos (of the {@link #located()} ones) have an answer within km of the true spot
      */
     public int within(int km) {
         return (int) outcomes.stream()
                 .filter(o -> o.distanceKm().isPresent() && isWithin(o.distanceKm().getAsDouble(), km)).count();
+    }
+
+    /** @return how many photos have exact coordinates, so can be scored on distance */
+    public int located() {
+        return (int) outcomes.stream().filter(o -> o.truth().precision() == GroundTruth.Precision.GPS).count();
     }
 
     /** @return the median distance of the answered photos; empty if none was answered */
@@ -228,7 +235,10 @@ public record Evaluation(List<Outcome> outcomes) {
         out.add("province right: " + of(provinceRight(), answered()).replace(" (", " answers ("));
         out.add("city right: " + of(cityRight(), cityAnswers()).replace(" (", " locked ("));
         for (int km : THRESHOLDS_KM) {
-            out.add("within " + km + " km: " + of(within(km), n));
+            out.add("within " + km + " km: " + of(within(km), located()));
+        }
+        if (located() < n) {
+            out.add("left out of the distances: " + (n - located()) + " photos known only by area or district");
         }
         out.add("median distance of answers: " + (medianKm().isPresent()
                 ? String.format(Locale.ROOT, "%.0f km", medianKm().getAsDouble()) : "no answers"));

@@ -15,7 +15,9 @@ Writes, into data/photos/ (never committed):
   <source>/<id>.jpg   the photo (Mapillary 1024 px thumbnail, Wikimedia 1024 px wide)
   photos.csv          id, file, source, licence, author, page_url, captured, split. No location at all,
                       so the system and its agents can be given this file and nothing more.
-  ground-truth.csv    id, lat, lon, province, district, point, sequence: for the evaluator only.
+  ground-truth.csv    id, lat, lon, province, district, point, sequence, precision: for the evaluator
+                      only. precision is gps here (empty in older files means gps); photos from
+                      import_photos.py can be area or district, with no lat and lon.
   rejected.csv        photos that are not ground-level views of a place (see photo_check.py), never
                       fetched again.
 
@@ -62,7 +64,7 @@ MAPILLARY_LIMIT = 2000
 WIKIMEDIA_RADIUS_M = 5000
 MIN_WIKIMEDIA_WIDTH = 1000
 MANIFEST_COLUMNS = ["id", "file", "source", "licence", "author", "page_url", "captured", "split"]
-TRUTH_COLUMNS = ["id", "lat", "lon", "province", "district", "point", "sequence"]
+TRUTH_COLUMNS = ["id", "lat", "lon", "province", "district", "point", "sequence", "precision"]
 
 
 def _stable(text: str) -> int:
@@ -363,7 +365,7 @@ def run(data_dir: Path, out_dir: Path, web, per_district_points: int, mapillary_
             return False
         manifest.append(row)
         truth[rec.id] = {"id": rec.id, "lat": round(rec.lat, 6), "lon": round(rec.lon, 6), "province": where[0],
-                         "district": where[1], "point": point.key, "sequence": rec.sequence}
+                         "district": where[1], "point": point.key, "sequence": rec.sequence, "precision": "gps"}
         have.add(rec.id)
         if key:
             per_uploader[key] = per_uploader.get(key, 0) + 1
