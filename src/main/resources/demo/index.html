@@ -429,6 +429,7 @@
   .vpath.muted { font: italic 15px/1.5 var(--serif); }
   .vstep small { margin-left: 5px; font: 400 13.5px/1 var(--mono); color: var(--faint); vertical-align: 2px; }
   .vsep { margin: 0 10px; color: var(--rule-2); }
+  .vor { margin: 0 7px; font: italic 15px var(--sans); color: var(--faint); }
   .clue .kind { display: block; font: 400 13.5px/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
   .clue .val { font: 400 17px/1.35 var(--serif); }
   .clue q { quotes: "\201C" "\201D"; }
@@ -1092,6 +1093,12 @@
       row("Provinces", g.provinces || [], "none");
       row("Districts", g.districts || [], "none (no evidence at district level)");
     }
+    // Sign texts that fired no rule and matched nothing on the map are left out of the clues; say how many.
+    if (d.hiddenSigns) {
+      const tr = el("tr"), td = el("td", d.hiddenSigns + (d.hiddenSigns === 1 ? " other sign text not shown: it fired" : " other sign texts not shown: they fired")
+        + " no rule and matched nothing on the map.", "vpath muted");
+      td.colSpan = 3; tr.append(td); clues.append(tr);
+    }
     list("notes", "notesBox", d.notes || []);
     list("fired", "firedBox", d.fired);
     // Pick out the rule language (Rules.g4): its joining words in red, its actions in bold ink.
@@ -1119,6 +1126,16 @@
     LOOK: ["Classifying the scene and terrain", "Weighing each province"],
     MAP: ["Checking names against OpenStreetMap", "Matching places to districts"]
   };
+  // A vote lists places from province down; a reader may back two places tied at one level.
+  // byLevel groups them: [[Punjab], [Lahore, Kasur]] for Punjab, then Lahore or Kasur.
+  function byLevel(places) {
+    const out = [];
+    for (const p of places) {
+      const last = out[out.length - 1];
+      if (last && last[0].level === p.level) last.push(p); else out.push([p]);
+    }
+    return out;
+  }
   function renderReaders(phase, d) {
     document.querySelectorAll(".reader").forEach((li, n) => {
       const t = li.dataset.type, rows = li.querySelector(".reader-rows"), state = li.querySelector(".reader-state");
@@ -1139,9 +1156,13 @@
       const places = (d.votes && d.votes[t]) || [];
       if (places.length) {
         const p = el("span", null, "vpath");
-        places.forEach((v, i) => {
+        // Levels are joined with \u203a; places tied at one level with "or".
+        byLevel(places).forEach((tied, i) => {
           if (i) p.append(el("span", "\u203a", "vsep"), "\u200b"); // a place the line may break
-          const sv = el("span", null, "vstep"); sv.append(el("span", v.place), el("small", pct(v.share))); p.append(sv);
+          tied.forEach((v, j) => {
+            if (j) p.append(el("span", "or", "vor"), "\u200b");
+            const sv = el("span", null, "vstep"); sv.append(el("span", v.place), el("small", pct(v.share))); p.append(sv);
+          });
         });
         row("Voted", "done", p, delay);
       } else row("No vote", "none", "Found nothing it could place.", delay);
@@ -1218,7 +1239,9 @@
   }
   // TEXT: a dashed arc through its vote from province to city to area, bowed like a plotted
   // course, ending in a ring; a single place gets a dashed circle round it instead.
-  function textArc(g, pts) {
+  function textArc(g, all) {
+    // The course runs through the first place of each level; tied places each get a ring below.
+    const levels = byLevel(all), pts = levels.map(l => l[0]);
     const xy = pts.map(p => [svx(p.lon), svy(p.lat)]);
     if (xy.length > 1) {
       let d = "M" + xy[0][0].toFixed(1) + " " + xy[0][1].toFixed(1);
@@ -1231,14 +1254,17 @@
     } else {
       sv("circle", { cx: xy[0][0], cy: xy[0][1], r: WASH_R[pts[0].level] || 10, class: "sv-arc" }, g, label("TEXT", pts[0]));
     }
-    const [lx, ly] = xy[xy.length - 1], last = pts[pts.length - 1];
-    sv("circle", { cx: lx, cy: ly, r: 8, class: "sv-arc-ring" }, g, label("TEXT", last));
-    sv("circle", { cx: lx, cy: ly, r: 2.2, class: "sv-arc-dot" }, g);
+    for (const p of levels[levels.length - 1]) {
+      const x = svx(p.lon), y = svy(p.lat);
+      sv("circle", { cx: x, cy: y, r: 8, class: "sv-arc-ring" }, g, label("TEXT", p));
+      sv("circle", { cx: x, cy: y, r: 2.2, class: "sv-arc-dot" }, g);
+    }
   }
   // MAP: an ochre surveyor's pin at each place it named, the deepest one largest.
   function mapPins(g, pts) {
-    pts.forEach((p, i) => {
-      const k = i === pts.length - 1 ? 1 : .72;
+    const deepest = pts[pts.length - 1].level; // tied places at the deepest level are all full size
+    pts.forEach(p => {
+      const k = p.level === deepest ? 1 : .72;
       const pin = sv("g", { transform: "translate(" + svx(p.lon).toFixed(1) + " " + svy(p.lat).toFixed(1) + ") scale(" + k + ")" }, g, label("MAP", p));
       sv("path", { class: "sv-pin", d: "M0 0C-2.6-5.2-7-8.6-7-13.4a7 7 0 0 1 14 0C7-8.6 2.6-5.2 0 0Z" }, pin);
       sv("circle", { class: "sv-pin-eye", cx: 0, cy: -13.4, r: 2.6 }, pin);
