@@ -180,7 +180,7 @@ def test_the_real_photo_set_has_no_validation_split_and_its_folds_keep_everythin
         pytest.skip("no photo set in data/photos (it is never committed)")
     photos = list(csv.DictReader(open(folder / "photos.csv", encoding="utf-8")))
     truths = list(csv.DictReader(open(folder / "ground-truth.csv", encoding="utf-8")))
-    assert {p["split"] for p in photos} <= set(ps.SPLITS)
+    assert {p["split"] for p in photos} <= {*ps.SPLITS, ps.SIGN_LABEL}
     folds = ps.folds(photos, truths)
     as_splits = [dict(p, split=str(folds[p["id"]])) for p in photos if p["split"] == "train"]
     assert ps.problems(as_splits, truths) == []
