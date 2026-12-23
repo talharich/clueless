@@ -275,12 +275,14 @@ on training photos only; the test photos were not looked at.
   | Gilgit-Baltistan | 20 / 8 | 0 | 0 |
   | Islamabad Capital Territory | 18 / 5 | 0 | 0 |
   | Khyber Pakhtunkhwa | 48 / 14 | 0 | 3 / 1 |
-  | Punjab | 158 / 34 | 5 / 4 | 1 / 1 |
+  | Punjab | 164 / 34 | 6 / 4 | 1 / 1 |
   | Sindh | 54 / 14 | 0 | 1 / 1 |
 
   Mapillary in Pakistan is mostly a few heavy uploaders (around most sample points the first 50
-  images came from one), and Wikimedia Commons refused connections from this network for most of
-  23 December, so the new photos are nearly all from Mapillary. The ground-level photo check was not
+  images came from one). Wikimedia Commons refused connections from this network for most of 23
+  December; once it answered, a run searching it at up to 8 points per district added 7 photos in
+  2.5 hours before it was stopped at 65% of the points. 333 photos in all (282 Mapillary, 51
+  Wikimedia). The ground-level photo check was not
   loosened. Validation and test (5 photos each) are too small to measure anything yet.
 - **The province classifier on the new split** (report only; the looks-like province guess stays
   off, see above). Validation: right on 4 of the 5 photos, never at least 70% sure; always guessing
