@@ -20,11 +20,15 @@ All requests and replies are JSON. Images are sent base64-encoded in the `image`
 
 ## Sign readers
 
-`SIGN_READER` in `.env` picks the service: `openrouter` (the default) or `gemini`.
+`SIGN_READER` in `.env` picks the service: `gemini` (the default), `openrouter` or `groq`.
 
-### OpenRouter (default)
+### Gemini (default)
 
-Uses OpenRouter's free vision models through its OpenAI-compatible chat completions API, with the image sent as a base64 data URL. Set `OPENROUTER_API_KEY`, and set `OPENROUTER_MODELS` to a comma-separated list of free (`:free`) vision models. They are tried in order. To see which free vision models are on offer today:
+Uses Google Gemini, model `gemini-3.1-flash-lite`, with a JSON schema. Set `GEMINI_API_KEY`; its Google project needs Gemini API access. On a bad reply it retries once on the same model, then answers `502`. If Google refuses the call (for example `403` because the project needs billing, or `429` for quota), it answers `502` straight away with Google's reason in `detail`. A busy (`503` "high demand") or rate-limited (`429`) Gemini is answered `503`: try again later. Each call has a 60 s time limit and at most one retry, so a busy model can't hold a request for minutes. If the default model is busy, pick another with `GEMINI_MODEL` (on 23 December 2026 `gemini-3.1-flash-lite` answered while `gemini-3.8-flash` was busy).
+
+### OpenRouter
+
+`SIGN_READER=openrouter` uses OpenRouter's free vision models through its OpenAI-compatible chat completions API, with the image sent as a base64 data URL. Set `OPENROUTER_API_KEY`, and set `OPENROUTER_MODELS` to a comma-separated list of free (`:free`) vision models. They are tried in order. To see which free vision models are on offer today:
 
 ```
 .venv\Scripts\python tools\list_free_vision_models.py
@@ -51,10 +55,6 @@ On the free tier a vision model allows about 100 requests a day and 7,000 input 
 - a photo over 2.8 MB is sent as a smaller JPEG, because Groq takes base64 images up to 4 MB.
 
 With the reading cache, each photo costs one request once, so about 100 new photos can be read a day.
-
-### Gemini
-
-`SIGN_READER=gemini` uses Google Gemini with a JSON schema. Set `GEMINI_API_KEY`; its Google project needs Gemini API access. On a bad reply it retries once on the same model, then answers `502`. If Google refuses the call (for example `403` because the project needs billing, or `429` for quota), it answers `502` straight away with Google's reason in `detail`. A busy (`503` "high demand") or rate-limited (`429`) Gemini is answered `503`: try again later. Each call has a 60 s time limit and at most one retry, so a busy model can't hold a request for minutes. If the default model is busy, pick another with `GEMINI_MODEL` (on 23 December 2026 `gemini-3.1-flash-lite` answered while `gemini-3.8-flash` was busy).
 
 ## Province model: StreetCLIP
 
@@ -108,20 +108,20 @@ py -3 -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt -r requirements-dev.txt
 ```
 
-Then make your settings file and add your OpenRouter key:
+Then make your settings file and add your Gemini key:
 
 ```
 copy .env.example .env
 ```
 
-Open `.env` and set `OPENROUTER_API_KEY=...`. `OPENROUTER_MODELS` comes filled in from `.env.example`. Leave the other values empty to use the defaults:
+Open `.env` and set `GEMINI_API_KEY=...`. Leave the other values empty to use the defaults:
 
 | Setting | Default |
 | --- | --- |
-| `SIGN_READER` | `openrouter` (or `gemini`, `groq`) |
+| `SIGN_READER` | `gemini` (or `openrouter`, `groq`) |
 | `OPENROUTER_MODELS` | none: required for OpenRouter, free (`:free`) models only |
-| `GEMINI_API_KEY` | none: needed only with `SIGN_READER=gemini` |
-| `GEMINI_MODEL` | `gemini-3.8-flash` |
+| `GEMINI_API_KEY` | none: required for Gemini |
+| `GEMINI_MODEL` | `gemini-3.1-flash-lite` |
 | `GROQ_API_KEY` | none: required for Groq |
 | `GROQ_MODELS` | `qwen/qwen3.8-27b` |
 | `SIGN_MIN_INTERVAL_S` | `25` for Groq, `3` for the others: seconds between sign-reading calls |

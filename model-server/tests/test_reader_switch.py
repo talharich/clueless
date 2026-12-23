@@ -29,11 +29,16 @@ def env(monkeypatch, tmp_path):
 
 
 class TestWhichReader:
-    def test_openrouter_is_the_default(self, env):
-        s = env(OPENROUTER_API_KEY="k", OPENROUTER_MODELS="a/b:free")
-        assert s.sign_reader == "openrouter"
-        reader, _ = build_sign_reader(s, fast_limiter())
-        assert isinstance(reader, OpenRouterReader)
+    def test_gemini_flash_lite_is_the_default(self, env):
+        s = env(GEMINI_API_KEY="k")
+        assert s.sign_reader == "gemini"
+        assert s.gemini_model == "gemini-3.1-flash-lite"
+        reader, description = build_sign_reader(s, fast_limiter())
+        assert isinstance(reader, GeminiReader)
+        assert "gemini-3.1-flash-lite" in description
+
+    def test_the_gemini_model_can_be_changed(self, env):
+        assert env(GEMINI_MODEL="gemini-3.8-flash").gemini_model == "gemini-3.8-flash"
 
     def test_sign_reader_gemini_gives_the_gemini_reader(self, env):
         reader, _ = build_sign_reader(env(SIGN_READER="gemini", GEMINI_API_KEY="k"), fast_limiter())
@@ -56,12 +61,12 @@ class TestWhichReader:
 
 class TestMissingSettings:
     def test_openrouter_without_a_key_gives_no_reader_and_says_why(self, env):
-        reader, reason = build_sign_reader(env(OPENROUTER_MODELS="a/b:free"), fast_limiter())
+        reader, reason = build_sign_reader(env(SIGN_READER="openrouter", OPENROUTER_MODELS="a/b:free"), fast_limiter())
         assert reader is None
         assert "OPENROUTER_API_KEY" in reason
 
     def test_openrouter_without_models_gives_no_reader_and_says_why(self, env):
-        reader, reason = build_sign_reader(env(OPENROUTER_API_KEY="k"), fast_limiter())
+        reader, reason = build_sign_reader(env(SIGN_READER="openrouter", OPENROUTER_API_KEY="k"), fast_limiter())
         assert reader is None
         assert "OPENROUTER_MODELS" in reason
 
