@@ -87,14 +87,9 @@ def features(which):
     torch.set_grad_enabled(False)
     todo = photos()
     if which == "geoclip":
-        # GeoCLIP loads the CLIP it was trained on by name; give it our copy of the same files
-        load = CLIPModel.from_pretrained
-        CLIPModel.from_pretrained = lambda name, *a, **k: load(CLIP)
-        import geoclip.model.image_encoder as ie
-        ie.AutoProcessor = type("Local", (), {"from_pretrained": staticmethod(lambda name: CLIPProcessor.from_pretrained(CLIP))})
         from geoclip import GeoCLIP
 
-        model = GeoCLIP().eval()
+        model = GeoCLIP(clip_path=str(CLIP)).eval()
 
         def encode(image):
             return model.image_encoder(model.image_encoder.preprocess_image(image))
