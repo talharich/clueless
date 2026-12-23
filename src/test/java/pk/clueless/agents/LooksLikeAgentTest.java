@@ -1,6 +1,7 @@
 package pk.clueless.agents;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -40,8 +41,10 @@ import pk.clueless.testsupport.SmallTree;
 /**
  * Tests for LooksLikeAgent. The fake server scores each label it is sent from a table.
  *
- * Partitions: labels taken from the rules and provinces | scene threshold at 0.3 | province
- * threshold at 0.4 | only the best province | no scene rules
+ * Partitions: labels taken from the rules | scene threshold at 0.3 | no scene rules | province guess:
+ * at the cut-off, just below, only the best province, a province the tree does not know, another
+ * cut-off, a cut-off out of range, no province model on the server (503, 404), another failure (500),
+ * turned off
  */
 class LooksLikeAgentTest {
 
@@ -88,8 +91,30 @@ class LooksLikeAgentTest {
         server.close();
     }
 
+    /** An agent with the province guess off: scene clues only. */
     private LooksLikeAgent agent(List<Rule> rules) {
-        return new LooksLikeAgent(new ModelServerClient(server.uri(), Duration.ofSeconds(5)), rules, new SmallTree());
+        return new LooksLikeAgent(client(), rules, new SmallTree(), false, LooksLikeAgent.PROVINCE_MIN_SCORE);
+    }
+
+    /** An agent as made by default: the province guess is on. */
+    private LooksLikeAgent guessing(List<Rule> rules) {
+        return new LooksLikeAgent(client(), rules, new SmallTree());
+    }
+
+    private ModelServerClient client() {
+        return new ModelServerClient(server.uri(), Duration.ofSeconds(5));
+    }
+
+    private void provinces(String json) {
+        server.on("/province-scores", Reply.ok(json));
+    }
+
+    private boolean provincesAsked() {
+        return server.requests().stream().anyMatch(r -> r.startsWith("POST /province-scores"));
+    }
+
+    private static List<Clue> guesses(List<Clue> clues) {
+        return clues.stream().filter(c -> c.kind() == ClueKind.PLACE_GUESS).toList();
     }
 
     private static Clue scene(ClueKind kind, String value, double strength) {
@@ -100,16 +125,14 @@ class LooksLikeAgentTest {
     @Nested
     class Labels {
         @Test
-        void sceneLabelsComeFromTheRulesAndProvinceLabelsFromTheTree() throws Exception {
+        void sceneLabelsComeFromTheRules() throws Exception {
             agent(RULES).read(photo);
-            assertEquals(2, labelsSent.size());
+            assertEquals(1, labelsSent.size());
             List<String> sceneCall = labelsSent.get(0);
             assertTrue(sceneCall.containsAll(List.of(LooksLikeAgent.sceneLabel("canal"),
                     LooksLikeAgent.sceneLabel("Orange Line train"), LooksLikeAgent.sceneLabel("private_house"))),
                     sceneCall.toString());
             assertTrue(sceneCall.containsAll(LooksLikeAgent.NEUTRAL_LABELS), sceneCall.toString());
-            assertEquals(List.of("a street in Punjab, Pakistan", "a street in Sindh, Pakistan",
-                    "a street in Islamabad Capital Territory, Pakistan"), labelsSent.get(1));
         }
 
         @Test
@@ -118,9 +141,10 @@ class LooksLikeAgentTest {
         }
 
         @Test
-        void noSceneRulesMeansOnlyTheProvinceCall() throws Exception {
-            agent(RuleFileParser.parse("when sign shows \"LESCO\" then boost city Lahore by 0.9").rules()).read(photo);
-            assertEquals(1, labelsSent.size());
+        void noSceneRulesMeansNoSceneCall() throws Exception {
+            guessing(RuleFileParser.parse("when sign shows \"LESCO\" then boost city Lahore by 0.9").rules()).read(photo);
+            assertEquals(List.of(), labelsSent);
+            assertTrue(provincesAsked());
         }
     }
 
@@ -146,96 +170,75 @@ class LooksLikeAgentTest {
         }
     }
 
-    /** When the server has a trained province classifier, it replaces the zero-shot province labels. */
     @Nested
-    class TrainedClassifier {
-        private void classifier(String json) {
-            server.on("/province-scores", Reply.ok(json));
-        }
-
-        private boolean provinceLabelsSent() {
-            return labelsSent.stream().flatMap(List::stream).anyMatch(l -> l.startsWith("a street in"));
-        }
-
-        private List<Clue> guesses(List<Clue> clues) {
-            return clues.stream().filter(c -> c.kind() == ClueKind.PLACE_GUESS).toList();
+    class ProvinceGuess {
+        @Test
+        void sureEnoughBecomesAClueForItsProvince() throws Exception {
+            provinces("[{\"label\":\"Sindh\",\"score\":0.9},{\"label\":\"Punjab\",\"score\":0.1}]");
+            assertEquals(List.of(new Clue(EvidenceType.LOOK, ClueKind.PLACE_GUESS, "looks like Sindh",
+                    Optional.of("Sindh"), Optional.of(Level.PROVINCE), 0.9, OptionalDouble.empty())),
+                    guessing(RULES).read(photo));
         }
 
         @Test
-        void sureEnoughGivesTheGuessAndNoLabelsAreSent() throws Exception {
-            classifier("[{\"label\":\"Sindh\",\"score\":0.8},{\"label\":\"Punjab\",\"score\":0.2}]");
-            List<Clue> g = guesses(agent(RULES).read(photo));
-            assertEquals(1, g.size());
-            assertEquals(Optional.of("Sindh"), g.get(0).place());
-            assertEquals(Optional.of(Level.PROVINCE), g.get(0).level());
-            assertEquals(0.8, g.get(0).strength(), 1e-12);
-            assertTrue(g.get(0).value().contains("Sindh"), g.get(0).value());
-            assertTrue(!provinceLabelsSent());
+        void exactlyTheCutOffCountsAndJustBelowDoesNot() throws Exception {
+            provinces("[{\"label\":\"Sindh\",\"score\":0.83},{\"label\":\"Punjab\",\"score\":0.17}]");
+            assertEquals(1, guesses(guessing(RULES).read(photo)).size());
+            provinces("[{\"label\":\"Sindh\",\"score\":0.8299},{\"label\":\"Punjab\",\"score\":0.1701}]");
+            assertEquals(List.of(), guesses(guessing(RULES).read(photo)));
         }
 
         @Test
-        void exactlyTheMinimumCountsAndJustBelowDoesNot() throws Exception {
-            classifier("[{\"label\":\"Sindh\",\"score\":0.7},{\"label\":\"Punjab\",\"score\":0.3}]");
-            assertEquals(1, guesses(agent(RULES).read(photo)).size());
-            classifier("[{\"label\":\"Sindh\",\"score\":0.69},{\"label\":\"Punjab\",\"score\":0.31}]");
-            assertEquals(List.of(), guesses(agent(RULES).read(photo)));
-            assertTrue(!provinceLabelsSent());   // not sure is an answer too: no fallback
+        void cutOffIsTheDocumentedConstant() {
+            assertEquals(0.83, LooksLikeAgent.PROVINCE_MIN_SCORE);
+            assertEquals(0.3, LooksLikeAgent.SCENE_MIN_SCORE);
+        }
+
+        @Test
+        void anotherCutOffCanBeGiven() throws Exception {
+            provinces("[{\"label\":\"Sindh\",\"score\":0.6},{\"label\":\"Punjab\",\"score\":0.4}]");
+            assertEquals(1, guesses(new LooksLikeAgent(client(), RULES, new SmallTree(), true, 0.6).read(photo)).size());
+            assertEquals(0, guesses(new LooksLikeAgent(client(), RULES, new SmallTree(), true, 0.61).read(photo)).size());
+        }
+
+        @Test
+        void aCutOffOutsideZeroToOneIsRejected() {
+            for (double bad : new double[] {-0.01, 1.01, Double.NaN}) {
+                assertThrows(IllegalArgumentException.class,
+                        () -> new LooksLikeAgent(client(), RULES, new SmallTree(), true, bad));
+            }
         }
 
         @Test
         void aProvinceTheTreeDoesNotKnowIsIgnored() throws Exception {
-            classifier("[{\"label\":\"Atlantis\",\"score\":0.9},{\"label\":\"Sindh\",\"score\":0.1}]");
-            assertEquals(List.of(), guesses(agent(RULES).read(photo)));
+            provinces("[{\"label\":\"Atlantis\",\"score\":0.9},{\"label\":\"Sindh\",\"score\":0.1}]");
+            assertEquals(List.of(), guesses(guessing(RULES).read(photo)));
         }
 
         @Test
-        void noClassifierOnTheServerFallsBackToTheLabels() throws Exception {
-            server.on("/province-scores", new Reply(503, "{\"detail\":\"no province classifier\"}", 0));
-            agent(RULES).read(photo);
-            assertTrue(provinceLabelsSent());
+        void sceneCluesComeFirstAndSurviveAServerWithoutAProvinceModel() throws Exception {
+            scores.put(LooksLikeAgent.sceneLabel("private_house"), 0.85);
+            for (int status : new int[] {503, 404}) {
+                server.on("/province-scores", new Reply(status, "{\"detail\":\"no StreetCLIP\"}", 0));
+                assertEquals(List.of(scene(ClueKind.SCENE_KIND, "private_house", 0.85)), guessing(RULES).read(photo));
+            }
+            provinces("[{\"label\":\"Sindh\",\"score\":0.9}]");
+            assertEquals(List.of(ClueKind.SCENE_KIND, ClueKind.PLACE_GUESS),
+                    guessing(RULES).read(photo).stream().map(Clue::kind).toList());
         }
 
         @Test
-        void anotherClassifierFailureIsAnAgentFailure() {
+        void anotherServerFailureIsAnAgentFailure() {
             server.on("/province-scores", new Reply(500, "{\"detail\":\"boom\"}", 0));
-            assertThrows(pk.clueless.ml.ModelServerException.class, () -> agent(RULES).read(photo));
+            assertThrows(pk.clueless.ml.ModelServerException.class, () -> guessing(RULES).read(photo));
         }
 
         @Test
-        void minimumConstant() {
-            assertEquals(0.7, LooksLikeAgent.CLASSIFIER_MIN_SCORE);
-        }
-    }
-
-    @Nested
-    class ProvinceThreshold {
-        @Test
-        void exactlyPointFourCounts() throws Exception {
-            scores.put("a street in Sindh, Pakistan", 0.4);
-            assertEquals(List.of(new Clue(EvidenceType.LOOK, ClueKind.PLACE_GUESS, "a street in Sindh, Pakistan",
-                    Optional.of("Sindh"), Optional.of(Level.PROVINCE), 0.4, OptionalDouble.empty())),
-                    agent(RULES).read(photo));
-        }
-
-        @Test
-        void justBelowPointFourDoesNotCount() throws Exception {
-            scores.put("a street in Sindh, Pakistan", 0.3999);
-            assertEquals(List.of(), agent(RULES).read(photo));
-        }
-
-        @Test
-        void onlyTheBestProvinceIsUsed() throws Exception {
-            scores.put("a street in Punjab, Pakistan", 0.45);
-            scores.put("a street in Sindh, Pakistan", 0.41);
-            List<Clue> clues = agent(RULES).read(photo);
-            assertEquals(1, clues.size());
-            assertEquals(Optional.of("Punjab"), clues.get(0).place());
-        }
-
-        @Test
-        void thresholdsAreTheDocumentedConstants() {
-            assertEquals(0.3, LooksLikeAgent.SCENE_MIN_SCORE);
-            assertEquals(0.4, LooksLikeAgent.PROVINCE_MIN_SCORE);
+        void turnedOffItIsNeverAsked() throws Exception {
+            provinces("[{\"label\":\"Sindh\",\"score\":0.95}]");
+            scores.put(LooksLikeAgent.sceneLabel("canal"), 0.5);
+            assertEquals(List.of(scene(ClueKind.SCENE_TAG, "canal", 0.5)), agent(RULES).read(photo));
+            assertFalse(provincesAsked());
         }
     }
 

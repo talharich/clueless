@@ -166,6 +166,7 @@ class PhotoPipelineTest {
             assertTrue(blocked.verdict().explanation().stream().anyMatch(l -> l.contains("looks like a private home")),
                     blocked.verdict().explanation().toString());
             assertEquals(List.of(), blocked.firedRules());
+            assertEquals(Optional.empty(), blocked.bestGuess());
             for (Counting a : agents) {
                 assertFalse(a.seen.contains("p001"), a.type() + " saw the blocked photo");
                 assertEquals(Set.of("p000", "p002"), Set.copyOf(a.seen));
@@ -231,6 +232,7 @@ class PhotoPipelineTest {
             assertEquals(Verdict.Status.LOCKED, r.verdict().status());
             assertEquals("Lahore", r.verdict().lockedPath().get(1).place());
             assertEquals(List.of(), r.warnings());
+            assertEquals("Lahore", r.bestGuess().orElseThrow().districts().get(0).place());
         }
 
         @Test
@@ -347,6 +349,24 @@ class PhotoPipelineTest {
             assertTrue(r.clues().stream().anyMatch(c -> c.kind() == ClueKind.SIGN_TEXT));
             assertTrue(r.clues().stream().anyMatch(c -> c.kind() == ClueKind.MAP_MATCH
                     && c.place().equals(Optional.of("Gulberg"))));
+        }
+
+        @Test
+        @Timeout(10)
+        void resultKeepsTheTextsThatFiredRulesAndTheReportHidesTheRest() {
+            List<Photo> one = photos(1);
+            List<Clue> signs = List.of(
+                    new Clue(EvidenceType.TEXT, ClueKind.SIGN_TEXT, "Gourmet Bakers", Optional.empty(), Optional.empty(),
+                            0.9, OptionalDouble.empty(), Optional.of("Gourmet Bakers")),
+                    new Clue(EvidenceType.TEXT, ClueKind.SIGN_TEXT, "Malik Shakeel Ahmed", Optional.empty(),
+                            Optional.empty(), 0.9, OptionalDouble.empty(), Optional.of("Malik Shakeel Ahmed")));
+            Agent text = new FakeAgent(EvidenceType.TEXT, Map.of("p000", signs), Map.of(), Set.of());
+            List<Rule> rules = RuleFileParser.parse("when sign shows \"Gourmet\" then boost city Lahore by 0.6").rules();
+            PhotoResult r = new PhotoPipeline(ALLOW_ALL, List.of(text), rules, new ZoomSearch(engine, places, placeMaps),
+                    new Voter(engine, places), (place, level, photoClues) -> List.of(), placeMaps, 1,
+                    Duration.ofSeconds(5)).run(one).get(0);
+            assertEquals(Set.of("Gourmet Bakers"), r.ruleTexts());
+            assertFalse(pk.clueless.verdict.EvidenceReport.of(r).lines().stream().anyMatch(l -> l.contains("Malik")));
         }
 
         @Test

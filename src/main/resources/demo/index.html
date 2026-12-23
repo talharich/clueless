@@ -572,6 +572,11 @@
     <div><dt>Datum</dt><dd>WGS 84</dd></div>
   </dl>
 </header>
+<section class="card" id="examples">
+  <h2>Example photos: <span id="exLabel"></span></h2>
+  <p class="hint">Picked by hand to show different behaviours. They say nothing about how often Clueless is right.</p>
+  <ul id="exList"></ul>
+</section>
 <main>
   <section class="card" aria-labelledby="intake-label">
     <h2 class="panel-label" id="intake-label"><span class="idx">I</span>The photograph</h2>
@@ -769,112 +774,6 @@
 </footer>
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script>
-(() => {
-  const $ = id => document.getElementById(id);
-  // Paper grain: one 256px tile of warm noise, drawn once and used as a CSS background. Random
-  // noise has no structure, so the tile repeats without a visible seam.
-  (function grain() {
-    try {
-      const c = document.createElement("canvas"); c.width = c.height = 256;
-      const g = c.getContext("2d"), img = g.createImageData(256, 256), px = img.data;
-      for (let i = 0; i < px.length; i += 4) {
-        const v = Math.random();
-        px[i] = 86; px[i + 1] = 55; px[i + 2] = 20; px[i + 3] = v < .45 ? 0 : Math.round((v - .45) * 48);
-      }
-      g.putImageData(img, 0, 0);
-      document.documentElement.style.setProperty("--grain", "url(" + c.toDataURL() + ")");
-    } catch (e) { /* no canvas: plain parchment */ }
-  })();
-  // Parallax for the rhumb lines, only while the reader allows motion: up to 7px against the mouse.
-  (function parallax() {
-    const layer = document.querySelector(".rhumbs"), motion = matchMedia("(prefers-reduced-motion: no-preference)");
-    let raf = 0, dx = 0, dy = 0;
-    window.addEventListener("mousemove", e => {
-      if (!layer || !motion.matches) return;
-      dx = (e.clientX / innerWidth - .5) * -14; dy = (e.clientY / innerHeight - .5) * -14;
-      if (!raf) raf = requestAnimationFrame(() => { raf = 0; layer.style.transform = "translate3d(" + dx.toFixed(1) + "px," + dy.toFixed(1) + "px,0)"; });
-    }, { passive: true });
-    motion.addEventListener("change", () => { if (!motion.matches && layer) layer.style.transform = ""; });
-  })();
-  const drop = $("drop"), input = $("file"), go = $("go");
-  let chosen = null, map = null, layer = null;
-  const MAX_UPLOAD = 15 * 1024 * 1024; // DemoServer.DEFAULT_MAX_UPLOAD
-  const MEANING = {
-    LOCKED: "At least two independent kinds of evidence point to this place, down to the last step shown below.",
-    PARTIAL: "The evidence agrees on the province but not on a city inside it.",
-    UNKNOWN: "The readers found something, but no two of them point to the same place. A photo with a readable sign, a phone number or a landmark gives them more to go on.",
-    REFUSED: "Clueless does not locate private homes or private people, so this photo was not located."
-  };
-  // The footer scale bar: four alternating 100 km blocks, labelled 0, 200 and 400 km. pxPer100 is
-  // measured from the survey map when it is on the page, so the bar matches the map as drawn.
-  function drawScaleBar(pxPer100) {
-    const g = $("scalebar-bars"), NS = "http://www.w3.org/2000/svg", w = Math.max(12, Math.min(60, pxPer100 || 38)), x0 = 8;
-    const mk = (tag, a, t) => { const n = document.createElementNS(NS, tag); for (const k in a) n.setAttribute(k, a[k]); if (t != null) n.textContent = t; return n; };
-    g.replaceChildren();
-    for (let i = 0; i < 4; i++) g.append(mk("rect", { x: x0 + i * w, y: 15, width: w, height: 6, class: i % 2 ? "sb-hollow" : "sb-fill" }));
-    // Below about 24px a block, "200" would run into its neighbours, so only the ends are labelled.
-    (w < 24 ? [[0, "0"], [4, "400 km"]] : [[0, "0"], [2, "200"], [4, "400 km"]]).forEach(([i, t]) => g.append(mk("text", { x: x0 + i * w, y: 11 }, t)));
-    $("scalebar").setAttribute("width", x0 * 2 + 4 * w + 14); $("scalebar").setAttribute("viewBox", "0 0 " + (x0 * 2 + 4 * w + 14) + " 26");
-  }
-
-  // Model server status for the footer. The page can only reach DemoServer, which serves "/" and
-  // "/api/locate" and has no health route, so there is nothing honest to poll yet and the dot stays
-  // neutral. To wire it, give DemoServer a GET route (say /api/health) that calls
-  // ModelServerClient.health(), and set HEALTH_URL to it: {"status": "ok"} shows green, anything
-  // else (or no answer) shows crimson.
-  const HEALTH_URL = null;
-  async function checkModelServer() {
-    if (!HEALTH_URL) return null;
-    try {
-      const r = await fetch(HEALTH_URL, { cache: "no-store" });
-      return r.ok && (await r.json()).status === "ok";
-    } catch (e) { return false; }
-  }
-  function showServerStatus(ok) {
-    $("srv-dot").dataset.state = ok === null ? "unknown" : ok ? "up" : "down";
-    $("srv-label").textContent = ok === null ? "Model server: not checked" : ok ? "Model server: answering" : "Model server: not answering";
-  }
-  checkModelServer().then(showServerStatus);
-  if (HEALTH_URL) setInterval(() => checkModelServer().then(showServerStatus), 30000);
-
-  const STALE_YEARS = 5; // map data older than this is flagged, as the server's warnings do
-
-  drawScaleBar();
-
-  // Each photo chosen in this visit is the next plate in the catalogue: Plate I, II, III...
-  let plates = 0;
-  function roman(n) {
-    const r = [[1000, "M"], [900, "CM"], [500, "D"], [400, "CD"], [100, "C"], [90, "XC"], [50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]];
-    let out = ""; for (const [v, s] of r) while (n >= v) { out += s; n -= v; } return out;
-  }
-  // The loupe over the photo. contentRect is the picture's own box inside the <img>, which can be
-  // smaller than the element when object-fit: contain letterboxes a tall photo.
-  const loupe = $("loupe"), ZOOM = 2.5, BRASS = "linear-gradient(135deg, #e6c97c, #9c7428 35%, #e0bf6a 60%, #7d5a1c)";
-  function contentRect(img) {
-    const r = img.getBoundingClientRect(), nw = img.naturalWidth, nh = img.naturalHeight;
-    if (!nw || !nh) return r;
-    const k = Math.min(r.width / nw, r.height / nh), w = nw * k, h = nh * k;
-    return { left: r.left + (r.width - w) / 2, top: r.top + (r.height - h) / 2, width: w, height: h };
-  }
-  function hideLoupe() { loupe.classList.remove("on"); }
-  drop.addEventListener("pointermove", e => {
-    if (e.pointerType === "touch" || !chosen || drop.classList.contains("working")) return hideLoupe();
-    const c = contentRect($("preview")), x = e.clientX - c.left, y = e.clientY - c.top;
-    if (x < 0 || y < 0 || x > c.width || y > c.height) return hideLoupe();
-    const d = drop.getBoundingClientRect(), half = 80, inner = 74;
-    loupe.style.transform = "translate3d(" + (e.clientX - d.left - half) + "px," + (e.clientY - d.top - half) + "px,0)";
-    loupe.style.backgroundSize = (c.width * ZOOM) + "px " + (c.height * ZOOM) + "px, 100% 100%";
-    loupe.style.backgroundPosition = (inner - x * ZOOM) + "px " + (inner - y * ZOOM) + "px, 0 0";
-    loupe.classList.add("on");
-  });
-  drop.addEventListener("pointerleave", hideLoupe);
-
-  function choose(file) {
-    if (!file || !/^image\/(jpeg|png)$/.test(file.type)) { showError("Please choose a JPEG or PNG photo."); return; }
-    if (file.size > MAX_UPLOAD) { showError("That photo is " + bytes(file.size) + ". The server takes photos up to 15 MB."); return; }
-    chosen = file;
-    if ($("preview").src) URL.revokeObjectURL($("preview").src);
     $("preview").src = URL.createObjectURL(file);
     loupe.style.backgroundImage = "url(\"" + $("preview").src + "\"), " + BRASS;
     drop.classList.add("has-photo", "loupe-ready");
@@ -967,8 +866,33 @@
     choose(item.getAsFile());
   });
 
-  go.addEventListener("click", async () => {
-    if (!chosen) return;
+  // example photos: one click chooses the photo and runs it
+  fetch("/api/examples").then(r => r.json()).then(d => {
+    if (!d.examples.length) return;
+    $("exLabel").textContent = d.label;
+    for (const x of d.examples) {
+      const b = el("button"), img = el("img"), li = el("li");
+      img.src = "/examples/" + x.file; img.alt = "";
+      b.append(img, el("span", x.title), el("small", x.shows));
+      b.addEventListener("click", async () => {
+        if (busy) return;
+        try {
+          const blob = await (await fetch(img.src)).blob();
+          choose(new File([blob], x.file, { type: blob.type }));
+          example = x; b.classList.add("on");
+          await run();
+        } catch (e) { showError("Could not open the example: " + e.message); }
+      });
+      li.append(b); $("exList").append(li);
+    }
+    $("examples").style.display = "block";
+  }).catch(() => {});
+
+  let busy = false;
+  go.addEventListener("click", run);
+  async function run() {
+    if (!chosen || busy) return;
+    busy = true; $("result").style.display = "none";
     go.disabled = true; go.textContent = "Looking…"; showError("");
     setWorking(true);
     try {
@@ -991,7 +915,7 @@
       setWorking(false);
       go.disabled = false; go.textContent = "Where was this taken?";
     }
-  });
+  }
 
   const pct = x => Math.round(x * 100) + "%";
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
@@ -1028,6 +952,12 @@
 
     drawMap(d.path);
 
+
+    const g = d.bestGuess;
+    $("guessBox").style.display = g ? "block" : "none";
+    $("guess").textContent = g ? "Provinces: " + g.provinces.map(p => p.place + " " + pct(p.share)).join(", ")
+        + "   Districts: " + (g.districts.length ? g.districts.map(p => p.place + " " + pct(p.share)).join(", ")
+        : "none (no evidence at district level)") : "";
 
     const clues = $("clues"); clues.replaceChildren();
     if (!d.clues.length) {
@@ -1069,6 +999,16 @@
     }
     list("warnings", "warnBox", d.warnings);
     $("report").textContent = d.report.join("\n");
+  }
+
+  // tied places at one level are joined with "or", levels with "›"
+  function byLevel(places) {
+    const levels = [];
+    for (const p of places) {
+      const last = levels[levels.length - 1];
+      if (last && last.level === p.level) last.items.push(p); else levels.push({ level: p.level, items: [p] });
+    }
+    return levels.map(l => l.items.map(p => p.place + " " + pct(p.share)).join(" or ")).join("  ›  ");
   }
 
   function list(id, box, items) {

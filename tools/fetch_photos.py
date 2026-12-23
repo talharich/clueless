@@ -15,7 +15,13 @@ Writes, into data/photos/ (never committed):
   <source>/<id>.jpg   the photo (Mapillary 1024 px thumbnail, Wikimedia 1024 px wide)
   photos.csv          id, file, source, licence, author, page_url, captured, split. No location at all,
                       so the system and its agents can be given this file and nothing more.
-  ground-truth.csv    id, lat, lon, province, district, point, sequence: for the evaluator only.
+  ground-truth.csv    id, lat, lon, province, district, point, sequence, precision: for the evaluator
+                      only. precision is gps here (empty in older files means gps); photos from
+                      import_photos.py can be area or district, with no lat and lon.
+  rejected.csv        photos that are not ground-level views of a place (see photo_check.py), never
+                      fetched again.
+
+Every new photo goes through photo_check.py, so the model server must be running (--model-server).
 
 The split is by sample point (about one in five points is "test"), so nearby photos of the same
 street never end up on both sides. Run it again to add more; files already there are kept.
@@ -44,15 +50,21 @@ import shapely
 from shapely.geometry import shape
 from tqdm import tqdm
 
+import photo_check
+import photo_split
+
 ROOT = Path(__file__).resolve().parent.parent
 MAPILLARY_URL = "https://graph.mapillary.com/images"
 WIKIMEDIA_URL = "https://commons.wikimedia.org/w/api.php"
 USER_AGENT = "clueless-photo-fetch/0.1 (university geolocation project; python urllib)"
 MAPILLARY_BOX_DEG = 0.02
+# images asked for per sample point; Mapillary allows up to 2000 in a box this small. With 50, most
+# points showed a single uploader (Lahore: 1); with 2000, more (Lahore: 14, Islamabad: 7).
+MAPILLARY_LIMIT = 2000
 WIKIMEDIA_RADIUS_M = 5000
 MIN_WIKIMEDIA_WIDTH = 1000
 MANIFEST_COLUMNS = ["id", "file", "source", "licence", "author", "page_url", "captured", "split"]
-TRUTH_COLUMNS = ["id", "lat", "lon", "province", "district", "point", "sequence"]
+TRUTH_COLUMNS = ["id", "lat", "lon", "province", "district", "point", "sequence", "precision"]
 
 
 def _stable(text: str) -> int:
@@ -117,13 +129,15 @@ class Record:
 
 
 def pick_mapillary(images: list[dict], used_sequences: set, n: int) -> list[dict]:
-    """At most n images, no panoramas, no image without a thumbnail, one per sequence never used before."""
+    """At most n images, no panoramas, none without a thumbnail or a location, one per sequence never
+    used before."""
     out = []
     for img in images:
         seq = img.get("sequence") or img["id"]
         if len(out) >= n:
             break
-        if img.get("is_pano") or not img.get("thumb_1024_url") or seq in used_sequences:
+        if (img.get("is_pano") or not img.get("thumb_1024_url") or seq in used_sequences
+                or not (img.get("computed_geometry") or {}).get("coordinates")):
             continue
         used_sequences.add(seq)
         out.append(img)
@@ -251,18 +265,45 @@ def _read_csv(path: Path) -> list[dict]:
         return list(csv.DictReader(f))
 
 
+REPLACE_TRIES = 10
+
+
 def _write_csv(path: Path, columns: list[str], rows: list[dict]):
+    """Writes the rows to a .part file, then puts it in place. On Windows another program (a virus
+    scanner, the search indexer) can hold a file that was just written, so a refused replace is
+    tried again, up to REPLACE_TRIES times, a moment apart; then the error is raised."""
     tmp = path.with_suffix(".part")
     with open(tmp, "w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, fieldnames=columns, lineterminator="\n")
         w.writeheader()
         w.writerows(rows)
-    tmp.replace(path)
+    for attempt in range(REPLACE_TRIES):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if attempt == REPLACE_TRIES - 1:
+                raise
+            time.sleep(0.2 * (attempt + 1))
 
 
 def run(data_dir: Path, out_dir: Path, web, per_district_points: int, mapillary_per_point: int,
         wikimedia_per_district: int, sources=("mapillary", "wikimedia"), token: str = "", progress: bool = True,
-        log=print) -> Summary:
+        log=print, check=None, uploader_split=None, max_per_uploader=None,
+        wikimedia_points_per_district: int = 1) -> Summary:
+    """Fetches photos around every sample point into out_dir. check(row, image_path) gives the reason a
+    downloaded photo is rejected, or None to keep it (see photo_check.check); None means keep every
+    photo. A rejected photo's file is deleted and it is listed in rejected.csv, so it is never
+    fetched again.
+
+    uploader_split(key) gives the split of an uploader (see photo_split); None keeps the old split
+    by sample point. With it, a photo with no uploader name is skipped, a sample point keeps the
+    split of its first photo (a photo from an uploader of another split is skipped there), and
+    max_per_uploader, if given, caps the photos per uploader across the whole set, counting those
+    already in it.
+
+    Wikimedia is searched at the first wikimedia_points_per_district sample points of each district
+    (1: only the first, as its search is slow), keeping up to wikimedia_per_district photos a search."""
     data_dir, out_dir = Path(data_dir), Path(out_dir)
     places = json.loads((data_dir / "places.json").read_text(encoding="utf-8"))
     towns = json.loads((data_dir / "towns.json").read_text(encoding="utf-8"))
@@ -272,18 +313,36 @@ def run(data_dir: Path, out_dir: Path, web, per_district_points: int, mapillary_
 
     manifest = _read_csv(out_dir / "photos.csv")
     truth = {r["id"]: r for r in _read_csv(out_dir / "ground-truth.csv")}
-    have = {r["id"] for r in manifest}
+    have = {r["id"] for r in manifest} | photo_check.rejected_ids(out_dir)
+    per_uploader: dict[str, int] = {}
+    for r in manifest:
+        k = photo_split.uploader_key(r["author"])
+        if k:
+            per_uploader[k] = per_uploader.get(k, 0) + 1
+    point_split = {truth[r["id"]]["point"]: r["split"] for r in manifest if r["id"] in truth}
     used_sequences = {r["sequence"] for r in truth.values() if r.get("sequence")}
     failed = 0
-    wikimedia_done: set[str] = set()
+    wikimedia_searches: dict[str, int] = {}
 
-    def keep(rec: Record, point: SamplePoint):
+    def keep(rec: Record, point: SamplePoint) -> bool:
+        """Downloads, checks and adds one photo; True if it was added."""
         nonlocal failed
         if rec.id in have:
-            return
+            return False
+        key = photo_split.uploader_key(rec.author)
+        if uploader_split is not None:
+            if key is None:
+                return False
+            if max_per_uploader is not None and per_uploader.get(key, 0) >= max_per_uploader:
+                return False
+            split = uploader_split(key)
+            if point_split.get(point.key, split) != split:
+                return False
+        else:
+            split = split_for(point.key)
         where = locate(rec.lat, rec.lon)
         if where is None:
-            return
+            return False
         rel = f"{rec.source}/{rec.id}.jpg"
         path = out_dir / rel
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -293,29 +352,49 @@ def run(data_dir: Path, out_dir: Path, web, per_district_points: int, mapillary_
             except Exception as e:  # one bad photo must not stop the run
                 failed += 1
                 log(f"  download failed for {rec.id}: {e}")
-                return
-        split = split_for(point.key)
-        manifest.append({"id": rec.id, "file": rel, "source": rec.source, "licence": rec.licence,
-                         "author": rec.author, "page_url": rec.page_url, "captured": rec.captured, "split": split})
+                return False
+        row = {"id": rec.id, "file": rel, "source": rec.source, "licence": rec.licence,
+               "author": rec.author, "page_url": rec.page_url, "captured": rec.captured, "split": split}
+        reason = check(row, path) if check is not None else None
+        if reason is not None:
+            path.unlink(missing_ok=True)
+            photo_check.add_rejected(out_dir, [{"id": rec.id, "split": split, "source": rec.source,
+                                                "reason": reason, "ground_share": ""}])
+            have.add(rec.id)
+            log(f"  {rec.id} rejected: {reason}")
+            return False
+        manifest.append(row)
         truth[rec.id] = {"id": rec.id, "lat": round(rec.lat, 6), "lon": round(rec.lon, 6), "province": where[0],
-                         "district": where[1], "point": point.key, "sequence": rec.sequence}
+                         "district": where[1], "point": point.key, "sequence": rec.sequence, "precision": "gps"}
         have.add(rec.id)
+        if key:
+            per_uploader[key] = per_uploader.get(key, 0) + 1
+        point_split.setdefault(point.key, split)
+        return True
 
     for point in tqdm(points, desc="sample points", unit=" points", disable=not progress):
         if "mapillary" in sources and mapillary_per_point > 0:
             d = MAPILLARY_BOX_DEG
             try:
                 reply = web.json(MAPILLARY_URL, {
-                    "bbox": f"{point.lon - d},{point.lat - d},{point.lon + d},{point.lat + d}", "limit": 50,
+                    "bbox": f"{point.lon - d},{point.lat - d},{point.lon + d},{point.lat + d}", "limit": MAPILLARY_LIMIT,
                     "fields": "id,captured_at,computed_geometry,sequence,creator,thumb_1024_url,is_pano"},
                     {"Authorization": f"OAuth {token}"} if token else None)
-                for img in pick_mapillary(reply.get("data", []), used_sequences, mapillary_per_point):
-                    keep(mapillary_record(img), point)
+                kept_here = 0
+                candidates = pick_mapillary(reply.get("data", []), used_sequences, len(reply.get("data", [])))
+                # uploaders with the fewest photos in the set first, so a few heavy uploaders don't crowd out new ones
+                candidates.sort(key=lambda img: per_uploader.get(
+                    photo_split.uploader_key((img.get("creator") or {}).get("username", "")) or "", 0))
+                for img in candidates:
+                    if kept_here >= mapillary_per_point:
+                        break
+                    kept_here += keep(mapillary_record(img), point)
             except Exception as e:
                 failed += 1
                 log(f"  Mapillary failed near {point.key}: {e}")
-        if "wikimedia" in sources and wikimedia_per_district > 0 and point.district not in wikimedia_done:
-            wikimedia_done.add(point.district)
+        if ("wikimedia" in sources and wikimedia_per_district > 0
+                and wikimedia_searches.get(point.district, 0) < wikimedia_points_per_district):
+            wikimedia_searches[point.district] = wikimedia_searches.get(point.district, 0) + 1
             try:
                 reply = web.json(WIKIMEDIA_URL, {
                     "action": "query", "format": "json", "generator": "geosearch",
@@ -329,8 +408,7 @@ def run(data_dir: Path, out_dir: Path, web, per_district_points: int, mapillary_
                         break
                     rec = wikimedia_record(pages[page_id], str(page_id))
                     if rec is not None and rec.id not in have:
-                        keep(rec, point)
-                        taken += rec.id in have
+                        taken += keep(rec, point)
             except Exception as e:
                 failed += 1
                 log(f"  Wikimedia failed near {point.key}: {e}")
@@ -366,13 +444,17 @@ def main(argv=None) -> int:
     parser.add_argument("--mapillary", type=int, default=2, help="photos per sample point")
     parser.add_argument("--wikimedia", type=int, default=2, help="photos per district")
     parser.add_argument("--no-progress", action="store_true")
+    parser.add_argument("--model-server", default=photo_check.DEFAULT_SERVER,
+                        help="the model server, for checking that each photo shows a place from the ground")
     args = parser.parse_args(argv)
+    scorer = photo_check.ModelServerScorer(args.model_server)
     token = mapillary_token()
     sources = ("mapillary", "wikimedia") if token else ("wikimedia",)
     if not token:
         print("no MAPILLARY_ACCESS_TOKEN found: fetching from Wikimedia Commons only")
     s = run(args.data_dir, args.out_dir, Web(), args.points_per_district, args.mapillary, args.wikimedia,
-            sources, token, progress=not args.no_progress)
+            sources, token, progress=not args.no_progress,
+            check=lambda row, path: photo_check.check(row, path, scorer))
     print(f"sample points: {s.points}")
     print(f"photos: {s.kept} ({', '.join(f'{k} {v}' for k, v in sorted(s.by_source.items()))}); "
           f"test: {s.test}, train: {s.kept - s.test}; failed calls: {s.failed}")

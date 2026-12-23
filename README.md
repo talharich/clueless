@@ -2,7 +2,13 @@
 
 Clueless looks at a photo taken somewhere in Pakistan and works out where it was taken.
 
-It works the way a strong GeoGuessr player does. Several small agents each read one kind of clue, such as the text on signs, landline codes, electricity company names, plants, buildings and terrain. Their guesses are combined and the system zooms in step by step, from Pakistan to a province, then a city, then an area. A final answer is only given when at least two of three independent kinds of evidence agree.
+It works the way a strong GeoGuessr player does: it collects clues, then narrows the place down. It uses three kinds of evidence:
+
+- **TEXT:** what the sign reader finds: place names, landline codes, electricity company names, constituency codes on election posters, the script, and well-known landmarks.
+- **LOOK:** which province the photo looks like, from an image model, and only when it is sure enough.
+- **MAP:** shops, landmarks and other named places in OpenStreetMap that match the signs and landmarks.
+
+The system zooms in step by step, from Pakistan to a province, then a city (in practice its district), then an area. It only gives an answer when at least two of the three kinds of evidence agree. Otherwise it says it can't tell, and may show an unconfirmed best guess.
 
 Big general models are much weaker on Pakistan than on the US or Europe, largely because Pakistan has almost no Street View coverage. Clueless is built around clues that are specific to Pakistan.
 
@@ -10,23 +16,22 @@ This is a Software Construction semester project at NUST SEECS.
 
 ## How it works
 
-1. A photo arrives on the input stream.
-2. A privacy gate refuses photos of private homes or private people.
-3. Three clue agents run in parallel (text, looks-like, map).
-4. A rule engine applies rules written in our own rule language and updates a shared guess map.
-5. A recursive search zooms in from province to city to area.
-6. The top candidate places are checked against real map data.
-7. The verdict locks only when two of the three evidence types agree.
-8. The output is a place plus an evidence report listing the clues behind it.
+1. Photos wait in a queue, and worker threads take them off one by one.
+2. A privacy gate refuses photos that look like a private home. If the check can't be done, the photo is refused too.
+3. Two agents run in parallel and return clues: the text agent reads the signs, and the looks-like agent guesses the province. The looks-like agent also checks for the few scenes our rules name: a private house and Lahore's Orange Line train.
+4. The sign texts and landmark names are looked up in map data for the whole country. Matches become MAP clues.
+5. A recursive search zooms in from province to city to area. Each search builds its own guess map: a rule engine applies rules written in our own rule language to all the clues so far. At each step the search checks its top candidates (at most two) against the map data, adds any new matches as clues, and rebuilds the guess map.
+6. The three kinds of evidence vote, each on its own guess map. The answer goes only as deep as at least two of them agree. A single sign can't count as both TEXT and MAP.
+7. The verdict is locked, so it can't change afterwards. It comes with an evidence report: the clues, the votes and the rules that fired.
 
-The full design is in [`docs/architecture.md`](docs/architecture.md).
+The full design is in [`docs/architecture.md`](docs/architecture.md). How well it works so far, including what failed, is in [`docs/results.md`](docs/results.md).
 
 ## Rule language
 
-Rules are written in a small language parsed with ANTLR. Every rule has the same shape.
+Rules are written in a small language parsed with ANTLR. Every rule has the same shape, with one or more conditions.
 
 ```
-when <condition> then <action>
+when <condition> [and <condition>] then <action>
 ```
 
 Example rules are in [`rules/core.rules`](rules/core.rules).
@@ -35,23 +40,26 @@ Example rules are in [`rules/core.rules`](rules/core.rules).
 
 | Path | Contents |
 | --- | --- |
-| `src/main/java/pk/clueless/dto` | Immutable data objects (Photo, Clue, Evidence, Hypothesis, Verdict) |
-| `src/main/java/pk/clueless/geo` | Place hierarchy and guess map ADTs |
-| `src/main/java/pk/clueless/dsl` | Rule language: AST, visitor, interpreter |
+| `src/main/java/pk/clueless/dto` | Immutable data objects (photo, clue, kinds of clue and evidence) |
+| `src/main/java/pk/clueless/geo` | Place tree and guess map ADTs |
+| `src/main/java/pk/clueless/dsl` | Rule language: parser and syntax tree |
 | `src/main/antlr4/pk/clueless/dsl` | ANTLR grammar |
-| `src/main/java/pk/clueless/agents` | Clue agents |
-| `src/main/java/pk/clueless/engine` | Rule engine and zoom search |
-| `src/main/java/pk/clueless/verdict` | Verdict lock and evidence report |
-| `src/main/java/pk/clueless/stream` | Photo input stream |
+| `src/main/java/pk/clueless/agents` | The text agent and the looks-like agent |
+| `src/main/java/pk/clueless/engine` | Rule engine, zoom search and map matching |
+| `src/main/java/pk/clueless/verdict` | The 2-of-3 vote, verdict lock, best guess and evidence report |
+| `src/main/java/pk/clueless/stream` | Photo queue and the pipeline that runs every step |
 | `src/main/java/pk/clueless/ml` | Client for the Python model server |
 | `src/main/java/pk/clueless/safety` | Privacy gate |
-| `src/main/java/pk/clueless/app` | Entry point and demo screen |
+| `src/main/java/pk/clueless/app` | Entry point, settings and demo page |
+| `src/main/java/pk/clueless/eval` | Scoring against photos with known places |
 | `model-server/` | Python server for the vision models |
-| `rules/` | Rule files |
+| `rules/` | Rule files and the list of nationwide brands that map matching ignores |
+| `tools/` | Scripts that build the map data and the photo set, and score the system |
+| `scripts/` | Starts the demo |
 
 ## Build
 
-Requires Java 21 and Maven.
+Requires Java 21 or newer and Maven.
 
 ```
 mvn test
@@ -71,18 +79,40 @@ The demo server (`DemoServer`) serves one page, `src/main/resources/demo/index.h
   - `SPECIMENS`: example photos under the button, hidden while empty. `DemoServer` serves only the page and `/api/locate`, so an image needs a source the browser can fetch: a `data:` URI, an openly licensed image on a host that allows cross-origin requests, or a static route added for it.
 - The page is styled as an old sea chart: parchment with rhumb lines, a compass rose, the answer marked with an X at the end of a dotted trail, and the verdict sealed in wax. The three kinds of evidence keep the same ink everywhere: blue for TEXT, green for LOOK, ochre for MAP. Red is kept for what the system concludes.
 
+## Demo
+
+On Windows. These are not in git and must be in place first:
+
+- the model server with its two image models, CLIP and StreetCLIP ([`model-server/README.md`](model-server/README.md));
+- the map data, `data/places.json` and `data/features.jsonl` ([`tools/README.md`](tools/README.md));
+- the `data/demo` folder, copied from a laptop that has it;
+- Maven's downloads: run `mvn compile exec:java` once with the internet on. It only prints the help text.
+
+Then:
+
+```
+powershell -ExecutionPolicy Bypass -File scripts\demo.ps1
+```
+
+It starts the model server and the demo page with six example photos, and works without the internet, except for the map picture. What to show is in [`docs/demo-script.md`](docs/demo-script.md).
+
+StreetCLIP, the model behind the province guess, is licensed for non-commercial use only (CC BY-NC 4.0).
+
 ## Working on the repo
 
 - Never commit straight to `main`. Branch off `develop`.
 - New work goes on `feature/<name>`, fixes on `bugfix/<name>`.
 - Keep commits small, with clear messages.
-- Every pull request is reviewed by the other team member before it is merged, and the review is written in the pull request.
-- Every public method has a Javadoc contract (what it needs, what it promises, what it throws).
-- Photos, datasets and API keys are never committed.
+- Every pull request should be reviewed by the other team member before it is merged, with the review written in the pull request.
+- Every public method needs a Javadoc contract (what it needs, what it promises, what it throws).
+- Never commit photos, datasets or API keys.
 
 ## Ethics
 
-Clueless only works on public places and newsworthy media. It refuses photos of private homes and never identifies or tracks people. Test photos come only from openly licensed sources with known locations.
+- Clueless is meant for photos of public places. It refuses photos that look like a private home. The check is automatic and can be wrong either way.
+- It has no feature for recognising or tracking people. The sign reader is told not to describe people or name private people, and to give only the city on a number plate, never the number.
+- To read signs, the model server sends the photo to an online AI service, unless the reading is already stored. The demo uses stored readings only.
+- Our photos come from Mapillary and Wikimedia Commons (openly licensed) and from people who took them and gave us permission.
 
 ## Team
 

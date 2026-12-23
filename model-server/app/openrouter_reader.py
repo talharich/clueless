@@ -71,6 +71,7 @@ class ChatCompletionsReader:
     daily_tail = "it resets at midnight UTC"
     limited_lead = "every model is rate-limited or unavailable"
     all_out_tail = "try again later"
+    max_output_tokens: int | None = None  # sent as max_tokens when set; None leaves the service's default
 
     def _short_wait(self, message: str) -> float | None:
         """Seconds to wait before asking the same model once more after a 429 that is not the daily
@@ -171,6 +172,8 @@ class ChatCompletionsReader:
                 {"type": "image_url", "image_url": {"url": data_url}},
             ]}],
         }
+        if self.max_output_tokens is not None:
+            body["max_tokens"] = self.max_output_tokens
         try:
             resp = self._http.post("/chat/completions", json=body)
         except httpx.TransportError as e:

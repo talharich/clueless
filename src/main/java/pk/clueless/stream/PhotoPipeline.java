@@ -23,6 +23,7 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 import pk.clueless.agents.Agent;
 import pk.clueless.dsl.ast.Rule;
@@ -247,7 +248,10 @@ public final class PhotoPipeline {
             lock.tryLock(voter.vote(found, rules, mapFactory));
             Verdict verdict = lock.get().orElseThrow();
             List<String> fired = found.outcome().fired().stream().map(FiredRule::explanation).toList();
-            return new PhotoResult(photo.id(), verdict, warnings, fired, found.allClues());
+            Set<String> ruleTexts = found.outcome().fired().stream().flatMap(f -> f.texts().stream())
+                    .collect(Collectors.toSet());
+            return new PhotoResult(photo.id(), verdict, warnings, fired, found.allClues(),
+                    voter.bestGuess(found, rules, mapFactory), ruleTexts);
         } catch (RuntimeException e) {
             // one bad photo must not stop the batch
             warnings.add("processing failed: " + e);

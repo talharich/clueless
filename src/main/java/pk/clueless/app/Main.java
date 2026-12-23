@@ -1,14 +1,19 @@
 package pk.clueless.app;
 
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.PrintStream;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.stream.Stream;
@@ -25,10 +30,12 @@ import pk.clueless.verdict.EvidenceReport;
  * The command line.
  * <pre>
  * clueless run PHOTO|FOLDER... [options]   locate photos and print each evidence report
- * clueless serve [--port 8080] [options]   start the demo page on http://127.0.0.1:PORT/
+ * clueless serve [--port 8080] [--examples DIR] [options]
+ *                                          start the demo page on http://127.0.0.1:PORT/
  * clueless evaluate [--split train] [--limit N] [--photos DIR] [options]
  *                                          score the system on fetched photos
- * options: --data DIR  --rules DIR  --model-server URL  --workers N  --timeout S
+ * options: --data DIR  --rules DIR  --model-server URL  --workers N  --timeout S  --no-look-province
+ *          --look-min P
  * </pre>
  * Exit codes: 0 done, 1 the system could not start or run, 2 the command line was wrong.
  */
@@ -38,8 +45,10 @@ public final class Main {
             usage: clueless <command> [options]
               run PHOTO|FOLDER...   locate photos (.jpg, .jpeg, .png) and print each evidence report
               serve [--port N]      start the demo page on http://127.0.0.1:N/ (default 8080)
+                --examples DIR      photos to click on, listed in DIR/examples.json
               evaluate              score the system on the photos from tools/fetch_photos.py
-                --split S           train (default), test or all; tune on train only
+                --split S           train (default: the photos to develop on), test (final run only)
+                                    or sign-label (places read off the photo's own sign, scored apart)
                 --limit N           only the first N photos of the split (by id)
                 --photos DIR        folder with photos.csv and ground-truth.csv (default data/photos)
             options:
@@ -49,21 +58,39 @@ public final class Main {
               --workers N           photos processed at once (default 2)
               --timeout S           seconds the agents get per photo, and per model server call
                                     (default 20; with Groq use --workers 1 --timeout 90)
+              --look-province       let the looks-like agent guess the province (the default)
+              --no-look-province    don't: it then gives scene clues only
+              --look-min P          how sure that guess must be to count, 0 to 1 (default 0.83)
             """;
 
     private Main() {
     }
 
     /**
-     * Runs the command line and exits with its code.
+     * Runs the command line and exits with its code. Output and errors are written as UTF-8, so
+     * Urdu sign text is not turned into "?" by the console's own code page (show it with a UTF-8
+     * terminal such as Git Bash, or run {@code chcp 65001} first in cmd or PowerShell).
      *
      * @param args the arguments, as described in the class comment
      */
     public static void main(String[] args) {
-        int code = run(args, System.out, System.err);
+        int code = run(args, utf8(new FileOutputStream(FileDescriptor.out)),
+                utf8(new FileOutputStream(FileDescriptor.err)));
         if (code != 0) {
             System.exit(code);
         }
+    }
+
+    /**
+     * A print stream that writes UTF-8 to a byte stream and flushes on every line.
+     *
+     * @param bytes where the bytes go; not null
+     * @return the stream; never null
+     * @throws NullPointerException if bytes is null
+     */
+    static PrintStream utf8(OutputStream bytes) {
+        return new PrintStream(Objects.requireNonNull(bytes, "bytes must not be null"), true,
+                StandardCharsets.UTF_8);
     }
 
     /**
@@ -88,6 +115,7 @@ public final class Main {
         int port = 8080;
         String split = "train";
         int limit = Integer.MAX_VALUE;
+        Path examplesDir = null;
         Path photosDir = Path.of("data", "photos");
         List<String> rest = new ArrayList<>();
         try {
@@ -105,6 +133,16 @@ public final class Main {
                         }
                         settings = settings.withTimeout(java.time.Duration.ofSeconds(seconds));
                     }
+                    case "--look-province" -> settings = settings.withLookProvince(true);
+                    case "--no-look-province" -> settings = settings.withLookProvince(false);
+                    case "--look-min" -> {
+                        String p = value(args, ++i, a);
+                        try {
+                            settings = settings.withLookMinScore(Double.parseDouble(p));
+                        } catch (IllegalArgumentException e) {
+                            throw new IllegalArgumentException(a + " needs a number from 0 to 1, got " + p);
+                        }
+                    }
                     case "--port" -> port = number(value(args, ++i, a), a);
                     case "--split" -> {
                         split = value(args, ++i, a);
@@ -113,6 +151,7 @@ public final class Main {
                         }
                     }
                     case "--limit" -> limit = number(value(args, ++i, a), a);
+                    case "--examples" -> examplesDir = Path.of(value(args, ++i, a));
                     case "--photos" -> photosDir = Path.of(value(args, ++i, a));
                     default -> {
                         if (a.startsWith("--")) {
@@ -138,7 +177,7 @@ public final class Main {
                 return locate(settings, rest, out, err);
             }
             case "serve" -> {
-                return serve(settings, port, out, err);
+                return serve(settings, port, examplesDir, out, err);
             }
             case "evaluate" -> {
                 return evaluate(settings, photosDir, split, limit, out, err);
@@ -261,6 +300,10 @@ public final class Main {
         if (c == null) {
             return 1;
         }
+        if (settings.lookProvince() && split.equals("train")) {
+            out.println("note: the default cut-off of the looks-like province guess was chosen on these photos; "
+                    + "tools/evaluate_folds.py scores each fold with a cut-off chosen on the others");
+        }
         out.println("evaluating " + photos.size() + " " + split + " photos");
         List<PhotoResult> results = new ArrayList<>();
         try {
@@ -279,7 +322,7 @@ public final class Main {
             err.println(ex.getMessage());
             return 1;
         }
-        e.summary().forEach(out::println);
+        e.summary(set.uploaders()).forEach(out::println);
         Path file = settings.dataDir().resolve("eval").resolve(split + "-results.csv");
         try {
             EvaluationFile.write(file, e, set);
@@ -291,14 +334,21 @@ public final class Main {
         return 0;
     }
 
-    private static int serve(Settings settings, int port, PrintStream out, PrintStream err) {
+    private static int serve(Settings settings, int port, Path examplesDir, PrintStream out, PrintStream err) {
+        Examples examples;
+        try {
+            examples = examplesDir == null ? Examples.none() : Examples.load(examplesDir);
+        } catch (IllegalArgumentException e) {
+            err.println(e.getMessage());
+            return 1;
+        }
         Clueless c = startOrReport(settings, out, err);
         if (c == null) {
             return 1;
         }
         CountDownLatch stopped = new CountDownLatch(1);
         try (DemoServer server = DemoServer.start(photo -> c.locate(List.of(photo)).get(0), c.places(), port,
-                DemoServer.DEFAULT_MAX_UPLOAD)) {
+                DemoServer.DEFAULT_MAX_UPLOAD, examples)) {
             Runtime.getRuntime().addShutdownHook(new Thread(stopped::countDown, "clueless-shutdown"));
             out.println("demo page: " + server.uri() + "  (model server: " + settings.modelServer()
                     + "; Ctrl+C to stop)");

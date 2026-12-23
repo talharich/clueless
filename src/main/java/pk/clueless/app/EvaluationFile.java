@@ -18,7 +18,7 @@ final class EvaluationFile {
 
     static final List<String> COLUMNS = List.of("id", "source", "status", "answer", "level", "province_right",
             "city_right", "distance_km", "true_province", "true_district", "text_vote", "look_vote", "map_vote",
-            "look_guess", "warnings", "headline");
+            "look_guess", "guess_provinces", "guess_districts", "warnings", "headline");
 
     private EvaluationFile() {
     }
@@ -40,6 +40,7 @@ final class EvaluationFile {
                     o.distanceKm().isPresent() ? String.format(java.util.Locale.ROOT, "%.1f", o.distanceKm().getAsDouble()) : "",
                     o.truth().province(), o.truth().district(), o.votes().get(EvidenceType.TEXT),
                     o.votes().get(EvidenceType.LOOK), o.votes().get(EvidenceType.MAP), o.lookGuess().orElse(""),
+                    String.join(";", o.guessProvinces()), String.join(";", o.guessDistricts()),
                     String.valueOf(o.warnings()), o.headline());
             sb.append(String.join(",", row.stream().map(EvaluationFile::field).toList())).append('\n');
         }
