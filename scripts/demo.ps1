@@ -7,15 +7,24 @@ Works without the internet. The signs on the example photos were read beforehand
 data\demo\signs, and both image models are on this computer. No API key is used, so nothing can be
 sent to an outside service.
 
+With -Live, signs on other photos are read too: the sign reader uses the settings and the key in
+model-server\.env, so a photo you drop on the page is sent to that service (Gemini by default). This
+needs the internet. The example photos still use their stored readings, and new readings are stored
+beside them.
+
 Needs data\demo\ (the photos, examples.json and signs\), which is not in git.
 Press Enter in this window to stop everything.
 
 .EXAMPLE
 powershell -ExecutionPolicy Bypass -File scripts\demo.ps1
+
+.EXAMPLE
+powershell -ExecutionPolicy Bypass -File scripts\demo.ps1 -Live
 #>
 param(
     [int]$Port = 8080,        # the demo page
     [int]$ModelPort = 8765,   # the model server
+    [switch]$Live,            # read the signs on dropped photos, with the key in model-server\.env
     [switch]$NoBrowser        # don't open the page
 )
 
@@ -91,9 +100,9 @@ try {
     Assert-Free $ModelPort '-ModelPort'
     Assert-Free $Port '-Port'
 
-    # 3. The model server: no downloads, no API keys (a space counts as "no key" and beats .env)
-    $settings = @{ HF_HUB_OFFLINE = '1'; TRANSFORMERS_OFFLINE = '1'; SIGN_CACHE_DIR = (Join-Path $demo 'signs')
-        GEMINI_API_KEY = ' '; GROQ_API_KEY = ' '; OPENROUTER_API_KEY = ' ' }
+    # 3. The model server: no downloads and, unless -Live, no API keys (a space counts as "no key" and beats .env)
+    $settings = @{ HF_HUB_OFFLINE = '1'; TRANSFORMERS_OFFLINE = '1'; SIGN_CACHE_DIR = (Join-Path $demo 'signs') }
+    if (-not $Live) { $settings += @{ GEMINI_API_KEY = ' '; GROQ_API_KEY = ' '; OPENROUTER_API_KEY = ' ' } }
     foreach ($k in $settings.Keys) {
         $oldEnv[$k] = [Environment]::GetEnvironmentVariable($k, 'Process')
         [Environment]::SetEnvironmentVariable($k, $settings[$k], 'Process')
@@ -103,6 +112,10 @@ try {
     Wait-Until 'the model server' $model 'model-server-errors.log' 180 {
         $h = Invoke-RestMethod "http://127.0.0.1:$ModelPort/health" -TimeoutSec 3
         $h.models.clip -and $h.models.province_model
+    }
+    $reader = (Invoke-RestMethod "http://127.0.0.1:$ModelPort/health" -TimeoutSec 10)
+    if ($Live -and -not $reader.models.sign_reader) {
+        throw "-Live needs a key for the sign reader ($($reader.sign_reader.name)) in model-server\.env."
     }
 
     # 4. The demo page
@@ -127,6 +140,7 @@ try {
     }
 
     Write-Host "`nThe demo is at $url" -ForegroundColor Green
+    if ($Live) { Write-Host "Live: photos you drop are sent to $($reader.sign_reader.name) to read their signs." -ForegroundColor Yellow }
     if (-not $NoBrowser) { Start-Process $url }
     $null = Read-Host 'Press Enter here to stop the demo'
 } catch {
