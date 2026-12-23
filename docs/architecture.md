@@ -500,11 +500,14 @@ that little, not what it does when every sign is read.
 - **Got an answer: 2 of 359 (1%)**, both partial, both the right province: one in Islamabad by LOOK and
   MAP, one in Punjab by TEXT and MAP. LOCKED 0, PARTIAL 2, UNKNOWN 307, REFUSED 50. Both are among the 42
   photos with a reading (2 of 42, 5%).
-- **The best guess is below the baseline over all photos**, because 248 photos have none (50 refused, 198
-  without evidence) and count as misses. Of the 111 with a best guess, 78 are right (70%). Averaged over
+- **The best guess is below the baseline over all photos**, because 249 photos have none (50 refused, 199
+  without evidence) and count as misses. Of the 110 with a best guess, 78 are right (71%). Averaged over
   provinces it is above the baseline.
 - **50 refusals (14%) is a lot for public photos:** 21 by the privacy check, 29 by the
   `scene is private_house` rule. They were not checked by eye.
+- **Signs now match whole words only.** An Urdu place name also matched inside a longer word: the village
+  کیل (Kel) inside the name شکیل, and للہ (Lilla) inside اللہ. English names already matched whole words
+  only. One of the 42 read photos was affected; it was scored again and lost a wrong best guess.
 - **Checking signs against the map was slow:** it asked the place tree for the district of every map
   feature. It now asks once per city, with the same results.
 
