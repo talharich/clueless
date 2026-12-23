@@ -191,10 +191,10 @@
   /* Specimen photos to try with one click, as small sepia prints. Hidden while none are configured. */
   .specimens { margin-top: 14px; }
   .specimens-label { margin: 0 0 6px; font: 14px/1 var(--mono); letter-spacing: .05em; color: var(--faint); }
-  .specimen-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .specimen-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(40px, 1fr)); gap: 5px; max-width: 100%; }
   .specimen { display: block; padding: 3px; border: 1px solid var(--rule-2); background: rgba(255, 248, 228, .35); transition: transform .12s; }
   .specimen.on { border-color: var(--red); box-shadow: 0 0 0 1px var(--red); }
-  .specimen img { display: block; width: 50px; height: 38px; object-fit: cover; filter: sepia(.7) contrast(.95); }
+  .specimen img { display: block; width: 100%; height: 36px; object-fit: cover; filter: sepia(.7) contrast(.95); }
   .specimen:hover img, .specimen.on img { filter: none; }
   .specimens-label span { font-style: italic; letter-spacing: 0; }
   .specimens-note { margin: 5px 0 0; font-size: 12.5px; line-height: 1.35; color: var(--faint); }
@@ -502,11 +502,12 @@
     h1 { font-size: 46px; } .tb-mark { width: 60px; height: 60px; } .tb-lede { font-size: 15px; }
     .card { padding: 14px 22px 14px; }
     .panel-label { margin-bottom: 10px; }
-    #drop { min-height: 140px; padding: 16px; }
+    #drop { min-height: 120px; padding: 14px; }
     #drop.has-photo #preview { max-height: 240px; }
     #go { margin-top: 12px; }
+    .specimens { margin-top: 10px; } .specimens-note { display: none; } /* the label keeps it as a tooltip */
     .hint { margin-top: 10px; font-size: 12px; }
-    .consensus { grid-template-columns: 108px 1fr; margin-top: 10px; padding-top: 10px; }
+    .consensus { grid-template-columns: 92px 1fr; margin-top: 10px; padding-top: 10px; }
     #idle .idle-lede { display: none; }
     .instrument { margin-top: 4px; }
     .reader { padding: 6px 0; } .reader-desc { font-size: 15.5px; line-height: 1.35; }
@@ -600,7 +601,7 @@
     </div>
     <p id="caption" class="caption" hidden><span class="plate"><b id="cap-plate">Plate I</b> &middot; <span id="cap-name"></span><span id="cap-dims"></span></span><span id="cap-size"></span><button id="clear" class="textbtn" type="button">Remove</button></p>
     <button id="go" disabled>Where was this taken?</button>
-    <div id="specimens" class="specimens" hidden><p class="specimens-label">Or try an example <span id="ex-label"></span></p><div id="specimen-row" class="specimen-row"></div>
+    <div id="specimens" class="specimens" hidden><p class="specimens-label" title="Picked by hand to show different behaviours. They say nothing about how often Clueless is right.">Or try an example <span id="ex-label"></span></p><div id="specimen-row" class="specimen-row"></div>
       <p class="specimens-note">Picked by hand to show different behaviours. They say nothing about how often Clueless is right.</p></div>
     <div id="error" role="alert"></div>
     <p class="hint">Takes up to a minute: the sign reader and the scene model run on the model server. <kbd>Ctrl</kbd>&thinsp;+&thinsp;<kbd>Enter</kbd> starts it from the keyboard. Hover over the photo to read small signs through the loupe.</p>
