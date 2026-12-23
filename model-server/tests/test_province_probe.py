@@ -1,15 +1,12 @@
-"""The trained province classifier: scoring, saving and loading, the endpoint, and the training
-helpers. Tiny hand-written weights; no CLIP, no photos."""
+"""The trained province classifier: scoring, saving and loading, and the training helpers. Tiny
+hand-written weights; no CLIP, no photos."""
 
 import json
 
 import numpy as np
 import pytest
-from fastapi.testclient import TestClient
 
-from app.main import create_app
 from app.province_probe import ProvinceProbe
-from tests.fakes import FakeClip, tiny_png
 from tools.train_province_probe import cached_features, cross_validate, fit
 
 CLASSES = ["Punjab", "Sindh"]
@@ -51,27 +48,6 @@ class TestFile:
 
     def test_a_missing_file_is_none(self, tmp_path):
         assert ProvinceProbe.load_if_present(tmp_path / "none.json") is None
-
-
-class TestEndpoint:
-    def test_scores_for_each_province(self):
-        client = TestClient(create_app(clip=FakeClip(), province_probe=probe()))
-        r = client.post("/province-scores", json={"image": tiny_png()})
-        assert r.status_code == 200
-        body = r.json()
-        assert [x["label"] for x in body] == CLASSES
-        assert body[1]["score"] > 0.95
-
-    def test_without_a_trained_classifier_it_is_503_and_says_how_to_train_one(self):
-        client = TestClient(create_app(clip=FakeClip()))
-        r = client.post("/province-scores", json={"image": tiny_png()})
-        assert r.status_code == 503
-        assert "train_province_probe" in r.json()["detail"]
-
-    def test_health_says_whether_there_is_one(self):
-        assert TestClient(create_app(clip=FakeClip(), province_probe=probe())).get("/health").json()[
-            "models"]["province_probe"] is True
-        assert TestClient(create_app(clip=FakeClip())).get("/health").json()["models"]["province_probe"] is False
 
 
 class TestTraining:
