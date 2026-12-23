@@ -434,6 +434,11 @@
   .clue q { quotes: "\201C" "\201D"; }
   .clue .to { margin: 0 8px; color: var(--faint); font-family: var(--sans); }
   .clue .place { font-style: italic; }
+  /* The best guess is set in pencil grey and dashed, so it never reads as an answer. */
+  .guess-note { margin: 0 0 8px; font-style: italic; color: var(--ink-2); }
+  .guess { display: grid; grid-template-columns: 110px 1fr; gap: 6px 14px; margin: 0; padding: 10px 14px; border: 1px dashed var(--rule-2); }
+  .guess dt { font: 15px/1.5 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+  .guess dd { margin: 0; font: 18px/1.4 var(--serif); color: #4f4a40; }
   .notes { list-style: none; margin: 0; padding: 0; max-width: 64ch; }
   .notes li { position: relative; margin: 0 0 6px; padding-left: 22px; font: 400 18px/1.4 var(--serif); }
   .notes li::before { content: "\2014"; position: absolute; left: 0; color: var(--red); }
@@ -752,6 +757,9 @@
       <div id="map"></div>
       <figcaption class="coords"><span id="coords"></span><a id="maplink" target="_blank" rel="noopener">Open on OpenStreetMap &#8599;</a></figcaption>
     </figure>
+    <div id="guessBox"><h2>Best guess, not confirmed</h2>
+      <p class="guess-note">The vote did not agree on a place; these are only the most likely places from the evidence.</p>
+      <dl id="guess" class="guess"></dl></div>
     <div id="notesBox"><h2>Why this answer</h2><ul id="notes" class="notes"></ul></div>
     <div class="evidence">
     <h2>Clues</h2>
@@ -1069,6 +1077,21 @@
       tr.append(td, gauge); clues.append(tr);
     }
 
+    // The best guess, only sent when the vote did not lock, labelled not confirmed.
+    const g = d.bestGuess, guess = $("guess");
+    $("guessBox").style.display = g ? "block" : "none";
+    guess.replaceChildren();
+    if (g) {
+      const row = (label, places, none) => {
+        guess.append(el("dt", label));
+        const dd = el("dd");
+        if (!places.length) dd.append(el("span", none, "muted"));
+        places.forEach((p, i) => { if (i) dd.append(", "); dd.append(p.place, " "); dd.append(el("small", pct(p.share), "muted")); });
+        guess.append(dd);
+      };
+      row("Provinces", g.provinces || [], "none");
+      row("Districts", g.districts || [], "none (no evidence at district level)");
+    }
     list("notes", "notesBox", d.notes || []);
     list("fired", "firedBox", d.fired);
     // Pick out the rule language (Rules.g4): its joining words in red, its actions in bold ink.
