@@ -87,6 +87,10 @@ def features(which):
     torch.set_grad_enabled(False)
     todo = photos()
     if which == "geoclip":
+        # geoclip compiles three small functions with torch.jit, which newer torch no longer has; the plain
+        # functions compute the same
+        if not hasattr(torch.jit, "script"):
+            torch.jit.script = lambda function: function
         from geoclip import GeoCLIP
 
         model = GeoCLIP(clip_path=str(CLIP)).eval()
