@@ -320,6 +320,15 @@ on training photos only; the test photos were not looked at.
   By province: Punjab 154 of 170, Khyber Pakhtunkhwa 8 of 48, Gilgit-Baltistan 5 of 20, Sindh 0 of
   54, Islamabad 0 of 18, Balochistan 0 of 16, Azad Kashmir 0 of 2. This replaces the
   cross-validation figures above (172 of 316), which used an earlier grouping.
+- **Photos we collect ourselves** come in through `tools/import_photos.py` (volunteers get
+  `docs/collecting-photos.md`). A photo's place is known to `gps`, `area` or `district` precision
+  (`GroundTruth.Precision`); only gps photos have coordinates and count for distances. Collected
+  photos go to test unless their folder is marked as development. The first folder, `dev1`, is
+  development: of its 45 photos, 38 had a settled place; 7 of those were rejected (6 by the
+  ground-level check, 1 by the privacy gate), 3 were over the cap of 10 per person, and 28 were
+  imported (Islamabad 12, Azad Kashmir 8, Punjab 4, Khyber Pakhtunkhwa 2, Gilgit-Baltistan 2).
+  With them in, the province classifier is right on 167 of 356 (47%, 95% range 35% to 59%, average
+  over provinces 20%); the most common province gets 174 (49%, average 14%).
 - **One sign is one vote.** TEXT reads the signs and MAP looks the same signs up on the map, so a
   single "Multan Sweets" board could lock Multan on its own. Every clue now records the sign text
   it came from (`Clue.sourceText`, required for map matches; the Latin and original text of one
