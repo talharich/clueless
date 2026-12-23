@@ -1,18 +1,19 @@
 """Trains the province classifier that /province-scores uses, from the photos fetched by
 tools/fetch_photos.py (at the repo root).
 
-- Fitted on the "train" photos and scored on the "validation" photos; the test photos are never
-  looked at. The splits keep uploaders, capture sequences and sample points apart (see
-  tools/photo_split.py), so the score is on photos from uploaders the classifier never saw.
-- The validation photos are also written to data/photos/validation/ for tuning the whole system
-  (clueless evaluate --photos data/photos/validation --split all).
+- Scored by cross-validation over all the non-test ("train") photos: each fold is scored by a
+  classifier fitted on the other folds, and the folds keep uploaders, capture sequences and sample
+  points together (tools/photo_split.py), so every photo is scored by a classifier that never saw
+  its uploader, drive or street. The test photos are never looked at.
+- The classifier that is saved is then fitted on all the non-test photos.
 - Features are the CLIP image features the server computes (the same CLIP_MODEL), each scaled to
   length 1. The classifier is a softmax regression with L2 penalty LAMBDA, fitted by plain gradient
-  descent; LAMBDA was chosen by leave-one-sample-point-out on the training photos.
+  descent.
 
-Writes data/models/province-probe.json (ignored by git) and prints, on the validation photos:
-right out of total, the average over provinces of each province's share right, how often it is
-right when at least SURE sure, and the same for always guessing the most common train province. Run from model-server/:
+Writes data/models/province-probe.json (ignored by git) and prints right / total, the average over
+provinces, 95% ranges from resampling uploaders, and the baseline of always guessing the most
+common province of the other folds (see tools/scoring.py), for all photos and for the photos where
+it is at least SURE sure. Run from model-server/:
     .venv\\Scripts\\python -m tools.train_province_probe
 """
 
@@ -20,43 +21,23 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
+import json
 import sys
-from collections import Counter
 from pathlib import Path
 
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent.parent
+sys.path.append(str(ROOT / "tools"))   # photo_split and scoring, shared with the photo tools
+import photo_split  # noqa: E402
+import scoring  # noqa: E402
+
+FEATURE_CACHE = ROOT / "data" / "cache" / "clip-features"
 LAMBDA = 1e-3
 STEPS = 300
 LEARNING_RATE = 2.0
 SURE = 0.7
-
-
-def split_rows(photos: list[dict]) -> tuple[list[dict], list[dict]]:
-    """(the photos to fit on, the photos to score on): the train and validation splits, in order.
-    Test photos are in neither."""
-    return [r for r in photos if r["split"] == "train"], [r for r in photos if r["split"] == "validation"]
-
-
-def score_report(truth: list[str], guess: list[str], confidence: list[float], train_labels: list[str]) -> dict:
-    """How the guesses did against the true provinces, and the baseline of always guessing the most
-    common province among train_labels. per_province_average is the mean, over the provinces in
-    truth, of the share of that province's photos guessed right."""
-    def per_province(guesses):
-        by = {}
-        for t, g in zip(truth, guesses):
-            right, n = by.get(t, (0, 0))
-            by[t] = (right + (t == g), n + 1)
-        return sum(r / n for r, n in by.values()) / len(by) if by else 0.0
-
-    base = Counter(train_labels).most_common(1)[0][0]
-    sure = [c >= SURE for c in confidence]
-    return {"right": sum(t == g for t, g in zip(truth, guess)), "total": len(truth),
-            "per_province_average": per_province(guess),
-            "sure_right": sum(s and t == g for s, t, g in zip(sure, truth, guess)), "sure_total": sum(sure),
-            "baseline_province": base, "baseline_right": sum(t == base for t in truth),
-            "baseline_per_province_average": per_province([base] * len(truth))}
 
 
 def fit(X: np.ndarray, y: np.ndarray, n_classes: int, lam: float = LAMBDA, steps: int = STEPS,
@@ -76,24 +57,56 @@ def fit(X: np.ndarray, y: np.ndarray, n_classes: int, lam: float = LAMBDA, steps
     return W, b
 
 
+def cross_validate(X: np.ndarray, provinces: list[str], folds: list[int]) -> list[tuple[str, float, str]]:
+    """For every photo (a row of X), what a classifier fitted only on the other folds says: (its
+    province, how sure it is from 0 to 1, the most common province of those other folds).
+    Raises ValueError if there are fewer than two folds."""
+    if len(set(folds)) < 2:
+        raise ValueError("cross-validation needs photos in at least two folds")
+    fold, out = np.array(folds), [None] * len(provinces)
+    for f in sorted(set(folds)):
+        rest = [p for p, g in zip(provinces, folds) if g != f]
+        classes = sorted(set(rest))
+        W, b = fit(X[fold != f], np.array([classes.index(p) for p in rest]), len(classes))
+        common = max(classes, key=rest.count)
+        for i in np.flatnonzero(fold == f):
+            z = X[i] @ W + b
+            p = np.exp(z - z.max())
+            p /= p.sum()
+            out[i] = (classes[int(p.argmax())], float(p.max()), common)
+    return out
+
+
 def _rows(path: Path) -> list[dict]:
     with open(path, encoding="utf-8", newline="") as f:
         return list(csv.DictReader(f))
 
 
-def _write(path: Path, rows: list[dict]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", encoding="utf-8", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0].keys()), lineterminator="\n")
-        w.writeheader()
-        w.writerows(rows)
+def cached_features(image: Path, cache: Path, model: str, compute) -> list[float]:
+    """compute(image), remembered in cache/<model>/<SHA-256 of the image bytes>.json, so the slow CLIP
+    pass runs once per image and model. The image itself is not stored."""
+    file = Path(cache) / model.replace("/", "--") / (hashlib.sha256(Path(image).read_bytes()).hexdigest() + ".json")
+    if file.is_file():
+        return json.loads(file.read_text(encoding="utf-8"))
+    features = [float(x) for x in compute(image)]
+    file.parent.mkdir(parents=True, exist_ok=True)
+    part = file.with_suffix(".part")
+    part.write_text(json.dumps(features), encoding="utf-8")
+    part.replace(file)
+    return features
+
+
+def report(name: str, rows: list[tuple[str, str, tuple[str, float, str]]]) -> list[str]:
+    """tools/scoring.py's lines for (true province, uploader, cross_validate's answer) rows."""
+    return scoring.lines(name, scoring.score([scoring.Item(t, u, g[0] == t, g[2] == t) for t, u, g in rows]))
 
 
 def main(argv=None) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
-    parser = argparse.ArgumentParser(description="Train the province classifier on the train photos.")
+    parser = argparse.ArgumentParser(description="Cross-validate and train the province classifier.")
     parser.add_argument("--photos", type=Path, default=ROOT / "data" / "photos")
     parser.add_argument("--out", type=Path, default=None, help="default: PROVINCE_PROBE_FILE")
+    parser.add_argument("--no-save", action="store_true", help="only cross-validate; leave the saved classifier alone")
     args = parser.parse_args(argv)
 
     from PIL import Image
@@ -103,47 +116,47 @@ def main(argv=None) -> int:
     from app.province_probe import ProvinceProbe
 
     settings = load_settings()
-    out = args.out or settings.province_probe_file
     photos = _rows(args.photos / "photos.csv")
-    truth = {r["id"]: r for r in _rows(args.photos / "ground-truth.csv")}
-    fit_rows, val_rows = split_rows(photos)
-    print(f"fitting on {len(fit_rows)} train photos; scoring on {len(val_rows)} validation photos")
+    truth = _rows(args.photos / "ground-truth.csv")
+    province = {t["id"]: t["province"] for t in truth}
+    fold_of = photo_split.folds(photos, truth)
+    rows = [r for r in photos if r["id"] in fold_of]
+    provinces = [province[r["id"]] for r in rows]
+    uploaders = [photo_split.uploader_key(r["author"]) or r["id"] for r in rows]
+    print(f"{len(rows)} non-test photos from {len(set(uploaders))} uploaders in {photo_split.FOLDS} folds of "
+          + ", ".join(str(list(fold_of.values()).count(f)) for f in range(photo_split.FOLDS)))
 
-    clip = ClipScorer(settings.clip_model)
+    clip = None
 
-    def features(rows):
-        out_ = []
-        for i, r in enumerate(rows):
-            with Image.open(args.photos / r["file"]) as img:
-                out_.append(clip.image_features(img.convert("RGB")))
-            if i % 50 == 49:
-                print(f"  features {i + 1}/{len(rows)}", flush=True)
-        return np.array(out_)
+    def compute(image):
+        nonlocal clip
+        clip = clip or ClipScorer(settings.clip_model)   # loaded only if a photo is not cached yet
+        with Image.open(image) as img:
+            return clip.image_features(img.convert("RGB"))
 
-    classes = sorted({truth[r["id"]]["province"] for r in fit_rows})
-    X_fit = features(fit_rows)
-    y_fit = np.array([classes.index(truth[r["id"]]["province"]) for r in fit_rows])
-    W, b = fit(X_fit, y_fit, len(classes))
-    probe = ProvinceProbe(classes, W.tolist(), b.tolist(), settings.clip_model,
-                          {"trained_on": len(fit_rows), "lambda": LAMBDA,
-                           "split": "train photos; scored on validation photos from other uploaders"})
-    probe.save(out)
-    print(f"wrote {out}")
+    features = []
+    for i, r in enumerate(rows):
+        features.append(cached_features(args.photos / r["file"], FEATURE_CACHE, settings.clip_model, compute))
+        if i % 50 == 49:
+            print(f"  features {i + 1}/{len(rows)}", flush=True)
+    X = np.array(features)
 
-    if val_rows:
-        X_val = features(val_rows)
-        y_val = [truth[r["id"]]["province"] for r in val_rows]
-        best = [max(probe.scores(list(x)), key=lambda s: s[1]) for x in X_val]
-        r = score_report(y_val, [b[0] for b in best], [b[1] for b in best],
-                         [truth[row["id"]]["province"] for row in fit_rows])
-        print(f"validation: right {r['right']} of {r['total']}; average over provinces "
-              f"{r['per_province_average']:.0%}; when at least {SURE:.0%} sure: {r['sure_right']} of {r['sure_total']}")
-        print(f"always guessing {r['baseline_province']}: right {r['baseline_right']} of {r['total']}; "
-              f"average over provinces {r['baseline_per_province_average']:.0%}")
-        _write(args.photos / "validation" / "photos.csv",
-               [{**r, "file": str((args.photos / r["file"]).resolve()).replace("\\", "/")} for r in val_rows])
-        _write(args.photos / "validation" / "ground-truth.csv", [truth[r["id"]] for r in val_rows])
-        print(f"validation set written to {args.photos / 'validation'}")
+    answers = list(zip(provinces, uploaders, cross_validate(X, provinces, [fold_of[r["id"]] for r in rows])))
+    for line in (report("province, all photos", answers)
+                 + report(f"province, when at least {SURE:.0%} sure", [a for a in answers if a[2][1] >= SURE])):
+        print(line)
+    for name in sorted(set(provinces)):
+        mine = [a for a in answers if a[0] == name]
+        print(f"  {name}: {sum(a[2][0] == name for a in mine)} of {len(mine)}")
+
+    if not args.no_save:
+        classes = sorted(set(provinces))
+        W, b = fit(X, np.array([classes.index(p) for p in provinces]), len(classes))
+        out = args.out or settings.province_probe_file
+        ProvinceProbe(classes, W.tolist(), b.tolist(), settings.clip_model,
+                      {"trained_on": len(rows), "lambda": LAMBDA,
+                       "split": "all non-test photos; scored by cross-validation grouped by uploader"}).save(out)
+        print(f"wrote {out}")
     return 0
 
 

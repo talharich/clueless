@@ -202,8 +202,8 @@ class TestUploaderSplit:
     def test_the_split_comes_from_the_uploader(self, tmp_path):
         self.setup(tmp_path)
         rows = self.run(tmp_path, [self.img("1", "S1", "ann"), self.img("2", "S2", "ann")],
-                        lambda key: "validation")
-        assert [r["split"] for r in rows] == ["validation", "validation"]
+                        lambda key: "test")
+        assert [r["split"] for r in rows] == ["test", "test"]
 
     def test_at_most_cap_photos_per_uploader(self, tmp_path):
         self.setup(tmp_path)

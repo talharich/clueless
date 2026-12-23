@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from app.main import create_app
 from app.province_probe import ProvinceProbe
 from tests.fakes import FakeClip, tiny_png
-from tools.train_province_probe import fit, score_report, split_rows
+from tools.train_province_probe import cached_features, cross_validate, fit
 
 CLASSES = ["Punjab", "Sindh"]
 # feature [1, 0, 0] points to Sindh, [0, 1, 0] to Punjab
@@ -75,24 +75,38 @@ class TestEndpoint:
 
 
 class TestTraining:
-    def test_fit_on_train_score_on_validation_never_test(self):
-        rows = [{"id": "a", "split": "train"}, {"id": "b", "split": "validation"}, {"id": "c", "split": "test"},
-                {"id": "d", "split": "train"}]
-        fit_rows, val_rows = split_rows(rows)
-        assert [r["id"] for r in fit_rows] == ["a", "d"]
-        assert [r["id"] for r in val_rows] == ["b"]
+    def test_every_photo_is_scored_by_a_classifier_that_never_saw_its_fold(self):
+        # feature i is hot only for photo i, so a classifier that saw photo i could tell its province;
+        # with every photo in its own fold it can only fall back to the others' most common one
+        X = np.eye(5)
+        provinces = ["Punjab", "Punjab", "Punjab", "Punjab", "Sindh"]
+        guesses = cross_validate(X, provinces, [0, 1, 2, 3, 4])
+        assert [g[0] for g in guesses] == ["Punjab"] * 5
+        assert all(0 < g[1] <= 1 for g in guesses)
 
-    def test_score_report_counts_overall_per_province_and_sure(self):
-        truth = ["Punjab", "Punjab", "Punjab", "Sindh"]
-        guess = ["Punjab", "Punjab", "Sindh", "Sindh"]
-        sure = [0.9, 0.5, 0.8, 0.7]
-        r = score_report(truth, guess, sure, train_labels=["Punjab", "Punjab", "Sindh"])
-        assert (r["right"], r["total"]) == (3, 4)
-        assert r["per_province_average"] == pytest.approx((2 / 3 + 1) / 2)
-        assert (r["sure_right"], r["sure_total"]) == (2, 3)          # 0.7 counts as sure, 0.5 does not
-        assert r["baseline_province"] == "Punjab"
-        assert r["baseline_right"] == 3
-        assert r["baseline_per_province_average"] == pytest.approx(0.5)
+    def test_the_baseline_is_the_most_common_province_of_the_other_folds(self):
+        guesses = cross_validate(np.eye(5), ["Punjab", "Punjab", "Sindh", "Sindh", "Sindh"], [0, 0, 1, 1, 1])
+        assert [g[2] for g in guesses] == ["Sindh", "Sindh", "Punjab", "Punjab", "Punjab"]
+
+    def test_features_are_computed_once_per_image_and_model(self, tmp_path):
+        (tmp_path / "a.jpg").write_bytes(b"one")
+        (tmp_path / "copy.jpg").write_bytes(b"one")
+        (tmp_path / "b.jpg").write_bytes(b"two")
+        asked = []
+
+        def compute(path):
+            asked.append(path.name)
+            return [0.25, float(len(asked))]
+
+        first = cached_features(tmp_path / "a.jpg", tmp_path / "cache", "model/x", compute)
+        assert cached_features(tmp_path / "copy.jpg", tmp_path / "cache", "model/x", compute) == first == [0.25, 1.0]
+        cached_features(tmp_path / "b.jpg", tmp_path / "cache", "model/x", compute)
+        cached_features(tmp_path / "a.jpg", tmp_path / "cache", "model/y", compute)
+        assert asked == ["a.jpg", "b.jpg", "a.jpg"]
+
+    def test_one_fold_is_an_error(self):
+        with pytest.raises(ValueError):
+            cross_validate(np.eye(2), ["Punjab", "Sindh"], [0, 0])
 
     def test_fit_learns_separable_classes(self):
         X = np.array([[1, 0, 0], [0.9, 0.1, 0], [0, 1, 0], [0.1, 0.9, 0]], dtype=float)
