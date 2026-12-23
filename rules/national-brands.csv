@@ -1,0 +1,58 @@
+# Brands found all over Pakistan, reviewed by hand. A sign that names one says nothing about
+# where the photo was taken, so map matching (go-fetch and the nationwide lookup) skips it.
+# Without this list, a brand that happens to be mapped in only one city in OpenStreetMap
+# ("Jazz" is) looks like a rare, telling name. Rules may still use these names on purpose.
+name,why
+Jazz,mobile network and its franchises
+JazzCash,mobile wallet
+Zong,mobile network
+Telenor,mobile network
+Ufone,mobile network
+Onic,mobile network
+easypaisa,mobile wallet
+HBL,bank with branches nationwide
+UBL,bank with branches nationwide
+MCB,bank with branches nationwide
+Meezan Bank,bank with branches nationwide
+Allied Bank,bank with branches nationwide
+Bank Alfalah,bank with branches nationwide
+National Bank,bank with branches nationwide
+Askari Bank,bank with branches nationwide
+Faysal Bank,bank with branches nationwide
+Habib Metro,bank with branches nationwide
+Bank Al Habib,bank with branches nationwide
+JS Bank,bank with branches nationwide
+Standard Chartered,bank with branches nationwide
+BankIslami,bank with branches nationwide
+PSO,fuel stations nationwide
+Shell,fuel stations nationwide
+Total,fuel stations nationwide
+Attock Petroleum,fuel stations nationwide
+Byco,fuel stations nationwide
+Hascol,fuel stations nationwide
+KFC,restaurant chain
+McDonald's,restaurant chain
+Pizza Hut,restaurant chain
+Domino's,restaurant chain
+Subway,restaurant chain
+Hardee's,restaurant chain
+OPPO,phone brand advertised everywhere
+vivo,phone brand advertised everywhere
+Samsung,phone brand advertised everywhere
+Infinix,phone brand advertised everywhere
+Tecno,phone brand advertised everywhere
+Realme,phone brand advertised everywhere
+Xiaomi,phone brand advertised everywhere
+Huawei,phone brand advertised everywhere
+Pepsi,drink advertised everywhere
+Coca-Cola,drink advertised everywhere
+Atlas,brand used nationwide (Atlas Honda and others)
+Honda,car and motorcycle brand
+Suzuki,car and motorcycle brand
+Toyota,car brand
+Yamaha,motorcycle brand
+Bata,shoe chain
+Servis,shoe chain
+TCS,courier nationwide
+Leopards,courier nationwide
+Daraz,online shop advertised everywhere

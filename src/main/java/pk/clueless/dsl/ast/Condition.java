@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
  */
 public sealed interface Condition {
 
-    /** A sign in the photo shows this exact text, e.g. "LESCO". */
+    /** A sign in the photo shows this exact text as whole words, e.g. "LESCO". */
     record SignShows(String text) implements Condition {
         public SignShows {
             text = requireText(text, "text");

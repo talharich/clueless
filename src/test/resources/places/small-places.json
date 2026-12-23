@@ -1,0 +1,16 @@
+[
+{"name": "Pakistan", "level": "COUNTRY", "parent": null, "lat": 30.0, "lon": 70.0, "aliases": ["پاکستان"]},
+{"name": "Punjab", "level": "PROVINCE", "parent": "Pakistan", "lat": 31.0, "lon": 72.5, "aliases": ["پنجاب"]},
+{"name": "Sindh", "level": "PROVINCE", "parent": "Pakistan", "lat": 26.0, "lon": 68.5, "aliases": []},
+{"name": "Islamabad Capital Territory", "level": "PROVINCE", "parent": "Pakistan", "lat": 33.7, "lon": 73.1, "aliases": []},
+{"name": "Lahore", "level": "CITY", "parent": "Punjab", "lat": 31.52, "lon": 74.36, "aliases": ["لاہور", "Lahore District"]},
+{"name": "Rawalpindi", "level": "CITY", "parent": "Punjab", "lat": 33.6, "lon": 73.05, "aliases": ["Pindi"]},
+{"name": "Karachi", "level": "CITY", "parent": "Sindh", "lat": 24.86, "lon": 67.01, "aliases": []},
+{"name": "Islamabad", "level": "CITY", "parent": "Islamabad Capital Territory", "lat": 33.69, "lon": 73.05, "aliases": []},
+{"name": "Gulberg", "level": "AREA", "parent": "Lahore", "lat": 31.51, "lon": 74.34, "aliases": ["گلبرگ"]},
+{"name": "DHA", "level": "AREA", "parent": "Lahore", "lat": 31.47, "lon": 74.41, "aliases": ["Defence"]},
+{"name": "Saddar, Lahore", "level": "AREA", "parent": "Lahore", "lat": 31.55, "lon": 74.36, "aliases": ["Saddar"]},
+{"name": "Pindi Gate", "level": "AREA", "parent": "Lahore", "lat": 31.59, "lon": 74.32, "aliases": ["Pindi"]},
+{"name": "Saddar, Rawalpindi", "level": "AREA", "parent": "Rawalpindi", "lat": 33.59, "lon": 73.05, "aliases": ["Saddar"]},
+{"name": "Clifton", "level": "AREA", "parent": "Karachi", "lat": 24.81, "lon": 67.03, "aliases": []}
+]

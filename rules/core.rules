@@ -7,7 +7,9 @@
 when landmark is "Faisal Mosque" then boost city Islamabad by 0.95
 
 # Sector names like G-9, F-7, I-8 are only used in Islamabad.
-when sign matches pattern "[A-I]-[0-9]+" then boost city Islamabad by 0.9
+# No letter just before ("UC-46" is a union council, not sector C-46) and one or two digits
+# ("B-123" is a house number).
+when sign matches pattern "(?<![a-z])[a-i]-[0-9]{1,2}(?![0-9])" then boost city Islamabad by 0.9
 
 # The Orange Line metro train only runs in Lahore.
 when scene shows "Orange Line train" then boost city Lahore by 0.95
@@ -24,14 +26,10 @@ when agreeing evidence < 2 at city then stop at province
 # Map data older than 3 years may be out of date.
 when match age > 3 years then lower match by 0.5
 
-# LESCO supplies electricity only in the Lahore region.
-when sign shows "LESCO" then boost city Lahore by 0.9
 
 # CDA is Islamabad's Capital Development Authority.
 when sign shows "CDA" then boost city Islamabad by 0.8
 
-# 042 is Lahore's landline code.
-when sign has code "042" then boost city Lahore by 0.8
 
 # Sindh Police operates only in Sindh.
 when sign shows "Sindh Police" then boost province Sindh by 0.7

@@ -1,0 +1,20 @@
+# Place names that build_place_rules.py must not turn into rules, reviewed by hand: the word on a
+# sign usually means something else, so it would point to the wrong place.
+name,why
+Tank,"also an everyday word (""water tank"")"
+Khyber,"used in business names all over Pakistan (Khyber Shinwari, Bank of Khyber)"
+Baloch,"a people's name, used in shop and hotel names everywhere"
+Ghazi,"a common first name and word in shop names"
+Zaidi,a common surname
+Rustam,a common first name and shop name
+Jatoi,a common surname
+Wagan,a common surname
+Rawat,a common surname
+Chung,"a common surname, for example on Chinese company signs"
+Kalam,"an everyday word (""pen"", ""speech"") in school and shop names"
+Nagar,"an everyday word (""town"") in many neighbourhood names, such as Iqbal Nagar"
+Sadar,a neighbourhood name (Saddar) in many cities
+Doaba,a region name used across Punjab
+Puran,an everyday word and first name
+Mirpur,"part of other places' names: Mirpur Khas, Mirpur Mathelo, Mirpur Sakro"
+Alipur,"a name many towns share (Alipur, Alipur Chatha)"

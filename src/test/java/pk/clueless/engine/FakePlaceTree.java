@@ -42,6 +42,28 @@ final class FakePlaceTree implements PlaceTree {
         add("Gulberg", "Lahore", Level.AREA);
     }
 
+    /**
+     * A made-up tree for search limits only: {@code width} provinces P1, P2, ..., each with
+     * {@code width} cities P1C1, ..., each with {@code width} areas P1C1A1, ...
+     */
+    static FakePlaceTree wide(int width) {
+        return new FakePlaceTree(width);
+    }
+
+    private FakePlaceTree(int width) {
+        for (int p = 1; p <= width; p++) {
+            String province = "P" + p;
+            add(province, ROOT, Level.PROVINCE);
+            for (int c = 1; c <= width; c++) {
+                String city = province + "C" + c;
+                add(city, province, Level.CITY);
+                for (int a = 1; a <= width; a++) {
+                    add(city + "A" + a, city, Level.AREA);
+                }
+            }
+        }
+    }
+
     private void add(String place, String parentPlace, Level level) {
         parent.put(place, parentPlace);
         levelOf.put(place, level);

@@ -24,6 +24,8 @@ import pk.clueless.dsl.ast.Rule;
 import pk.clueless.dto.Clue;
 import pk.clueless.dto.ClueKind;
 import pk.clueless.dto.EvidenceType;
+import pk.clueless.geo.ScoredGuessMap;
+import pk.clueless.geo.ScoredPlace;
 
 /**
  * Tests for the rule engine, grouped by input partition.
@@ -35,6 +37,10 @@ import pk.clueless.dto.EvidenceType;
  *   | boost and restrict rules (province/city and route) | stop rules (none, one, several)
  *   | lower rules (by match age, every match, disagreeing clues, several at once)
  *   | unknown places | input lists unchanged | fired-rule explanations | the real core.rules file
+ *   | the real place-names.rules file (a place name on a sign, the same name as a plate city)
+ *   | support trail: clue boosts and rule boosts, with no, one and several source signs
+ *   | fired-rule texts: boost, restrict and stop rules on signs; a sign with and without a source
+ *     text; a rule about the clues as a whole
  */
 class RuleEngineTest {
 
@@ -66,6 +72,12 @@ class RuleEngineTest {
         return clue(EvidenceType.TEXT, ClueKind.SIGN_TEXT, text, 0.9);
     }
 
+    /** A TEXT clue at 0.9 read from the sign {@code from}. */
+    private static Clue fromSign(ClueKind kind, String value, String from) {
+        return new Clue(EvidenceType.TEXT, kind, value, Optional.empty(), Optional.empty(), 0.9,
+                OptionalDouble.empty(), Optional.of(from));
+    }
+
     private static Clue placeClue(EvidenceType type, String place, Level level, double strength) {
         return new Clue(type, ClueKind.PLACE_GUESS, place, Optional.of(place), Optional.of(level),
                 strength, OptionalDouble.empty());
@@ -73,7 +85,7 @@ class RuleEngineTest {
 
     private static Clue mapMatch(String place, double strength, OptionalDouble age) {
         return new Clue(EvidenceType.MAP, ClueKind.MAP_MATCH, "match in " + place, Optional.of(place),
-                Optional.of(Level.CITY), strength, age);
+                Optional.of(Level.CITY), strength, age, Optional.of("sign in " + place));
     }
 
     private EngineOutcome run(String ruleText, List<Clue> clues) {
@@ -227,6 +239,32 @@ class RuleEngineTest {
         @Test
         void textInsideLongerSignMatches() {
             assertTrue(fires("sign shows \"LESCO\"", sign("LESCO Gulberg Division Office")));
+        }
+
+        @Test
+        void wholeWordMatchesAtTheStartMiddleAndEnd() {
+            assertTrue(fires("sign shows \"لیہ\"", sign("لیہ سیشن ہاؤس")));
+            assertTrue(fires("sign shows \"لیہ\"", sign("ضلع لیہ پنجاب")));
+            assertTrue(fires("sign shows \"لیہ\"", sign("سیشن ہاؤس لیہ")));
+            assertTrue(fires("sign shows \"M-2\"", sign("(M-2)")));
+        }
+
+        @Test
+        void textInsideAWordDoesNotMatch() {
+            assertFalse(fires("sign shows \"کیل\"", sign("ملک شکیل اعوان"))); // Kel in Shakeel
+            assertFalse(fires("sign shows \"للہ\"", sign("اللہ تبارک")));      // Lilla in Allah
+            assertFalse(fires("sign shows \"CDA\"", sign("ACDA")));
+            assertFalse(fires("sign shows \"M-2\"", sign("M-25")));
+        }
+
+        @Test
+        void aLaterWholeWordStillMatches() {
+            assertTrue(fires("sign shows \"کیل\"", sign("شکیل ہوٹل کیل")));
+        }
+
+        @Test
+        void vowelMarksBelongToTheWord() {
+            assertFalse(fires("sign shows \"کیل\"", sign("کیلَ")));
         }
 
         @Test
@@ -756,6 +794,40 @@ class RuleEngineTest {
             assertEquals(1, out.warnings().size());
             assertTrue(out.warnings().get(0).contains("Narnia"));
         }
+
+        @Test
+        void boostOfPlaceAtTheWrongLevelIsSkippedWithWarning() {
+            EngineOutcome out = run("when sign shows \"LESCO\" then boost city Punjab by 0.9", List.of(sign("LESCO")));
+            assertTrue(map.calls().isEmpty());
+            assertTrue(out.fired().isEmpty());
+            assertEquals(1, out.warnings().size());
+            assertTrue(out.warnings().get(0).contains("Punjab"));
+        }
+
+        @Test
+        void restrictWithAPlaceAtTheWrongLevelIsSkippedWithWarning() {
+            EngineOutcome out = run("when sign shows \"SSGC\" then restrict city to Karachi, Sindh",
+                    List.of(sign("SSGC")));
+            assertTrue(map.calls().isEmpty());
+            assertEquals(1, out.warnings().size());
+            assertTrue(out.warnings().get(0).contains("Sindh"));
+        }
+
+        @Test
+        void clueWithPlaceAtTheWrongLevelGivesWarning() {
+            EngineOutcome out = run("", List.of(placeClue(EvidenceType.LOOK, "Lahore", Level.PROVINCE, 0.7)));
+            assertTrue(map.calls().isEmpty());
+            assertEquals(1, out.warnings().size());
+        }
+
+        @Test
+        void realMapNeverSeesAWrongLevelPlace() {
+            // ScoredGuessMap throws for a wrong-level place; the engine must catch it first
+            ScoredGuessMap real = new ScoredGuessMap(places);
+            EngineOutcome out = engine.apply(rules("when sign shows \"LESCO\" then boost province Lahore by 0.9"),
+                    List.of(sign("LESCO"), placeClue(EvidenceType.TEXT, "Punjab", Level.CITY, 0.8)), real, places);
+            assertEquals(2, out.warnings().size());
+        }
     }
 
     @Nested
@@ -825,33 +897,265 @@ class RuleEngineTest {
     }
 
     @Nested
-    class CoreRulesFile {
+    class SupportTrail {
         @Test
-        void lescoSignAndLahorePhoneCodePointToLahoreAndPunjab() throws IOException {
+        void placedClueWithNoSignIsSupportWithNoSigns() {
+            EngineOutcome out = run("", List.of(placeClue(EvidenceType.LOOK, "Lahore", Level.CITY, 0.7)));
+            assertEquals(List.of(new Support(Level.CITY, "Lahore", 0.7, Set.of())), out.support());
+        }
+
+        @Test
+        void mapMatchIsSupportFromItsSign() {
+            EngineOutcome out = run("", List.of(mapMatch("Lahore", 0.8, OptionalDouble.empty())));
+            assertEquals(List.of(new Support(Level.CITY, "Lahore", 0.8, Set.of("sign in Lahore"))), out.support());
+        }
+
+        @Test
+        void clueSupportIsCappedLikeTheBoost() {
+            EngineOutcome out = run("", List.of(placeClue(EvidenceType.LOOK, "Lahore", Level.CITY, 1.0)));
+            assertEquals(RuleEngine.MAX_STRENGTH, out.support().get(0).strength());
+        }
+
+        @Test
+        void loweredClueSupportsWithItsLoweredStrength() {
+            EngineOutcome out = run("when match age > 3 years then lower match by 0.5",
+                    List.of(mapMatch("Lahore", 0.8, OptionalDouble.of(4))));
+            assertEquals(0.4, out.support().get(0).strength(), EPS);
+        }
+
+        @Test
+        void zeroStrengthAndUnknownPlacesGiveNoSupport() {
+            EngineOutcome out = run("", List.of(placeClue(EvidenceType.LOOK, "Lahore", Level.CITY, 0.0),
+                    placeClue(EvidenceType.LOOK, "Atlantis", Level.CITY, 0.9)));
+            assertEquals(List.of(), out.support());
+        }
+
+        @Test
+        void ruleBoostIsSupportFromTheSignThatMatched() {
+            EngineOutcome out = run("when sign shows \"LESCO\" then boost city Lahore by 0.9",
+                    List.of(fromSign(ClueKind.SIGN_TEXT, "LESCO Office", "LESCO Office")));
+            assertEquals(List.of(new Support(Level.CITY, "Lahore", 0.9, Set.of("LESCO Office"))), out.support());
+            assertEquals("line 1: sign shows LESCO -> boost city Lahore by 0.9 (from sign \"LESCO Office\")",
+                    out.fired().get(0).explanation());
+        }
+
+        @Test
+        void originalTextOfASignTracesToTheSign() {
+            EngineOutcome out = run("when sign shows \"ملتان\" then boost city Lahore by 0.6",
+                    List.of(fromSign(ClueKind.SIGN_TEXT, "ملتان سویٹس", "Multan Sweets")));
+            assertEquals(Set.of("Multan Sweets"), out.support().get(0).signs());
+        }
+
+        @Test
+        void twoSignsMatchingOneRuleAreBothBehindIt() {
+            EngineOutcome out = run("when sign matches pattern \"lahore\" then boost city Lahore by 0.6",
+                    List.of(fromSign(ClueKind.SIGN_TEXT, "Lahore Hotel", "Lahore Hotel"),
+                            fromSign(ClueKind.SIGN_TEXT, "Lahore Bakers", "Lahore Bakers"),
+                            fromSign(ClueKind.SIGN_TEXT, "Gourmet", "Gourmet")));
+            assertEquals(Set.of("Lahore Hotel", "Lahore Bakers"), out.support().get(0).signs());
+            assertTrue(out.fired().get(0).explanation()
+                    .endsWith("(from signs \"Lahore Hotel\", \"Lahore Bakers\")"), out.fired().get(0).explanation());
+        }
+
+        @Test
+        void everyConditionAddsItsSigns() {
+            EngineOutcome out = run("when sign shows \"SSGC\" and sign has code \"021\" then boost province Sindh by 0.7",
+                    List.of(fromSign(ClueKind.SIGN_TEXT, "SSGC", "SSGC"),
+                            fromSign(ClueKind.PHONE_CODE, "021", "021")));
+            assertEquals(Set.of("SSGC", "021"), out.support().get(0).signs());
+        }
+
+        @Test
+        void ruleOnAClueWithNoSignHasNoSigns() {
+            EngineOutcome out = run("when sign shows \"LESCO\" then boost city Lahore by 0.9", List.of(sign("LESCO")));
+            assertEquals(List.of(new Support(Level.CITY, "Lahore", 0.9, Set.of())), out.support());
+        }
+
+        @Test
+        void restrictIsNotSupport() {
+            EngineOutcome out = run("when sign shows \"SSGC\" then restrict province to Sindh, Balochistan",
+                    List.of(fromSign(ClueKind.SIGN_TEXT, "SSGC", "SSGC")));
+            assertEquals(List.of(), out.support());
+            assertTrue(out.fired().get(0).explanation().endsWith("(from sign \"SSGC\")"));
+        }
+
+        @Test
+        void plateCityIsNeverASignForARule() {
+            EngineOutcome out = run("when sign shows \"Lahore\" then boost city Lahore by 0.6",
+                    List.of(clue(EvidenceType.TEXT, ClueKind.PLATE_CITY, "Lahore", 0.3)));
+            assertEquals(List.of(), out.fired());
+            assertEquals(List.of(), out.support());
+        }
+
+        @Test
+        void refusedHasNoSupport() {
+            EngineOutcome out = run("when scene is private_house then refuse",
+                    List.of(clue(EvidenceType.LOOK, ClueKind.SCENE_KIND, "private_house", 0.9),
+                            placeClue(EvidenceType.LOOK, "Lahore", Level.CITY, 0.9)));
+            assertEquals(List.of(), out.support());
+        }
+    }
+
+    @Nested
+    class FiredRuleTexts {
+        @Test
+        void boostRuleRecordsTheSignThatFiredIt() {
+            EngineOutcome out = run("when sign shows \"Gourmet\" then boost city Lahore by 0.6",
+                    List.of(sign("Gourmet Bakers"), sign("Malik Shakeel Ahmed")));
+            assertEquals(Set.of("Gourmet Bakers"), out.fired().get(0).texts());
+        }
+
+        @Test
+        void textOfASignWithASourceIsTheSign() {
+            EngineOutcome out = run("when sign shows \"ملتان\" then boost city Lahore by 0.6",
+                    List.of(fromSign(ClueKind.SIGN_TEXT, "ملتان سویٹس", "Multan Sweets")));
+            assertEquals(Set.of("Multan Sweets"), out.fired().get(0).texts());
+        }
+
+        @Test
+        void restrictAndStopRulesRecordTheirSignsToo() {
+            EngineOutcome out = run("""
+                    when sign shows "SSGC" then restrict province to Sindh, Balochistan
+                    when sign shows "M-2" then stop at city
+                    """, List.of(sign("SSGC Office"), sign("M-2 Motorway")));
+            assertEquals(Set.of("SSGC Office"), out.fired().get(0).texts());
+            assertEquals(Set.of("M-2 Motorway"), out.fired().get(1).texts());
+        }
+
+        @Test
+        void ruleAboutTheCluesAsAWholeHasNoTexts() {
+            EngineOutcome out = run("when strong clues disagree at province then stop at province",
+                    List.of(placeClue(EvidenceType.TEXT, "Lahore", Level.CITY, 0.9),
+                            placeClue(EvidenceType.LOOK, "Karachi", Level.CITY, 0.9)));
+            assertEquals(Set.of(), out.fired().get(0).texts());
+        }
+    }
+
+    @Nested
+    class PlaceNamesFile {
+        private List<Rule> placeNames() throws IOException {
+            ParseResult parsed = RuleFileParser.parse(Path.of("rules", "place-names.rules"));
+            assertFalse(parsed.hasErrors());
+            return parsed.rules();
+        }
+
+        @Test
+        void lahorePlateCityFiresNoRule() throws IOException {
+            Clue plate = clue(EvidenceType.TEXT, ClueKind.PLATE_CITY, "Lahore", 0.3);
+            EngineOutcome out = engine.apply(placeNames(), List.of(plate), map, places);
+            assertEquals(List.of(), out.fired());
+            assertEquals(List.of(), out.warnings());
+            assertEquals(List.of(), map.calls());
+        }
+
+        @Test
+        void lahoreOnASignDoesFire() throws IOException {
+            EngineOutcome out = engine.apply(placeNames(), List.of(sign("Lahore")), map, places);
+            assertTrue(out.fired().stream().anyMatch(f -> f.explanation().contains("boost city Lahore")),
+                    () -> "fired: " + out.fired());
+        }
+    }
+
+    @Nested
+    class CoreRulesFile {
+        /** True if the Islamabad sector rule of the real core.rules fires for this sign. */
+        private boolean sectorRuleFires(String signText) throws IOException {
+            List<Rule> core = RuleFileParser.parse(Path.of("rules", "core.rules")).rules();
+            EngineOutcome out = engine.apply(core, List.of(sign(signText)), new FakeGuessMap(places), places);
+            return out.fired().stream().anyMatch(f -> f.explanation().contains("sign matches pattern")
+                    && f.explanation().contains("boost city Islamabad"));
+        }
+
+        @Test
+        void sectorCodesStillPointToIslamabad() throws IOException {
+            assertTrue(sectorRuleFires("Street 5, G-9/4"));
+            assertTrue(sectorRuleFires("F-7 Markaz"));
+            assertTrue(sectorRuleFires("street 5, g-9/4"));
+            assertTrue(sectorRuleFires("Sector I-8"));
+            assertTrue(sectorRuleFires("E-11"));
+        }
+
+        @Test
+        void unionCouncilAndHouseNumbersAreNotSectors() throws IOException {
+            // "UC-46" on a Rawalpindi election poster boosted Islamabad through its "C-46"
+            assertFalse(sectorRuleFires("UC-46"));
+            assertFalse(sectorRuleFires("UC 46"));
+            assertFalse(sectorRuleFires("PC-1 Hotel"));
+            assertFalse(sectorRuleFires("House B-123, Block 13"));
+        }
+
+        @Test
+        void cdaSignAndSectorCodePointToIslamabad() throws IOException {
             ParseResult parsed = RuleFileParser.parse(Path.of("rules", "core.rules"));
             assertFalse(parsed.hasErrors());
-            double punjabBefore = map.score(Level.PROVINCE, "Punjab");
-            double lahoreBefore = map.score(Level.CITY, "Lahore");
+            double ictBefore = map.score(Level.PROVINCE, "Islamabad Capital Territory");
 
             List<Clue> clues = List.of(
-                    clue(EvidenceType.TEXT, ClueKind.SIGN_TEXT, "LESCO", 0.9),
-                    clue(EvidenceType.TEXT, ClueKind.PHONE_CODE, "042", 0.8),
+                    clue(EvidenceType.TEXT, ClueKind.SIGN_TEXT, "CDA", 0.9),
+                    clue(EvidenceType.TEXT, ClueKind.SIGN_TEXT, "F-7 Markaz", 0.9),
                     clue(EvidenceType.TEXT, ClueKind.SCRIPT, "Urdu", 0.9),
                     clue(EvidenceType.LOOK, ClueKind.SCENE_KIND, "street", 0.7));
             EngineOutcome out = engine.apply(parsed.rules(), clues, map, places);
 
             assertFalse(out.refused());
             assertTrue(out.warnings().isEmpty(), () -> "warnings: " + out.warnings());
+            // rules fire in file order: the sector pattern, then CDA
             assertEquals(List.of(
-                    new FakeGuessMap.Call("boost", Level.CITY, "Lahore", 0.9, List.of()),
-                    new FakeGuessMap.Call("boost", Level.CITY, "Lahore", 0.8, List.of())), map.calls());
-            assertTrue(map.score(Level.CITY, "Lahore") > lahoreBefore);
-            assertTrue(map.score(Level.PROVINCE, "Punjab") > punjabBefore);
-            assertTrue(map.score(Level.PROVINCE, "Punjab") > 0.9);
+                    new FakeGuessMap.Call("boost", Level.CITY, "Islamabad", 0.9, List.of()),
+                    new FakeGuessMap.Call("boost", Level.CITY, "Islamabad", 0.8, List.of())), map.calls());
+            assertTrue(map.score(Level.PROVINCE, "Islamabad Capital Territory") > ictBefore);
             // only text evidence so far, so the city can't be named yet
             assertEquals(Optional.of(Level.PROVINCE), out.stopAt());
-            assertTrue(out.fired().stream().anyMatch(f -> f.explanation().contains("sign shows LESCO")));
-            assertTrue(out.fired().stream().anyMatch(f -> f.explanation().contains("sign has code 042")));
+            assertTrue(out.fired().stream().anyMatch(f -> f.explanation().contains("sign shows CDA")));
+        }
+
+        @Test
+        void withTheRealGuessMapTheTopPathGoesThroughIslamabad() throws IOException {
+            ParseResult parsed = RuleFileParser.parse(Path.of("rules", "core.rules"));
+            assertFalse(parsed.hasErrors());
+            ScoredGuessMap real = new ScoredGuessMap(places);
+            List<Clue> clues = List.of(
+                    clue(EvidenceType.TEXT, ClueKind.SIGN_TEXT, "CDA", 0.9),
+                    clue(EvidenceType.TEXT, ClueKind.SIGN_TEXT, "F-7 Markaz", 0.8));
+
+            EngineOutcome out = engine.apply(parsed.rules(), clues, real, places);
+
+            assertTrue(out.warnings().isEmpty(), () -> "warnings: " + out.warnings());
+            List<ScoredPlace> path = real.topPath();
+            assertEquals("Islamabad Capital Territory", path.get(0).place());
+            assertEquals(Level.PROVINCE, path.get(0).level());
+            assertEquals(50.0 / 53, path.get(0).share(), EPS); // four provinces: x10 then x5 on ICT
+            assertEquals("Islamabad", path.get(1).place());
+            assertEquals(Level.CITY, path.get(1).level());
+            assertEquals(1.0, path.get(1).share(), EPS); // ICT has one city
+        }
+    }
+
+    /** The real constituencies.rules file. Partitions: a code on a poster | codes that only look close. */
+    @Nested
+    class ConstituenciesFile {
+        private List<Rule> constituencies() throws IOException {
+            ParseResult parsed = RuleFileParser.parse(Path.of("rules", "constituencies.rules"));
+            assertFalse(parsed.hasErrors());
+            return parsed.rules();
+        }
+
+        private boolean pointsToLahore(String signText) throws IOException {
+            EngineOutcome out = engine.apply(constituencies(), List.of(sign(signText)), new FakeGuessMap(places), places);
+            return out.fired().stream().anyMatch(f -> f.explanation().contains("boost city Lahore"));
+        }
+
+        @Test
+        void na125OnAPosterPointsToLahore() throws IOException {
+            assertTrue(pointsToLahore("Vote for NA-125"));
+            assertTrue(pointsToLahore("NA 125"));
+        }
+
+        @Test
+        void codesThatOnlyLookCloseDoNot() throws IOException {
+            assertFalse(pointsToLahore("NA-1250"));
+            assertFalse(pointsToLahore("NA-12"));
+            assertFalse(pointsToLahore("DNA-125"));
         }
     }
 }

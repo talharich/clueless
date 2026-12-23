@@ -1,0 +1,13 @@
+# Other names for geoBoundaries ADM2 districts, reviewed by hand. build_data.py adds each alias
+# to the district so FilePlaceTree.resolve finds it under either name. It never renames a district.
+#
+# Only add a row when both hold: the alias is the same name spelled differently or the official
+# new name, and places-report.txt shows the two "at the same place" in both directions. A new
+# district carved out of an old one (Surab from Kalat, Murree from Rawalpindi, Upper and Lower
+# Chitral) is not an alias: it is a different, smaller place.
+adm2_name,alias,why
+Kalat,Qalat,OSM spelling; same place in places-report.txt
+Naushehro Feroze,Naushahro Feroze,OSM spelling; same place in places-report.txt
+Sheikhpura,Sheikhupura,OSM spelling; same place in places-report.txt
+Vihari,Vehari,OSM spelling; same place in places-report.txt
+Nawabshah,Shaheed Benazirabad,current official name (renamed 2008); same place in places-report.txt
