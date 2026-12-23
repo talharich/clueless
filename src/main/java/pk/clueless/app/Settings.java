@@ -18,9 +18,11 @@ import pk.clueless.stream.PhotoPipeline;
  * @param workers      photos processed at once, 1 or more
  * @param agentTimeout how long all agents together may take for one photo; positive
  * @param clock        gives "now", for the age of map data; not null
+ * @param lookProvince whether the looks-like agent guesses the province (trained classifier, else
+ *                     zero-shot labels); off by default, see {@link pk.clueless.agents.LooksLikeAgent}
  */
 public record Settings(Path dataDir, Path rulesDir, URI modelServer, int workers, Duration agentTimeout,
-                       Clock clock) {
+                       Clock clock, boolean lookProvince) {
 
     /**
      * Makes settings.
@@ -43,8 +45,29 @@ public record Settings(Path dataDir, Path rulesDir, URI modelServer, int workers
     }
 
     /**
+     * Makes settings with the looks-like province guess off.
+     *
+     * @throws NullPointerException     if an argument is null
+     * @throws IllegalArgumentException if workers is below 1 or the timeout is not positive
+     */
+    public Settings(Path dataDir, Path rulesDir, URI modelServer, int workers, Duration agentTimeout, Clock clock) {
+        this(dataDir, rulesDir, modelServer, workers, agentTimeout, clock, false);
+    }
+
+    /**
+     * A copy with the looks-like province guess turned on or off.
+     *
+     * @param on whether the looks-like agent guesses the province
+     * @return the new settings; never null
+     */
+    public Settings withLookProvince(boolean on) {
+        return new Settings(dataDir, rulesDir, modelServer, workers, agentTimeout, clock, on);
+    }
+
+    /**
      * The settings for running from the project folder: data/, rules/, the model server on its
-     * default address, the pipeline's default workers and timeout, and the system clock.
+     * default address, the pipeline's default workers and timeout, the system clock, and the
+     * looks-like province guess off.
      *
      * @return the default settings; never null
      */
@@ -63,7 +86,7 @@ public record Settings(Path dataDir, Path rulesDir, URI modelServer, int workers
      * @throws IllegalArgumentException if timeout is not positive
      */
     public Settings withTimeout(Duration timeout) {
-        return new Settings(dataDir, rulesDir, modelServer, workers, timeout, clock);
+        return new Settings(dataDir, rulesDir, modelServer, workers, timeout, clock, lookProvince);
     }
 
     /**
@@ -75,6 +98,6 @@ public record Settings(Path dataDir, Path rulesDir, URI modelServer, int workers
     public Settings with(Path dataDir, Path rulesDir, URI modelServer, Integer workers) {
         return new Settings(dataDir == null ? this.dataDir : dataDir, rulesDir == null ? this.rulesDir : rulesDir,
                 modelServer == null ? this.modelServer : modelServer, workers == null ? this.workers : workers,
-                agentTimeout, clock);
+                agentTimeout, clock, lookProvince);
     }
 }

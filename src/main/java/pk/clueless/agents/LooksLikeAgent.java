@@ -30,7 +30,9 @@ import pk.clueless.ml.ModelServerClient;
  *       {@value #SCENE_MIN_SCORE} becomes a SCENE_TAG ("scene shows") or SCENE_KIND ("scene is")
  *       clue with the rule's own value and strength = score. Skipped if the rules have no such
  *       conditions.</li>
- *   <li><b>Province:</b> if the server has a trained province classifier ({@code /province-scores},
+ *   <li><b>Province, only when turned on</b> ({@code --look-province}; off by default, because on
+ *       photos from uploaders it had never seen, the classifier's sure guesses were right on 8 of
+ *       93): if the server has a trained province classifier ({@code /province-scores},
  *       trained on the training photos), its best province becomes a PLACE_GUESS clue at PROVINCE
  *       level with strength = probability, but only if it is at least {@value #CLASSIFIER_MIN_SCORE}.
  *       Without one (503 or 404), the old zero-shot way: one label per province ("a street in
@@ -68,9 +70,11 @@ public final class LooksLikeAgent implements Agent {
     private final Map<String, List<Map.Entry<String, ClueKind>>> sceneLabels;
     /** province label sent -> province name; in tree order */
     private final Map<String, String> provinceLabels;
+    /** whether to guess the province at all (trained classifier, else zero-shot labels) */
+    private final boolean guessProvince;
 
     /**
-     * Makes a looks-like agent.
+     * Makes a looks-like agent that gives scene clues only: the province guess is off.
      *
      * @param client the model server client; not null
      * @param rules  the parsed rules, read once for their "scene shows" and "scene is" values;
@@ -79,6 +83,24 @@ public final class LooksLikeAgent implements Agent {
      * @throws NullPointerException if an argument is null
      */
     public LooksLikeAgent(ModelServerClient client, List<Rule> rules, PlaceTree places) {
+        this(client, rules, places, false);
+    }
+
+    /**
+     * Makes a looks-like agent.
+     *
+     * @param client        the model server client; not null
+     * @param rules         the parsed rules, read once for their "scene shows" and "scene is"
+     *                      values; not null, no null elements
+     * @param places        the place hierarchy, read once for the provinces; not null
+     * @param guessProvince whether to guess the province (trained classifier, else zero-shot
+     *                      labels). Off by default: on photos from uploaders it had never seen,
+     *                      the trained classifier's sure guesses were right on 8 of 93. When off,
+     *                      no province call is made at all.
+     * @throws NullPointerException if an argument is null
+     */
+    public LooksLikeAgent(ModelServerClient client, List<Rule> rules, PlaceTree places, boolean guessProvince) {
+        this.guessProvince = guessProvince;
         this.client = Objects.requireNonNull(client, "client must not be null");
         Objects.requireNonNull(rules, "rules must not be null");
         Objects.requireNonNull(places, "places must not be null");
@@ -144,7 +166,8 @@ public final class LooksLikeAgent implements Agent {
      * Looks at the photo.
      *
      * @param photo the photo; not null
-     * @return the scene clues (in rule order), then at most one province clue; never null
+     * @return the scene clues (in rule order), then, only if the province guess is on, at most one
+     *         province clue; never null
      * @throws pk.clueless.ml.ModelServerException if the model server fails
      */
     @Override
@@ -164,6 +187,9 @@ public final class LooksLikeAgent implements Agent {
                             Optional.empty(), s.score(), OptionalDouble.empty()));
                 }
             }
+        }
+        if (!guessProvince) {
+            return List.copyOf(out);
         }
         Optional<List<LabelScore>> trained = trainedScores(photo);
         if (trained.isPresent()) {

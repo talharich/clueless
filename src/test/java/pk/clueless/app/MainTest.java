@@ -39,6 +39,12 @@ class MainTest {
     }
 
     @Test
+    void helpNamesTheLookProvinceOption() {
+        assertEquals(0, main("--help"));
+        assertTrue(out.toString(StandardCharsets.UTF_8).contains("--look-province"));
+    }
+
+    @Test
     void helpPrintsUsage() {
         assertEquals(0, main("--help"));
         assertTrue(out.toString(StandardCharsets.UTF_8).contains("serve"));
