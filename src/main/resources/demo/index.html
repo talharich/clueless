@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Clueless: where in Pakistan was this taken?</title>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<!-- the map is an extra: loaded without holding up the page, so everything else works offline -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" media="print" onload="this.media='all'">
+<script async src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <style>
   :root {
     --bg: #f6f7f9; --card: #fff; --ink: #1d2433; --muted: #5f6b7a; --line: #e3e7ed;
@@ -45,6 +47,14 @@
   details { margin-top: 14px; }
   pre { white-space: pre-wrap; background: #f6f8fa; border-radius: 8px; padding: 10px; font-size: 12.5px; }
   #error { display: none; color: var(--refused); margin-top: 10px; }
+  #examples { display: none; margin: 16px 28px 0; }
+  #examples h2 { margin-top: 0; }
+  #examples ul { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  #examples button { margin: 0; padding: 6px; background: #fff; color: var(--ink); border: 1px solid var(--line); text-align: left; font-size: 13px; height: 100%; }
+  #examples button:hover, #examples button.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  #examples img { display: block; width: 100%; height: 100px; object-fit: cover; border-radius: 5px; margin-bottom: 6px; }
+  #examples small { display: block; font-weight: 400; color: var(--muted); }
+  #truth { display: none; margin-top: 6px; padding: 6px 10px; border-left: 3px solid var(--accent); background: #eef4ff; }
   footer { padding: 0 28px 24px; color: var(--muted); font-size: 12.5px; }
 </style>
 </head>
@@ -53,6 +63,11 @@
   <h1>Clueless</h1>
   <p>Drop a photo taken in Pakistan. It reads the signs, looks at the scene and checks the map, and only names a place when two kinds of evidence agree.</p>
 </header>
+<section class="card" id="examples">
+  <h2>Example photos: <span id="exLabel"></span></h2>
+  <p class="hint">Picked by hand to show different behaviours. They say nothing about how often Clueless is right.</p>
+  <ul id="exList"></ul>
+</section>
 <main>
   <section class="card">
     <div id="drop" tabindex="0" role="button" aria-label="Choose a photo">
@@ -68,6 +83,7 @@
     <span id="status" class="chip"></span>
     <div id="headline"></div>
     <div id="path"></div>
+    <div id="truth"></div>
     <div id="map"></div>
     <a id="maplink" target="_blank" rel="noopener">Open this place on OpenStreetMap</a>
     <div id="guessBox"><h2>Best guess, not confirmed</h2><p class="hint">The vote did not agree on a place; these are only the most likely places from the evidence.</p><div id="guess"></div></div>
@@ -84,16 +100,16 @@
   Map data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors (ODbL); district boundaries from geoBoundaries.
   The photo is sent only to this computer's server and the model server; the model server's sign reader may use an online AI service.
 </footer>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>
 (() => {
   const $ = id => document.getElementById(id);
   const drop = $("drop"), input = $("file"), go = $("go");
-  let chosen = null, map = null, layer = null;
+  let chosen = null, example = null, map = null, layer = null;
 
   function choose(file) {
     if (!file || !/^image\/(jpeg|png)$/.test(file.type)) { showError("Please choose a JPEG or PNG photo."); return; }
-    chosen = file;
+    chosen = file; example = null;
+    document.querySelectorAll("#exList button").forEach(b => b.classList.remove("on"));
     $("preview").src = URL.createObjectURL(file);
     $("preview").style.display = "block";
     go.disabled = false;
@@ -108,8 +124,33 @@
   ["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("over"); }));
   drop.addEventListener("drop", e => choose(e.dataTransfer.files[0]));
 
-  go.addEventListener("click", async () => {
-    if (!chosen) return;
+  // example photos: one click chooses the photo and runs it
+  fetch("/api/examples").then(r => r.json()).then(d => {
+    if (!d.examples.length) return;
+    $("exLabel").textContent = d.label;
+    for (const x of d.examples) {
+      const b = el("button"), img = el("img"), li = el("li");
+      img.src = "/examples/" + x.file; img.alt = "";
+      b.append(img, el("span", x.title), el("small", x.shows));
+      b.addEventListener("click", async () => {
+        if (busy) return;
+        try {
+          const blob = await (await fetch(img.src)).blob();
+          choose(new File([blob], x.file, { type: blob.type }));
+          example = x; b.classList.add("on");
+          await run();
+        } catch (e) { showError("Could not open the example: " + e.message); }
+      });
+      li.append(b); $("exList").append(li);
+    }
+    $("examples").style.display = "block";
+  }).catch(() => {});
+
+  let busy = false;
+  go.addEventListener("click", run);
+  async function run() {
+    if (!chosen || busy) return;
+    busy = true; $("result").style.display = "none";
     go.disabled = true; go.textContent = "Looking…"; showError("");
     try {
       const res = await fetch("/api/locate", { method: "POST", headers: { "Content-Type": chosen.type }, body: chosen });
@@ -119,9 +160,9 @@
     } catch (e) {
       showError("Could not locate the photo: " + e.message);
     } finally {
-      go.disabled = false; go.textContent = "Where was this taken?";
+      busy = false; go.disabled = false; go.textContent = "Where was this taken?";
     }
-  });
+  }
 
   const pct = x => Math.round(x * 100) + "%";
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
@@ -131,6 +172,9 @@
     $("status").textContent = d.status; $("status").className = "chip " + d.status;
     $("headline").textContent = d.headline;
     $("path").textContent = d.path.map(p => p.place + " " + pct(p.share)).join("  ›  ");
+
+    $("truth").style.display = example ? "block" : "none";
+    $("truth").textContent = example ? "Really taken in: " + example.truth + " (the system was not told)" : "";
 
     const where = d.path.length ? d.path[d.path.length - 1] : null;
     drawMap(where, d.path.length);

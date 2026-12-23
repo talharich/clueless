@@ -30,7 +30,8 @@ import pk.clueless.verdict.EvidenceReport;
  * The command line.
  * <pre>
  * clueless run PHOTO|FOLDER... [options]   locate photos and print each evidence report
- * clueless serve [--port 8080] [options]   start the demo page on http://127.0.0.1:PORT/
+ * clueless serve [--port 8080] [--examples DIR] [options]
+ *                                          start the demo page on http://127.0.0.1:PORT/
  * clueless evaluate [--split train] [--limit N] [--photos DIR] [options]
  *                                          score the system on fetched photos
  * options: --data DIR  --rules DIR  --model-server URL  --workers N  --timeout S  --no-look-province
@@ -44,6 +45,7 @@ public final class Main {
             usage: clueless <command> [options]
               run PHOTO|FOLDER...   locate photos (.jpg, .jpeg, .png) and print each evidence report
               serve [--port N]      start the demo page on http://127.0.0.1:N/ (default 8080)
+                --examples DIR      photos to click on, listed in DIR/examples.json
               evaluate              score the system on the photos from tools/fetch_photos.py
                 --split S           train (default: the photos to develop on), test (final run only)
                                     or sign-label (places read off the photo's own sign, scored apart)
@@ -113,6 +115,7 @@ public final class Main {
         int port = 8080;
         String split = "train";
         int limit = Integer.MAX_VALUE;
+        Path examplesDir = null;
         Path photosDir = Path.of("data", "photos");
         List<String> rest = new ArrayList<>();
         try {
@@ -148,6 +151,7 @@ public final class Main {
                         }
                     }
                     case "--limit" -> limit = number(value(args, ++i, a), a);
+                    case "--examples" -> examplesDir = Path.of(value(args, ++i, a));
                     case "--photos" -> photosDir = Path.of(value(args, ++i, a));
                     default -> {
                         if (a.startsWith("--")) {
@@ -173,7 +177,7 @@ public final class Main {
                 return locate(settings, rest, out, err);
             }
             case "serve" -> {
-                return serve(settings, port, out, err);
+                return serve(settings, port, examplesDir, out, err);
             }
             case "evaluate" -> {
                 return evaluate(settings, photosDir, split, limit, out, err);
@@ -330,14 +334,21 @@ public final class Main {
         return 0;
     }
 
-    private static int serve(Settings settings, int port, PrintStream out, PrintStream err) {
+    private static int serve(Settings settings, int port, Path examplesDir, PrintStream out, PrintStream err) {
+        Examples examples;
+        try {
+            examples = examplesDir == null ? Examples.none() : Examples.load(examplesDir);
+        } catch (IllegalArgumentException e) {
+            err.println(e.getMessage());
+            return 1;
+        }
         Clueless c = startOrReport(settings, out, err);
         if (c == null) {
             return 1;
         }
         CountDownLatch stopped = new CountDownLatch(1);
         try (DemoServer server = DemoServer.start(photo -> c.locate(List.of(photo)).get(0), c.places(), port,
-                DemoServer.DEFAULT_MAX_UPLOAD)) {
+                DemoServer.DEFAULT_MAX_UPLOAD, examples)) {
             Runtime.getRuntime().addShutdownHook(new Thread(stopped::countDown, "clueless-shutdown"));
             out.println("demo page: " + server.uri() + "  (model server: " + settings.modelServer()
                     + "; Ctrl+C to stop)");

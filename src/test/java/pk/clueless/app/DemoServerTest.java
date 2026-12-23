@@ -22,6 +22,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -39,7 +40,8 @@ import pk.clueless.verdict.Verdict;
  * Tests for the demo web server, with a fake locator.
  *
  * Partitions: page | locate (image, empty body, too big, wrong method, locator fails) | unknown path
- * | uploaded file is deleted afterwards
+ * | uploaded file is deleted afterwards | example photos (none, listed with their label, the photo itself,
+ * one that is not listed)
  */
 @Timeout(20)
 class DemoServerTest {
@@ -125,6 +127,40 @@ class DemoServerTest {
     private HttpResponse<String> post(String path, byte[] body) throws IOException, InterruptedException {
         return http.send(HttpRequest.newBuilder(server.uri().resolve(path)).header("Content-Type", "image/jpeg")
                 .POST(HttpRequest.BodyPublishers.ofByteArray(body)).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<byte[]> get(String path) throws IOException, InterruptedException {
+        return http.send(HttpRequest.newBuilder(server.uri().resolve(path)).GET().build(),
+                HttpResponse.BodyHandlers.ofByteArray());
+    }
+
+    @Test
+    void withoutExamplesTheListIsEmpty() throws Exception {
+        start(photo -> lahore(photo.id()));
+        assertTrue(JSON.readTree(get("/api/examples").body()).get("examples").isEmpty());
+        assertEquals(404, get("/examples/a.jpg").statusCode());
+    }
+
+    @Test
+    void examplesAreListedWithTheirLabelAndServedUnchanged(@TempDir Path dir) throws Exception {
+        byte[] photo = {(byte) 0xff, (byte) 0xd8, 1, 2};
+        Files.write(dir.resolve("a.jpg"), photo);
+        Files.write(dir.resolve("other.jpg"), photo);
+        Files.writeString(dir.resolve(Examples.LIST_FILE),
+                "[{\"file\":\"a.jpg\",\"title\":\"T\",\"shows\":\"S\",\"truth\":\"Lahore\"}]");
+        server = DemoServer.start(p -> lahore(p.id()), tree(), 0, 1_000, Examples.load(dir));
+        JsonNode j = JSON.readTree(get("/api/examples").body());
+        assertEquals("examples, not results", j.get("label").asText());
+        JsonNode first = j.get("examples").get(0);
+        assertEquals("a.jpg", first.get("file").asText());
+        assertEquals("T", first.get("title").asText());
+        assertEquals("S", first.get("shows").asText());
+        assertEquals("Lahore", first.get("truth").asText());
+        HttpResponse<byte[]> r = get("/examples/a.jpg");
+        assertEquals("image/jpeg", r.headers().firstValue("Content-Type").orElse(""));
+        org.junit.jupiter.api.Assertions.assertArrayEquals(photo, r.body());
+        assertEquals(404, get("/examples/other.jpg").statusCode());
+        assertEquals(404, get("/examples/" + Examples.LIST_FILE).statusCode());
     }
 
     @Test
