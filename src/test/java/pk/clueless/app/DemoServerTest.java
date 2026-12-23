@@ -65,7 +65,49 @@ class DemoServerTest {
                 Set.of(EvidenceType.TEXT, EvidenceType.MAP), List.of("TEXT and MAP agree"));
         Clue sign = new Clue(EvidenceType.TEXT, ClueKind.SIGN_TEXT, "Gourmet Bakers", Optional.empty(),
                 Optional.empty(), 0.9, OptionalDouble.empty());
-        return new PhotoResult(id, v, List.of(), List.of("when sign has code 042"), List.of(sign));
+        return new PhotoResult(id, v, List.of(), List.of("when sign has code 042"), List.of(sign), Optional.empty(),
+                Set.of("Gourmet Bakers"));
+    }
+
+    @Test
+    void signTextThatFiredNothingIsNotSent() throws Exception {
+        Clue name = new Clue(EvidenceType.TEXT, ClueKind.SIGN_TEXT, "Malik Shakeel Ahmed", Optional.empty(),
+                Optional.empty(), 0.9, OptionalDouble.empty());
+        start(photo -> {
+            PhotoResult r = lahore(photo.id());
+            List<Clue> clues = new java.util.ArrayList<>(r.clues());
+            clues.add(name);
+            return new PhotoResult(r.photoId(), r.verdict(), r.warnings(), r.firedRules(), clues, r.bestGuess(),
+                    r.ruleTexts());
+        });
+        String body = post("/api/locate", new byte[] {(byte) 0xff, (byte) 0xd8, 1}).body();
+        assertFalse(body.contains("Malik"), body);
+        assertEquals(1, JSON.readTree(body).get("hiddenSigns").asInt());
+    }
+
+    private static PhotoResult unknownWithGuess(String id) {
+        Verdict v = new Verdict(Verdict.Status.UNKNOWN, List.of(), Map.of(), Set.of(), List.of("no two agree"));
+        pk.clueless.verdict.BestGuess g = new pk.clueless.verdict.BestGuess(
+                List.of(new ScoredPlace("Punjab", Level.PROVINCE, 0.7)), List.of(new ScoredPlace("Lahore", Level.CITY, 0.4)));
+        return new PhotoResult(id, v, List.of(), List.of(), List.of(), Optional.of(g));
+    }
+
+    @Test
+    void unknownAnswerCarriesTheLabelledBestGuess() throws Exception {
+        start(photo -> unknownWithGuess(photo.id()));
+        JsonNode j = JSON.readTree(post("/api/locate", new byte[] {(byte) 0xff, (byte) 0xd8, 1}).body());
+        assertEquals("UNKNOWN", j.get("status").asText());
+        assertEquals("best guess, not confirmed", j.get("bestGuess").get("label").asText());
+        assertEquals("Punjab", j.get("bestGuess").get("provinces").get(0).get("place").asText());
+        assertEquals("Lahore", j.get("bestGuess").get("districts").get(0).get("place").asText());
+        assertTrue(j.get("path").isEmpty());
+    }
+
+    @Test
+    void lockedAnswerHasNoBestGuess() throws Exception {
+        start(photo -> lahore(photo.id()));
+        JsonNode j = JSON.readTree(post("/api/locate", new byte[] {(byte) 0xff, (byte) 0xd8, 1}).body());
+        assertFalse(j.has("bestGuess"));
     }
 
     private DemoServer start(DemoServer.Locator locator) throws IOException {

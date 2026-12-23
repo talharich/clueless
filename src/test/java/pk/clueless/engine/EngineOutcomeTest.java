@@ -108,6 +108,29 @@ class EngineOutcomeTest {
     }
 
     @Nested
+    class FiredRuleTexts {
+        @Test
+        void twoArgumentFiredRuleHasNoTexts() {
+            assertEquals(Set.of(), new FiredRule(RULE, "line 1: x").texts());
+        }
+
+        @Test
+        void textsAreCopiedAndCannotBeChanged() {
+            Set<String> texts = new HashSet<>(Set.of("LESCO Office"));
+            FiredRule f = new FiredRule(RULE, "line 1: x", texts);
+            texts.add("late");
+            assertEquals(Set.of("LESCO Office"), f.texts());
+            assertThrows(UnsupportedOperationException.class, () -> f.texts().add("y"));
+        }
+
+        @Test
+        void nullOrBlankTextsAreRejected() {
+            assertThrows(NullPointerException.class, () -> new FiredRule(RULE, "line 1: x", null));
+            assertThrows(IllegalArgumentException.class, () -> new FiredRule(RULE, "line 1: x", Set.of(" ")));
+        }
+    }
+
+    @Nested
     class RefusedInvariant {
         @Test
         void refusedWithStopLevelIsRejected() {

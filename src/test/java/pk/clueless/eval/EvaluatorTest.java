@@ -30,6 +30,8 @@ import pk.clueless.verdict.Verdict;
  * Partitions: status (locked right city, locked wrong city right province, locked wrong province,
  * partial right, partial wrong, unknown, refused) | distance (0, exactly at a threshold, just past
  * it) | median (odd, even, no answers) | missing ground truth | empty input
+ * | best guess: top-1 and top-3, province and district, photos with no guess, the most common
+ *   province baseline
  */
 class EvaluatorTest {
 
@@ -173,6 +175,62 @@ class EvaluatorTest {
             assertTrue(all.contains("province right: 3 of 3 answers (100%)"), all);
             assertTrue(all.contains("city right: 1 of 2 locked (50%)"), all);
             assertTrue(all.contains("within 25 km: 2 of 5 (40%)"), all);
+        }
+    }
+
+    @Nested
+    class GuessAccuracy {
+        private PhotoResult withGuess(PhotoResult r, List<String> provinces, List<String> districts) {
+            List<ScoredPlace> ps = new java.util.ArrayList<>();
+            for (int i = 0; i < provinces.size(); i++) {
+                ps.add(new ScoredPlace(provinces.get(i), Level.PROVINCE, 0.5 - 0.1 * i));
+            }
+            List<ScoredPlace> ds = new java.util.ArrayList<>();
+            for (int i = 0; i < districts.size(); i++) {
+                ds.add(new ScoredPlace(districts.get(i), Level.CITY, 0.4 - 0.1 * i));
+            }
+            return new PhotoResult(r.photoId(), r.verdict(), r.warnings(), r.firedRules(), r.clues(),
+                    Optional.of(new pk.clueless.verdict.BestGuess(ps, ds)));
+        }
+
+        private final Evaluation e = evaluator.score(List.of(
+                        withGuess(none("a", Verdict.Status.UNKNOWN), List.of("Punjab", "Sindh"), List.of("Rawalpindi", "Lahore")),
+                        withGuess(none("b", Verdict.Status.UNKNOWN), List.of("Sindh", "Punjab"), List.of()),
+                        withGuess(locked("c", "Punjab", "Lahore"), List.of("Punjab"), List.of("Lahore")),
+                        none("d", Verdict.Status.REFUSED),
+                        none("e", Verdict.Status.UNKNOWN)),
+                Map.of("a", truth("a", 31.52, 74.36, "Punjab", "Lahore"),
+                        "b", truth("b", 33.6, 73.05, "Punjab", "Rawalpindi"),
+                        "c", truth("c", 31.52, 74.36, "Punjab", "Lahore"),
+                        "d", truth("d", 24.86, 67.01, "Sindh", "Karachi"),
+                        "e", truth("e", 24.86, 67.01, "Sindh", "Karachi")));
+
+        @Test
+        void topOneAndTopThreeOverAllPhotos() {
+            assertEquals(2, e.guessProvinceRight(1)); // a, c
+            assertEquals(3, e.guessProvinceRight(3)); // a, b, c
+            assertEquals(1, e.guessDistrictRight(1)); // c
+            assertEquals(2, e.guessDistrictRight(3)); // a, c
+        }
+
+        @Test
+        void mostCommonProvinceBaseline() {
+            assertEquals(Optional.of("Punjab"), e.mostCommonProvince());
+            assertEquals(3, e.mostCommonProvinceRight());
+        }
+
+        @Test
+        void outcomeKeepsTheGuessesEvenWhenLocked() {
+            assertEquals(List.of("Punjab"), e.outcomes().get(2).guessProvinces());
+            assertEquals(List.of(), e.outcomes().get(3).guessProvinces());
+        }
+
+        @Test
+        void summaryLines() {
+            String all = String.join("\n", e.summary());
+            assertTrue(all.contains("best guess, province: top-1 2 of 5 (40%), top-3 3 of 5 (60%)"), all);
+            assertTrue(all.contains("best guess, district: top-1 1 of 5 (20%), top-3 2 of 5 (40%)"), all);
+            assertTrue(all.contains("always guessing the most common province (Punjab): 3 of 5 (60%)"), all);
         }
     }
 

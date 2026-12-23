@@ -45,6 +45,102 @@ class EvidenceReportTest {
         return new PhotoResult("p1", v, warnings, fired, clues);
     }
 
+    /** Sign text that fired no rule and matched nothing is not shown: poster names stay out. */
+    @Nested
+    class OnlyUsedSignText {
+        private Clue text(ClueKind kind, String value, String from) {
+            return new Clue(EvidenceType.TEXT, kind, value, Optional.empty(), Optional.empty(), 0.9,
+                    OptionalDouble.empty(), Optional.of(from));
+        }
+
+        private final Clue mapMatch = new Clue(EvidenceType.MAP, ClueKind.MAP_MATCH,
+                "sign \"Hafiz Halwa\" matches Hafiz Halwa (shop=confectionery)", Optional.of("Lahore"),
+                Optional.of(Level.CITY), 0.95, OptionalDouble.empty(), Optional.of("Hafiz Halwa"));
+
+        private final PhotoResult result = new PhotoResult("p1",
+                new Verdict(Verdict.Status.UNKNOWN, List.of(), Map.of(), Set.of(), List.of()), List.of(), List.of(),
+                List.of(text(ClueKind.SIGN_TEXT, "Malik Shakeel Ahmed", "Malik Shakeel Ahmed"),
+                        text(ClueKind.SIGN_TEXT, "Gourmet Bakers", "Gourmet Bakers"),
+                        text(ClueKind.SIGN_TEXT, "گورمے بیکرز", "Gourmet Bakers"),
+                        text(ClueKind.SIGN_TEXT, "Hafiz Halwa", "Hafiz Halwa"),
+                        text(ClueKind.SCRIPT, "Urdu", "Malik Shakeel Ahmed"),
+                        text(ClueKind.PHONE_CODE, "051", "051"), mapMatch),
+                Optional.empty(), Set.of("Gourmet Bakers"));
+
+        @Test
+        void signThatFiredNothingIsNotShownAnywhere() {
+            EvidenceReport r = EvidenceReport.of(result);
+            assertFalse(r.lines().stream().anyMatch(l -> l.contains("Malik")), r.lines().toString());
+            assertTrue(r.lines().contains("  (1 other sign text not shown: it fired no rule and matched nothing on the map)"),
+                    r.lines().toString());
+        }
+
+        @Test
+        void signsThatFiredARuleOrMatchedTheMapAreShown() {
+            List<String> shown = EvidenceReport.shownClues(result).stream().map(Clue::value).toList();
+            assertEquals(List.of("Gourmet Bakers", "گورمے بیکرز", "Hafiz Halwa", "Urdu", "051", mapMatch.value()), shown);
+        }
+
+        @Test
+        void nothingHiddenNoNote() {
+            PhotoResult all = new PhotoResult("p1", result.verdict(), List.of(), List.of(),
+                    List.of(text(ClueKind.SIGN_TEXT, "Gourmet Bakers", "Gourmet Bakers")), Optional.empty(),
+                    Set.of("Gourmet Bakers"));
+            assertFalse(EvidenceReport.of(all).lines().stream().anyMatch(l -> l.contains("not shown")));
+        }
+    }
+
+    @Nested
+    class BestGuessSection {
+        private final BestGuess guess = new BestGuess(
+                List.of(new ScoredPlace("Punjab", Level.PROVINCE, 0.893),
+                        new ScoredPlace("Islamabad Capital Territory", Level.PROVINCE, 0.089)),
+                List.of(new ScoredPlace("Rawalpindi", Level.CITY, 0.744), new ScoredPlace("Islamabad", Level.CITY, 0.089)));
+
+        private EvidenceReport report(Verdict v, BestGuess g) {
+            return EvidenceReport.of(new PhotoResult("p1", v, List.of(), List.of(), List.of(), Optional.of(g)));
+        }
+
+        private final Verdict unknown = new Verdict(Verdict.Status.UNKNOWN, List.of(), Map.of(), Set.of(), List.of());
+
+        @Test
+        void unknownShowsTheBestGuessLabelledAndKeepsItsHeadline() {
+            EvidenceReport r = report(unknown, guess);
+            assertEquals("Can't tell: no two kinds of evidence agree", r.headline());
+            assertTrue(r.lines().contains("Best guess, not confirmed:"), r.lines().toString());
+            assertTrue(r.lines().contains("  provinces: Punjab 89%, Islamabad Capital Territory 9%"), r.lines().toString());
+            assertTrue(r.lines().contains("  districts: Rawalpindi 74%, Islamabad 9%"), r.lines().toString());
+        }
+
+        @Test
+        void partialShowsItToo() {
+            Verdict partial = new Verdict(Verdict.Status.PARTIAL, List.of(PUNJAB),
+                    Map.of(EvidenceType.TEXT, List.of(PUNJAB), EvidenceType.LOOK, List.of(PUNJAB)),
+                    Set.of(EvidenceType.TEXT, EvidenceType.LOOK), List.of());
+            assertTrue(report(partial, guess).lines().contains("Best guess, not confirmed:"));
+        }
+
+        @Test
+        void noDistrictEvidenceIsSaid() {
+            EvidenceReport r = report(unknown, new BestGuess(List.of(PUNJAB), List.of()));
+            assertTrue(r.lines().contains("  districts: none (no evidence at district level)"), r.lines().toString());
+        }
+
+        @Test
+        void lockedAndRefusedNeverShowIt() {
+            assertFalse(report(locked(List.of(PUNJAB, LAHORE)), guess).lines().stream()
+                    .anyMatch(l -> l.contains("Best guess")));
+            Verdict refused = new Verdict(Verdict.Status.REFUSED, List.of(), Map.of(), Set.of(), List.of("private home"));
+            assertFalse(report(refused, guess).lines().stream().anyMatch(l -> l.contains("Best guess")));
+        }
+
+        @Test
+        void noBestGuessNoSection() {
+            EvidenceReport r = EvidenceReport.of(new PhotoResult("p1", unknown, List.of(), List.of()));
+            assertFalse(r.lines().stream().anyMatch(l -> l.contains("Best guess")));
+        }
+    }
+
     @Nested
     class Headline {
         @Test
@@ -101,6 +197,18 @@ class EvidenceReportTest {
         void votesPerTypeWithShares() {
             assertTrue(report.lines().contains("  TEXT: Punjab 95% > Lahore 90%"), report.lines().toString());
             assertTrue(report.lines().contains("  LOOK: no vote"), report.lines().toString());
+        }
+
+        @Test
+        void tiedPlacesAtOneLevelAreJoinedWithOr() {
+            List<ScoredPlace> tied = List.of(new ScoredPlace("Islamabad Capital Territory", Level.PROVINCE, 0.45),
+                    new ScoredPlace("Punjab", Level.PROVINCE, 0.45), new ScoredPlace("Islamabad", Level.CITY, 1.0),
+                    new ScoredPlace("Rawalpindi", Level.CITY, 0.83));
+            Verdict v = new Verdict(Verdict.Status.UNKNOWN, List.of(), Map.of(EvidenceType.TEXT, tied), Set.of(),
+                    List.of());
+            EvidenceReport r = EvidenceReport.of(result(v, List.of(), List.of(), List.of()));
+            assertTrue(r.lines().contains("  TEXT: Islamabad Capital Territory 45% or Punjab 45% > Islamabad 100% or "
+                    + "Rawalpindi 83%"), r.lines().toString());
         }
 
         @Test
