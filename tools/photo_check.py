@@ -13,6 +13,10 @@ Two checks, in order:
      ground labels together get at least MIN_GROUND_SHARE; otherwise its reason is the reason of
      the highest-scoring reject label.
 
+A photo a person has looked at and found to be a real outdoor view, although the scene check refused it,
+is listed with the reason in reviewed_photos.csv (id, file, reason) and is let past both checks. The
+privacy gate is separate and still applies. The labels and the minimum are not tuned on those photos.
+
 Run on an existing photo set (every split, so nobody has to look at the test photos):
     python photo_check.py [--photos DIR] [--model-server URL] [--dry-run] [--report CSV]
 It removes rejected photos from photos.csv and ground-truth.csv, deletes their image files, and
@@ -37,6 +41,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_SERVER = "http://127.0.0.1:8765"
+REVIEWED_FILE = Path(__file__).resolve().parent / "reviewed_photos.csv"
 
 # ground-level views of a place: kept
 GROUND_LABELS = [
@@ -98,6 +103,18 @@ def check(row: dict, image: Path, scorer) -> str | None:
     """Why the photo is not a ground-level view of a place, or None if it is. Metadata first, so a
     NASA photo never goes to the scorer."""
     return metadata_reason(row) or scene_reason(scorer(image))
+
+
+def reviewed(path: Path = REVIEWED_FILE) -> dict[str, str]:
+    """The hand-reviewed photos the check must not refuse: photo id -> reason. Empty if there is no
+    file. Raises ValueError for a row without an id or a reason, or an id listed twice."""
+    out: dict[str, str] = {}
+    for r in _read(Path(path)):
+        id_, reason = (r.get("id") or "").strip(), (r.get("reason") or "").strip()
+        if not id_ or not reason or id_ in out:
+            raise ValueError(f"{path}: every row needs its own id and a reason, got {r}")
+        out[id_] = reason
+    return out
 
 
 class ModelServerScorer:
@@ -170,11 +187,13 @@ def rejected_ids(photos_dir: Path) -> set[str]:
     return {r["id"] for r in _read(Path(photos_dir) / "rejected.csv")}
 
 
-def clean(photos_dir: Path, scorer, dry_run: bool = False, log=print) -> CleanSummary:
+def clean(photos_dir: Path, scorer, dry_run: bool = False, log=print,
+          allowed: dict[str, str] | None = None) -> CleanSummary:
     """Checks every photo in photos_dir/photos.csv, whatever its split.
 
     Rejected photos leave photos.csv and ground-truth.csv, their image files are deleted, and they
-    are added to rejected.csv. A photo whose image is missing is kept, with a warning. With dry_run
+    are added to rejected.csv. A photo whose image is missing is kept, with a warning. A photo whose id
+    is in allowed (see reviewed) is kept without being scored. With dry_run
     nothing is written or deleted. Returns how many were checked, the rejects by reason, and every
     decision in file order.
     """
@@ -184,6 +203,9 @@ def clean(photos_dir: Path, scorer, dry_run: bool = False, log=print) -> CleanSu
     summary = CleanSummary()
     keep, gone = [], []
     for r in manifest:
+        if r["id"] in (allowed or {}):
+            keep.append(r)
+            continue
         image = photos_dir / r["file"]
         if not image.exists():
             log(f"  {r['id']}: image missing, kept unchecked")
@@ -224,7 +246,7 @@ def main(argv=None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="report only; change nothing")
     parser.add_argument("--report", type=Path, help="also write every decision to this CSV")
     args = parser.parse_args(argv)
-    s = clean(args.photos, ModelServerScorer(args.model_server), dry_run=args.dry_run)
+    s = clean(args.photos, ModelServerScorer(args.model_server), dry_run=args.dry_run, allowed=reviewed())
     if args.report:
         _write(args.report, ["id", "split", "source", "reason", "ground_share"],
                [{"id": d.id, "split": d.split, "source": d.source, "reason": d.reason or "",

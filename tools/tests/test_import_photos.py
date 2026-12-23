@@ -8,12 +8,15 @@ Partitions:
   location     GPS in the photo | lat/lon in the CSV (exact, rounded, rounded near a district border,
                bad number, half missing) | place text | nothing | outside every district
                | photo GPS first | GPS and text agree | disagree | text unknown beside GPS
-  status       no column | ok | ok with a note | leave out | check | label read from the sign
+  status       no column | ok | ok with a note | leave out | check | label read from the sign, with
+               and without "ok" in front
   folder       development | test | dev code not marked | code without a digit | no CSV | two CSVs
                | photo missing | photo not in the CSV | not an image
   checks       ground-level reject | private | the check itself fails: nothing is imported
+               | reviewed photo: past the ground-level check, never past the privacy gate
   copy         no metadata left | upright | the original is untouched | the id does not give the name
   cap          at most 10 a person, counting earlier imports | the same photos every time
+               | sign-label photos are not counted
   again        a second run adds nothing
   remove       a whole folder | one photo | cached readings go too | unknown code
 """
@@ -88,8 +91,8 @@ def folder(data, code, rows, columns="file,person,lat,lon,precision,place,status
     return d
 
 
-def run(data, code, ground=lambda p: None, private=lambda p: 0.1):
-    return ip.import_folder(data / "incoming" / code, data, data / "photos", ground, private)
+def run(data, code, ground=lambda p: None, private=lambda p: 0.1, allowed=None):
+    return ip.import_folder(data / "incoming" / code, data, data / "photos", ground, private, allowed or {})
 
 
 def read(data, name):
@@ -214,9 +217,21 @@ class TestStatus:
         assert len(ps.folds(photos, truth)) == 1          # never in the main numbers
         assert ps.problems(photos, truth) == []           # one person may be on both lists
 
-    def test_in_a_test_folder_such_a_label_is_rejected(self, data):
-        folder(data, "k7m2", ["a.jpg,P1,,,,Lahore,ok: label read from the photo's own sign"])
+    @pytest.mark.parametrize("start", ["ok: ", ""])
+    def test_in_a_test_folder_such_a_label_is_rejected(self, data, start):
+        folder(data, "k7m2", [f"a.jpg,P1,,,,Lahore,{start}label read from the photo's own sign"])
         assert outcome(run(data, "k7m2"), "a.jpg")["decision"] == "rejected"
+
+    def test_the_sign_mark_counts_without_ok_in_front(self, data):
+        folder(data, "dev1", ["a.jpg,P1,,,,Lahore,label read from the photo's own sign: report it separately"])
+        assert outcome(run(data, "dev1"), "a.jpg")["decision"] == "imported"
+        assert [p["split"] for p in read(data, "photos.csv")] == ["sign-label"]
+
+    @pytest.mark.parametrize("start", ["leave out: ", "check: "])
+    def test_the_sign_mark_does_not_override_leave_out_or_check(self, data, start):
+        folder(data, "dev1", [f"a.jpg,P1,,,,Lahore,{start}label read from the photo's own sign"])
+        run(data, "dev1")
+        assert read(data, "photos.csv") == []
 
     def test_no_status_column_means_every_row(self, data):
         folder(data, "k7m2", ["a.jpg,Lahore"], columns="file,place")
@@ -279,6 +294,22 @@ class TestChecks:
             run(data, "dev1", private=down)
         assert read(data, "photos.csv") == [] and list((data / "photos").rglob("*.jpg")) == []
 
+    def test_a_reviewed_photo_passes_the_ground_check_only(self, data):
+        d = folder(data, "dev1", ["a.jpg,P1,,,,Lahore,ok", "b.jpg,P1,,,,Lahore,ok"])
+        sha = hashlib.sha256((d / "photos" / "a.jpg").read_bytes()).hexdigest()
+        allowed = {f"incoming-dev1-{sha[:12]}": "a river bank"}
+        o = run(data, "dev1", ground=lambda p: "person", private=lambda p: ip.PRIVATE_AT, allowed=allowed)
+        assert "privacy gate" in outcome(o, "a.jpg")["reason"] and read(data, "photos.csv") == []
+        o = run(data, "dev1", ground=lambda p: "person", allowed=allowed)
+        assert outcome(o, "a.jpg")["decision"] == "imported"
+        assert outcome(o, "a.jpg")["reason"] == "reviewed by hand (ground-level check said person): a river bank"
+        assert outcome(o, "b.jpg")["reason"] == "ground-level check: person"
+
+    def test_a_reviewed_photo_the_check_accepts_has_no_note(self, data):
+        d = folder(data, "dev1", ["a.jpg,P1,,,,Lahore,ok"])
+        sha = hashlib.sha256((d / "photos" / "a.jpg").read_bytes()).hexdigest()
+        assert outcome(run(data, "dev1", allowed={f"incoming-dev1-{sha[:12]}": "x"}), "a.jpg")["reason"] == ""
+
 
 class TestStoredCopy:
     def test_no_metadata_upright_and_the_original_untouched(self, data):
@@ -308,6 +339,14 @@ class TestCap:
         again = run(data, "dev1")
         assert read(data, "photos.csv") == photos
         assert sum(r["decision"] == "already imported" for r in again.rows) == 11
+
+    def test_sign_label_photos_are_not_counted(self, data):
+        sign = "label read from the photo's own sign"
+        folder(data, "dev1", [f"p{i:02}.jpg,P1,,,,Lahore,ok" for i in range(10)]
+               + [f"s{i}.jpg,P1,,,,Lahore,{sign}" for i in range(2)])
+        for _ in range(2):   # the second run counts what the first one imported
+            run(data, "dev1")
+            assert sorted(p["split"] for p in read(data, "photos.csv")) == ["sign-label"] * 2 + ["train"] * 10
 
 
 class TestSamePlaceSameFold:

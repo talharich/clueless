@@ -8,6 +8,8 @@ Partitions:
   clean        rejected rows leave both CSVs and their files are deleted | every split is checked
                | rejected.csv lists id, split, source, reason | a second run changes nothing
                | dry run changes nothing | a missing image is kept with a warning
+  reviewed     listed photo kept by clean and never scored | file with a missing reason, a repeated id or
+               no file | the committed list
   scorer       sends the image and every label to /looks-like, returns label -> score
   fetch        a rejected new photo is not kept, its file is deleted, it is never fetched again
 """
@@ -112,6 +114,38 @@ def photo_set(tmp_path, rows):
 
 def read(path):
     return list(csv.DictReader(open(path, encoding="utf-8")))
+
+
+class TestReviewed:
+    HEADER = "id,file,reason\n"
+
+    def listed(self, tmp_path, text):
+        f = tmp_path / "reviewed.csv"
+        f.write_text(self.HEADER + text, encoding="utf-8")
+        return pc.reviewed(f)
+
+    def test_reads_id_and_reason(self, tmp_path):
+        assert self.listed(tmp_path, 'x-1,a.jpg,"a bridge, seen from its end"\n') == {"x-1": "a bridge, seen from its end"}
+
+    def test_no_file_means_nothing_is_listed(self, tmp_path):
+        assert pc.reviewed(tmp_path / "none.csv") == {}
+
+    @pytest.mark.parametrize("text", ["x-1,a.jpg,\n", "x-1,a.jpg,  \n", ",a.jpg,why\n", "x-1,a.jpg,why\nx-1,b.jpg,why\n"])
+    def test_a_missing_reason_or_id_or_a_repeat_is_an_error(self, tmp_path, text):
+        with pytest.raises(ValueError):
+            self.listed(tmp_path, text)
+
+    def test_the_committed_list_has_the_six_reviewed_photos(self):
+        rows = read(pc.REVIEWED_FILE)
+        assert [r["file"] for r in rows] == ["P1_01.jpg", "P1_11.jpg", "P1_13.jpg", "P2_05.jpg", "P2_11.jpg", "P3_03.jpg"]
+        assert len(pc.reviewed()) == 6
+
+    def test_clean_keeps_a_listed_photo_without_scoring_it(self, tmp_path):
+        out = photo_set(tmp_path, [row("mapillary-1"), row("mapillary-2")])
+        scorer = FakeScorer({"mapillary-1.jpg": scores(0.1), "mapillary-2.jpg": scores(0.1)})
+        pc.clean(out, scorer, log=lambda *_: None, allowed={"mapillary-1": "a street"})
+        assert [r["id"] for r in read(out / "photos.csv")] == ["mapillary-1"]
+        assert scorer.asked == ["mapillary-2.jpg"]
 
 
 class TestClean:
