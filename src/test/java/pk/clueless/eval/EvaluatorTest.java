@@ -185,6 +185,33 @@ class EvaluatorTest {
     }
 
     @Nested
+    class LocationPrecision {
+        private final Evaluation e = evaluator.score(List.of(locked("a", "Punjab", "Lahore"), locked("b", "Punjab", "Lahore"),
+                        locked("c", "Punjab", "Lahore")),
+                Map.of("a", truth("a", 31.52, 74.36, "Punjab", "Lahore"),
+                        "b", new GroundTruth("b", OptionalDouble.empty(), OptionalDouble.empty(), "Punjab", "Lahore",
+                                GroundTruth.Precision.AREA),
+                        "c", new GroundTruth("c", OptionalDouble.empty(), OptionalDouble.empty(), "Punjab", "Rawalpindi",
+                                GroundTruth.Precision.DISTRICT)));
+
+        @Test
+        void areaAndDistrictPhotosCountForProvinceAndDistrict() {
+            assertEquals(3, e.provinceRight());
+            assertEquals(2, e.cityRight());
+        }
+
+        @Test
+        void theyAreLeftOutOfDistances() {
+            assertEquals(OptionalDouble.empty(), e.outcomes().get(1).distanceKm());
+            assertEquals(1, e.located());
+            assertEquals(1, e.within(25));
+            String all = String.join("\n", e.summary(Map.of("a", "x", "b", "y", "c", "z")));
+            assertTrue(all.contains("within 25 km: 1 of 1 (100%)"), all);
+            assertTrue(all.contains("left out of the distances: 2 photos known only by area or district"), all);
+        }
+    }
+
+    @Nested
     class GuessAccuracy {
         private PhotoResult withGuess(PhotoResult r, List<String> provinces, List<String> districts) {
             List<ScoredPlace> ps = new java.util.ArrayList<>();

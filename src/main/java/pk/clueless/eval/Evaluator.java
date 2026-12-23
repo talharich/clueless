@@ -87,8 +87,9 @@ public final class Evaluator {
         Optional<Boolean> provinceRight = Optional.of(path.get(0).place().equals(t.province()));
         Optional<Boolean> cityRight = path.stream().filter(p -> p.level() == Level.CITY).findFirst()
                 .map(p -> p.place().equals(t.district()));
-        OptionalDouble km = places.centroid(deepest.place())
-                .map(c -> OptionalDouble.of(distanceKm(c[0], c[1], t.lat(), t.lon()))).orElse(OptionalDouble.empty());
+        OptionalDouble km = t.precision() != GroundTruth.Precision.GPS ? OptionalDouble.empty()
+                : places.centroid(deepest.place()).map(c -> OptionalDouble.of(
+                        distanceKm(c[0], c[1], t.lat().getAsDouble(), t.lon().getAsDouble()))).orElse(OptionalDouble.empty());
         return new Evaluation.Outcome(r.photoId(), v.status(), Optional.of(deepest.place()),
                 Optional.of(deepest.level()), provinceRight, cityRight, km, t, headline, r.warnings().size(), votes,
                 lookGuess, guessProvinces, guessDistricts);
