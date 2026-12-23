@@ -44,7 +44,7 @@ public final class Main {
               run PHOTO|FOLDER...   locate photos (.jpg, .jpeg, .png) and print each evidence report
               serve [--port N]      start the demo page on http://127.0.0.1:N/ (default 8080)
               evaluate              score the system on the photos from tools/fetch_photos.py
-                --split S           train (default), validation, test or all; tune on train and validation only
+                --split S           train (default: every photo that is not test) or test (final run only)
                 --limit N           only the first N photos of the split (by id)
                 --photos DIR        folder with photos.csv and ground-truth.csv (default data/photos)
             options:
@@ -284,6 +284,11 @@ public final class Main {
         if (c == null) {
             return 1;
         }
+        if (settings.lookProvince() && split.equals("train")) {
+            out.println("warning: the province classifier (--look-province) was trained on these photos, so these "
+                    + "scores are too good; its fair score is the cross-validation printed by "
+                    + "model-server/tools/train_province_probe.py");
+        }
         out.println("evaluating " + photos.size() + " " + split + " photos");
         List<PhotoResult> results = new ArrayList<>();
         try {
@@ -302,7 +307,7 @@ public final class Main {
             err.println(ex.getMessage());
             return 1;
         }
-        e.summary().forEach(out::println);
+        e.summary(set.uploaders()).forEach(out::println);
         Path file = settings.dataDir().resolve("eval").resolve(split + "-results.csv");
         try {
             EvaluationFile.write(file, e, set);

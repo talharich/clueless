@@ -67,6 +67,9 @@ class EvaluatorTest {
         return new GroundTruth(id, lat, lon, province, district);
     }
 
+    /** a and b share an uploader. */
+    private static final Map<String, String> UPLOADERS = Map.of("a", "ann", "b", "ann", "c", "cat", "d", "dan", "e", "eve");
+
     private final Evaluator evaluator = new Evaluator(tree());
 
     @Nested
@@ -169,8 +172,11 @@ class EvaluatorTest {
 
         @Test
         void summaryLines() {
-            String all = String.join("\n", e.summary());
+            String all = String.join("\n", e.summary(UPLOADERS));
             assertTrue(all.contains("photos: 5"), all);
+            // 3 of 5 have the right province answered: 3 of 3 in Punjab, 0 of 2 in Sindh
+            assertTrue(all.contains("right province answered: 3 of 5 (60%); average over provinces 50%; 95% range "), all);
+            assertTrue(all.contains("from resampling 4 uploaders"), all);
             assertTrue(all.contains("answered: 3 of 5 (60%)"), all);
             assertTrue(all.contains("province right: 3 of 3 answers (100%)"), all);
             assertTrue(all.contains("city right: 1 of 2 locked (50%)"), all);
@@ -227,10 +233,13 @@ class EvaluatorTest {
 
         @Test
         void summaryLines() {
-            String all = String.join("\n", e.summary());
-            assertTrue(all.contains("best guess, province: top-1 2 of 5 (40%), top-3 3 of 5 (60%)"), all);
-            assertTrue(all.contains("best guess, district: top-1 1 of 5 (20%), top-3 2 of 5 (40%)"), all);
-            assertTrue(all.contains("always guessing the most common province (Punjab): 3 of 5 (60%)"), all);
+            String all = String.join("\n", e.summary(UPLOADERS));
+            assertTrue(all.contains("best guess, province top-1: 2 of 5 (40%); average over provinces 33%"), all);
+            assertTrue(all.contains("best guess, province top-3: 3 of 5 (60%); average over provinces 50%"), all);
+            assertTrue(all.contains("best guess, district top-1: 1 of 5 (20%)"), all);
+            assertTrue(all.contains("best guess, district top-3: 2 of 5 (40%)"), all);
+            assertTrue(all.contains("always guessing the most common province (Punjab): 3 of 5 (60%); "
+                    + "average over provinces 50%"), all);
         }
     }
 
@@ -255,6 +264,13 @@ class EvaluatorTest {
         double b = e.outcomes().get(1).distanceKm().getAsDouble();
         assertEquals(b / 2, e.medianKm().getAsDouble(), 1e-9);
         assertEquals(OptionalDouble.empty(), evaluator.score(List.of(), Map.of()).medianKm());
+    }
+
+    @Test
+    void summaryNeedsEveryPhotosUploader() {
+        Evaluation e = evaluator.score(List.of(locked("a", "Punjab", "Lahore")),
+                Map.of("a", truth("a", 31.52, 74.36, "Punjab", "Lahore")));
+        assertThrows(IllegalArgumentException.class, () -> e.summary(Map.of("b", "bob")));
     }
 
     @Test

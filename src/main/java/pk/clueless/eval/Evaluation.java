@@ -10,6 +10,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 
 import pk.clueless.dsl.ast.Level;
 import pk.clueless.dto.EvidenceType;
@@ -205,8 +206,18 @@ public record Evaluation(List<Outcome> outcomes) {
         return list.subList(0, Math.min(k, list.size()));
     }
 
-    /** @return the scores as plain lines; unmodifiable */
-    public List<String> summary() {
+    /**
+     * The scores as plain lines. Every accuracy over all photos comes with its average over provinces
+     * and a 95% range from resampling whole uploaders (see {@link Score}), next to the baseline of
+     * always guessing the most common province.
+     *
+     * @param uploaders who took each photo, by photo id (see {@link PhotoSet#uploaders()}); not null
+     * @return the lines; unmodifiable
+     * @throws NullPointerException     if uploaders is null
+     * @throws IllegalArgumentException if a scored photo has no uploader there
+     */
+    public List<String> summary(Map<String, String> uploaders) {
+        Objects.requireNonNull(uploaders, "uploaders must not be null");
         List<String> out = new ArrayList<>();
         int n = photos();
         Map<Verdict.Status, Integer> s = byStatus();
@@ -221,11 +232,30 @@ public record Evaluation(List<Outcome> outcomes) {
         }
         out.add("median distance of answers: " + (medianKm().isPresent()
                 ? String.format(Locale.ROOT, "%.0f km", medianKm().getAsDouble()) : "no answers"));
-        out.add("best guess, province: top-1 " + of(guessProvinceRight(1), n) + ", top-3 " + of(guessProvinceRight(3), n));
-        out.add("best guess, district: top-1 " + of(guessDistrictRight(1), n) + ", top-3 " + of(guessDistrictRight(3), n));
+        out.add("right province answered: " + score(uploaders, o -> o.provinceRight().orElse(false)));
+        for (int k : List.of(1, 3)) {
+            out.add("best guess, province top-" + k + ": "
+                    + score(uploaders, o -> firstK(o.guessProvinces(), k).contains(o.truth().province())));
+        }
+        for (int k : List.of(1, 3)) {
+            out.add("best guess, district top-" + k + ": "
+                    + score(uploaders, o -> firstK(o.guessDistricts(), k).contains(o.truth().district())));
+        }
         mostCommonProvince().ifPresent(p -> out.add("always guessing the most common province (" + p + "): "
-                + of(mostCommonProvinceRight(), n)));
+                + score(uploaders, o -> o.truth().province().equals(p))));
         return List.copyOf(out);
+    }
+
+    private String score(Map<String, String> uploaders, Predicate<Outcome> right) {
+        List<Score.Item> items = new ArrayList<>();
+        for (Outcome o : outcomes) {
+            String uploader = uploaders.get(o.id());
+            if (uploader == null) {
+                throw new IllegalArgumentException("no uploader for " + o.id());
+            }
+            items.add(new Score.Item(o.truth().province(), uploader, right.test(o)));
+        }
+        return Score.of(items).line();
     }
 
     private static String of(int k, int n) {
