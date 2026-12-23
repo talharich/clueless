@@ -20,8 +20,8 @@ when sign shows "M-2" then restrict route to "M-2"
 # Two strong clues pointing to different provinces: trust both less.
 when strong clues disagree at province then lower disagreeing clues by 0.3
 
-# Don't name a city unless at least 2 kinds of evidence agree.
-when agreeing evidence < 2 at city then stop at province
+# There is no rule here for "name a city only if 2 kinds of evidence agree": the vote already asks for
+# that at every level, and it knows which place a rule gives a sign.
 
 # Map data older than 3 years may be out of date.
 when match age > 3 years then lower match by 0.5

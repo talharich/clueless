@@ -55,11 +55,11 @@ class RuleFileParserTest {
     @Nested
     class ValidRules {
         @Test
-        void coreRuleFileParsesAllTwelveRules() throws IOException {
+        void coreRuleFileParsesAllElevenRules() throws IOException {
             // the LESCO and 042 rules moved to the generated rules/reference.rules
             ParseResult r = RuleFileParser.parse(Path.of("rules", "core.rules"));
             assertFalse(r.hasErrors(), () -> "unexpected errors: " + r.errors());
-            assertEquals(12, r.rules().size());
+            assertEquals(11, r.rules().size());
         }
 
         @Test

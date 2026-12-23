@@ -414,6 +414,9 @@
   #map .leaflet-bar a:hover { background: var(--paper-3); }
   .fix { color: var(--red); filter: drop-shadow(0 0 1.5px var(--paper)) drop-shadow(0 0 1px var(--paper)); }
   .fix svg { display: block; width: 44px; height: 44px; transform: rotate(4deg); }
+  .pin { color: var(--map); filter: drop-shadow(0 0 1.5px var(--paper)); }
+  .pin svg { display: block; width: 26px; height: 36px; }
+  .pin-note { margin: 0; padding: 7px 0 0; font-size: 15px; color: var(--map); }
   .mapfig { margin: 22px 0 0; }
   .coords { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0 0; font: 400 14.5px/1.4 var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
   .coords a { color: var(--ink); white-space: nowrap; }
@@ -757,6 +760,7 @@
   <div id="detail" hidden>
     <figure id="mapfig" class="mapfig">
       <div id="map"></div>
+      <p id="pin-note" class="pin-note" hidden></p>
       <figcaption class="coords"><span id="coords"></span><a id="maplink" target="_blank" rel="noopener">Open on OpenStreetMap &#8599;</a></figcaption>
     </figure>
     <div id="guessBox"><h2>Best guess, not confirmed</h2>
@@ -1028,6 +1032,14 @@
     const cut = d.headline.search(/,\s*agreed by /);
     // The level in brackets is left out: the steps below already show how deep the search went.
     $("headline").textContent = (cut >= 0 ? d.headline.slice(0, cut) : d.headline).replace(/\s*\((province|city|area|route)\)$/i, "");
+    // Nothing agreed, but there is a best guess: name it, saying it is not confirmed. The stamp stays UNKNOWN.
+    // A district is named only if the signs or the map voted for it (two if they tie, as for code 051); a
+    // car's plate or the look of the photo is not enough. Otherwise it is the province.
+    if (d.status === "UNKNOWN" && d.bestGuess) {
+      const voted = [...d.votes.TEXT, ...d.votes.MAP].map(p => p.place);
+      const named = d.bestGuess.districts.filter(p => voted.includes(p.place)).slice(0, 2);
+      $("headline").textContent = "Probably " + (named.length ? named : d.bestGuess.provinces.slice(0, 1)).map(p => p.place).join(" or ") + ", not confirmed";
+    }
     const agreed = $("agreed"); agreed.replaceChildren();
     if (d.agreeing && d.agreeing.length) {
       agreed.append("Agreed by ");
@@ -1049,7 +1061,7 @@
     // With nothing locked there was no zoom; "Pakistan" alone in red would read like an answer.
     $("path").hidden = d.path.length === 0;
 
-    drawMap(d.path);
+    drawMap(d.path, d.mapMatch);
 
 
     const clues = $("clues"); clues.replaceChildren();
@@ -1345,15 +1357,20 @@
     return d + "\u00b0" + String(m).padStart(2, "0") + "\u2032" + String(s).padStart(2, "0") + "\u2033" + (x >= 0 ? pos : neg);
   }
   // Leaflet loads on its own time; if a result is already showing when it arrives, draw its map then.
-  window.addEventListener("leaflet-ready", () => { if (hasResult && lastData) drawMap(lastData.path); });
+  window.addEventListener("leaflet-ready", () => { if (hasResult && lastData) drawMap(lastData.path, lastData.mapMatch); });
   const RING = { PROVINCE: 160000, CITY: 12000, AREA: 1800, ROUTE: 800 }; // metres
-  function drawMap(path) {
-    const where = path.length ? path[path.length - 1] : null, depth = path.length;
-    if (!where || where.lat == null) { $("mapfig").hidden = true; return; }
+  // The X is the answer. A pin in the map reader's ink is a named place found on the map: near the
+  // photo perhaps, but not the answer, so with nothing locked it stands alone and there is no X.
+  function drawMap(path, pin) {
+    const last = path.length ? path[path.length - 1] : null, depth = path.length;
+    const where = last && last.lat != null ? last : null, at = where || pin;
+    if (!at) { $("mapfig").hidden = true; return; }
     $("mapfig").hidden = false;
-    const zoom = depth >= 3 ? 13 : depth === 2 ? 10 : 7;
-    $("maplink").href = `https://www.openstreetmap.org/?mlat=${where.lat}&mlon=${where.lon}#map=${zoom}/${where.lat}/${where.lon}`;
-    $("coords").textContent = where.place + " \u00b7 " + dms(where.lat, "N", "S") + "  " + dms(where.lon, "E", "W") + " \u00b7 centre of the " + where.level.toLowerCase();
+    const zoom = !where || depth >= 3 ? 13 : depth === 2 ? 10 : 7;
+    $("maplink").href = `https://www.openstreetmap.org/?mlat=${at.lat}&mlon=${at.lon}#map=${zoom}/${at.lat}/${at.lon}`;
+    $("coords").textContent = (at.place || at.name) + " \u00b7 " + dms(at.lat, "N", "S") + "  " + dms(at.lon, "E", "W") + (where ? " \u00b7 centre of the " + where.level.toLowerCase() : "");
+    $("pin-note").hidden = !pin;
+    $("pin-note").textContent = pin ? pin.name + " is here on the map. The photo may be nearby." : "";
     // Without Leaflet (offline), the coordinates and the link still give the answer.
     $("map").hidden = typeof L === "undefined";
     if ($("map").hidden) return;
@@ -1380,12 +1397,17 @@
     // ending at the X, the way a route is drawn on a treasure map.
     const trail = path.filter(p => p.lat != null).map(p => [p.lat, p.lon]);
     if (trail.length > 1) L.polyline(trail, { color: "#8f1d14", weight: 3, dashArray: "1 8", lineCap: "round", interactive: false }).addTo(layer);
-    L.marker([where.lat, where.lon], { icon, title: where.place }).addTo(layer);
+    if (pin) {
+      const pinIcon = L.divIcon({ className: "pin", iconSize: [26, 36], iconAnchor: [13, 36],
+        html: '<svg viewBox="0 0 26 36" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M13 36 C10 27 1 21 1 13 A12 12 0 0 1 25 13 C25 21 16 27 13 36 Z M13 8 A5 5 0 1 0 13 18 A5 5 0 1 0 13 8 Z"/></svg>' });
+      L.marker([pin.lat, pin.lon], { icon: pinIcon, title: $("pin-note").textContent }).addTo(layer);
+    }
+    if (where) L.marker([where.lat, where.lon], { icon, title: where.place }).addTo(layer);
     // The map is drawn while the findings are still hidden, so measure it and fit the view once it shows.
-    map.setView([where.lat, where.lon], zoom);
+    map.setView([at.lat, at.lon], zoom);
     setTimeout(() => {
       map.invalidateSize();
-      if (inner) map.fitBounds(inner.getBounds().pad(0.6), { maxZoom: 14, animate: false });
+      if (inner) map.fitBounds(pin ? inner.getBounds().pad(0.6).extend([pin.lat, pin.lon]) : inner.getBounds().pad(0.6), { maxZoom: 14, animate: false });
     }, 50);
   }
 

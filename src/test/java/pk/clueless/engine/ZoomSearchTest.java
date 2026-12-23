@@ -419,10 +419,9 @@ class ZoomSearchTest {
             assertFalse(r.refused());
             assertEquals("Punjab", r.topPath().get(0).place());
             assertEquals("Lahore", r.topPath().get(1).place());
-            // only text and map evidence, and they can't agree on a city yet, so the stop rule
-            // keeps the search at province level
-            assertEquals(Optional.of(Level.PROVINCE), r.outcome().stopAt());
-            assertEquals(List.of("Punjab"), checker.checkedPlaces());
+            // no stop rule, so the search goes on to check the city too; the vote decides what to answer
+            assertEquals(Optional.empty(), r.outcome().stopAt());
+            assertEquals(List.of("Punjab", "Lahore"), checker.checkedPlaces().subList(0, 2));
             assertTrue(r.warnings().isEmpty(), () -> "warnings: " + r.warnings());
             // LESCO also serves Kasur, Okara and Sheikhpura, which the small test tree lacks: the
             // engine skips those boosts with a warning, and nothing else is wrong

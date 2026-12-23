@@ -1104,8 +1104,8 @@ class RuleEngineTest {
                     new FakeGuessMap.Call("boost", Level.CITY, "Islamabad", 0.9, List.of()),
                     new FakeGuessMap.Call("boost", Level.CITY, "Islamabad", 0.8, List.of())), map.calls());
             assertTrue(map.score(Level.PROVINCE, "Islamabad Capital Territory") > ictBefore);
-            // only text evidence so far, so the city can't be named yet
-            assertEquals(Optional.of(Level.PROVINCE), out.stopAt());
+            // no shipped rule limits the depth: whether the city may be named is up to the vote
+            assertEquals(Optional.empty(), out.stopAt());
             assertTrue(out.fired().stream().anyMatch(f -> f.explanation().contains("sign shows CDA")));
         }
 

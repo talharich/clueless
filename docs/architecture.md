@@ -158,7 +158,7 @@ To know whether evidence types agree, each type needs its own opinion. So each p
 
 | Status | Meaning | Example |
 | --- | --- | --- |
-| LOCKED | Agreement at city level or deeper | "Lahore" |
+| LOCKED | Agreement at city level or deeper, or on a province with only one city | "Lahore" |
 | PARTIAL | Agreement only at province level | "Punjab, not sure which city" |
 | UNKNOWN | No two types agree anywhere | "Can't tell" |
 | REFUSED | The safety check stopped it | Private home |
@@ -517,12 +517,49 @@ that little, not what it does when every sign is read.
 (`serve --examples DIR`). They were picked by hand to show different behaviours, so the page calls them
 "examples, not results". Their signs were read beforehand with `gemini-3.1-flash-lite` into
 `data/demo/signs`; the script gives the model server that cache and no API keys, so the demo sends
-nothing out and works offline. Only the map picture needs the internet. `data/demo` is not in git.
+nothing out and works offline. Only the map picture needs the internet. `data/demo` is not in git. With
+`-Live` (24 December 2026) the reader gets the key from `model-server/.env`, so the signs on dropped
+photos are read too; those photos are sent to the reading service.
+
+### City answers (24 December 2026)
+
+- **The rule `when agreeing evidence < 2 at city then stop at province` is gone from `core.rules`.** It
+  fired on every photo, so nothing could lock below the province. Its condition counts clues that name a
+  place, but sign clues never do (rules give them places) and the looks-like agent only names provinces,
+  so it never counted more than one type at city level. The rule wasn't needed: the vote already asks for
+  two agreeing types at every level, and it counts the places that rules give to signs. Teaching the
+  condition to count those too would have meant a second copy of the vote's own logic. The condition is
+  still in the rule language.
+- **One board is one sign, whatever its letter case.** The reader may list a board both as a sign
+  ("FAISAL MOSQUE") and as a landmark ("Faisal Mosque"). That counted as two signs, so one board could
+  give TEXT and MAP a vote each. Signs are now compared after normalising.
+- **A province with one city.** When a province is agreed and has only one city in the place tree, the
+  answer is that city. This applies to Islamabad. Azad Kashmir also has one entry at city level, but it is
+  a placeholder named after the province (the district borders we use don't divide it), so it is not named.
+- **The search now looks further.** With no stop rule it also checks cities and areas against the map for
+  every photo with a likely enough place, so more map matches are found than before.
+- **The page** says "Probably X, not confirmed" when nothing locks but there is a best guess; the status
+  stays UNKNOWN. X is a district only if TEXT or MAP voted for it (two joined with "or" if they tie, as
+  for code 051), and otherwise the first province of the best guess. On the 109
+  non-test photos with a best guess and no answer, that names the right place 77 times; always naming the
+  first district would, 64 times.
+- **Known problem: the "Orange Line train" scene rule fires on photos from elsewhere.** On the 359
+  non-test photos it made LOOK vote for Lahore 20 times, and 1 was in Lahore. No answer came from it, but
+  one sign that names Lahore on such a photo would now lock Lahore. The rule needs a stricter check.
+- **Second pin.** When a map match is strong enough to vote (0.5) and we know which map feature it is, a second
+  pin shows where that is.
+
+- **Measured again by cross-validation**, as on 23 December, on the same 359 non-test photos with the
+  readings we have (47 now, 5 more than then). The old and the new code were run on the same readings: 2
+  photos changed, both from the right province to the right city (Sargodha, by TEXT and MAP; Islamabad, by
+  LOOK and MAP). LOCKED 2, PARTIAL 0, UNKNOWN 307, REFUSED 50. Best guess, province top-1: 79 of 359
+  (22%), top-3: 82 of 359 (23%); district: 5 of 359 (1%). The extra right guess comes from a new reading
+  (Layyah), not from the code.
 
 ## Still to decide
 
 - [x] Agree the scoring maths above (Talha + Rafay)
-- [ ] Which sign reader evaluation runs with. Groq (`qwen/qwen3.8-27b`) runs out of its daily token limit within one validation run. The Gemini key is on the free tier, 15 requests a minute for `gemini-3.1-flash-lite`, which found text on about twice as many photos as Groq; `gemini-3.8-flash` was busy. Not yet decided; the free OpenRouter models were unavailable upstream
+- [x] Which sign reader to use: Gemini, `gemini-3.1-flash-lite` (the default). Groq (`qwen/qwen3.8-27b`) runs out of its daily token limit within one validation run. The Gemini key is on the free tier, 15 requests a minute for `gemini-3.1-flash-lite`, which found text on about twice as many photos as Groq; `gemini-3.8-flash` was busy; the free OpenRouter models were unavailable upstream
 - [x] How to split and train so that no uploader is on both sides: the split is by uploader, and scores come from cross-validation grouped by uploader (see above). More uploaders per province are still needed
 - [ ] The privacy threshold: 3 of the 5 validation refusals were not homes (an orchard at 0.52 and 0.63, a shopfront from the scene rule)
 - [x] Which image model the looks-like agent uses: StreetCLIP, zero-shot, for the province; CLIP ViT-B/32 (`openai/clip-vit-base-patch32`) for the scene (see above)

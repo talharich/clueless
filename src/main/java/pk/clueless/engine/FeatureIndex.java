@@ -24,6 +24,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import pk.clueless.dsl.ast.Level;
+import pk.clueless.dto.Clue;
+import pk.clueless.dto.ClueKind;
 import pk.clueless.geo.PlaceTree;
 
 /**
@@ -253,6 +255,27 @@ public final class FeatureIndex {
                 case ROUTE -> false;
             }).toList();
         });
+    }
+
+    /**
+     * Finds the feature a map match is about, for showing where it is.
+     *
+     * @param clue a clue; not null
+     * @return the feature, if the clue is a map match and exactly one feature in the clue's place has
+     *         the matched name and category; empty otherwise, since between two branches of one shop
+     *         the clue does not say which it meant
+     * @throws NullPointerException if clue is null
+     */
+    public Optional<Feature> matched(Clue clue) {
+        checkRep();
+        Objects.requireNonNull(clue, "clue must not be null");
+        if (clue.kind() != ClueKind.MAP_MATCH || clue.place().isEmpty()) {
+            return Optional.empty();
+        }
+        List<Indexed> found = indexedIn(clue.place().get(), clue.level().orElseThrow()).stream()
+                .filter(i -> MapMatch.isAbout(clue, i.feature())).limit(2).toList();
+        checkRep();
+        return found.size() == 1 ? Optional.of(found.get(0).feature()) : Optional.empty();
     }
 
     /** Every feature with its normalised texts, in file order. */
