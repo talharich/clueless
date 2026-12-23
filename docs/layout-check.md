@@ -36,7 +36,7 @@ near a photo that does *not* show it.
 
 | Feature | In the extract | Against outside figures | Found | By chance | Verdict |
 | --- | --- | --- | --- | --- | --- |
-| Railway | 8,929 km of track in use | 7,791 km of route, not counting double track, sidings and yards | 3 of 3 within 300 m | 8 of 147 | Good. One of the three is a disused line, which has its own tag |
+| Railway | 8,929 km of track in use | 7,791 km of route, not counting double track, sidings and yards | 3 of 3 within 300 m | 8 of 147, tracks in use only | Good. One of the three is a disused line, which has its own tag |
 | Canal or river | 41,046 km of canal, 70,781 km of river | 64,000 km of main canals and distributaries | 2 of 3 within 500 m | 30 of 146 | Fair, about two thirds of the canals |
 | Bridge or flyover | 34,340 pieces | none found | 6 of 6 within 100 m | 54 of 143 within 500 m | Good, but so common in towns that it narrows little |
 | Pylon line | 44,990 km, 143,210 pylons | 500 kV: 8,789 of 8,825 km; 220 kV: 10,772 of 11,672 km (June 2023); none found for 132 kV | 2 of 4 within 1 km | 64 of 144 | Good for the largest lines |
