@@ -127,13 +127,13 @@ public final class ModelServerClient {
     }
 
     /**
-     * Asks the server's trained province classifier how likely each province is.
+     * Asks the server's province model (StreetCLIP, zero-shot) how likely each province is.
      *
      * @param image the photo file; not null
      * @return one score per province, adding up to 1, as an unmodifiable list
      * @throws NullPointerException if image is null
      * @throws ModelServerException as for {@link #privateHouse}; with {@link ModelServerException#status()}
-     *                              503 when the server has no trained classifier, and 404 when the
+     *                              503 when the server has no province model, and 404 when the
      *                              server is too old to have the endpoint
      */
     public List<LabelScore> provinceScores(Path image) throws ModelServerException {

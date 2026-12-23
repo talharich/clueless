@@ -123,7 +123,8 @@ public final class Clueless {
         // each call may take as long as all the agents together are allowed to
         Set<String> brands = brands(settings.rulesDir().resolve(BRANDS_FILE));
         ModelServerClient client = new ModelServerClient(settings.modelServer(), settings.agentTimeout());
-        List<Agent> agents = List.of(new TextAgent(client), new LooksLikeAgent(client, rules, places, settings.lookProvince()));
+        List<Agent> agents = List.of(new TextAgent(client),
+                new LooksLikeAgent(client, rules, places, settings.lookProvince(), settings.lookMinScore()));
         RuleEngine engine = new RuleEngine();
         Supplier<GuessMap> maps = () -> new ScoredGuessMap(places);
         PhotoPipeline pipeline = new PhotoPipeline(new ModelPrivacyGate(client), agents, rules,
