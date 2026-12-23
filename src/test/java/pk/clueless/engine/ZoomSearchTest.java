@@ -68,7 +68,7 @@ class ZoomSearchTest {
 
     private static Clue mapMatch(String place, Level level, double strength) {
         return new Clue(EvidenceType.MAP, ClueKind.MAP_MATCH, "match in " + place, Optional.of(place),
-                Optional.of(level), strength, OptionalDouble.empty());
+                Optional.of(level), strength, OptionalDouble.empty(), Optional.of("sign in " + place));
     }
 
     private static Clue privateHouse() {
@@ -163,7 +163,7 @@ class ZoomSearchTest {
             // the old map match the checker finds for Punjab makes the stop rule hold,
             // so Punjab's cities are never checked
             Clue oldMatch = new Clue(EvidenceType.MAP, ClueKind.MAP_MATCH, "old match", Optional.of("Punjab"),
-                    Optional.of(Level.PROVINCE), 0.6, OptionalDouble.of(5));
+                    Optional.of(Level.PROVINCE), 0.6, OptionalDouble.of(5), Optional.of("old sign"));
             FakeCandidateChecker checker = new FakeCandidateChecker(Map.of("Punjab", List.of(oldMatch)));
             SearchResult r = search.search(rules("when match age > 2 years then stop at province"),
                     List.of(look("Lahore", Level.CITY, 0.9)), checker);

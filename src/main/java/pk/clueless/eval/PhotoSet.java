@@ -4,7 +4,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 
 import pk.clueless.dto.Photo;
@@ -23,12 +26,12 @@ public record PhotoSet(List<Entry> entries) {
      *
      * @param id       the photo id, e.g. mapillary-123; not blank
      * @param file     the photo file, resolved against the CSV's folder; not null
-     * @param source   mapillary or wikimedia
+     * @param source   mapillary, wikimedia or incoming
      * @param licence  e.g. CC BY-SA 4.0
      * @param author   who took it, for credits
      * @param pageUrl  the photo's page at its source, for credits
      * @param captured when it was taken (yyyy-mm-dd) or ""
-     * @param split    train or test
+     * @param split    train (photos to develop on), test, or sign-label (see {@link #SPLITS})
      */
     public record Entry(String id, Path file, String source, String licence, String author, String pageUrl,
                         String captured, String split) {
@@ -48,8 +51,12 @@ public record PhotoSet(List<Entry> entries) {
         }
     }
 
-    /** The splits {@link #photos} accepts. */
-    public static final List<String> SPLITS = List.of("train", "test", "all");
+    /**
+     * The splits {@link #photos} accepts. sign-label holds photos whose true place was read off a sign in
+     * the photo itself: they are scored on their own, never in the main numbers. There is no way to ask for two at once, so test photos never
+     * slip into another run.
+     */
+    public static final List<String> SPLITS = List.of("train", "test", "sign-label");
 
     private static final List<String> COLUMNS = List.of("id", "file", "source", "licence", "author", "page_url",
             "captured", "split");
@@ -91,7 +98,7 @@ public record PhotoSet(List<Entry> entries) {
     /**
      * The photos of one split, as the system sees them: id and file only.
      *
-     * @param split train, test or all
+     * @param split one of {@link #SPLITS}
      * @param limit the most photos to return, 0 or more. When it is smaller than the split, the
      *              photos are a stable spread over the whole split (the lowest {@link #spreadKey}),
      *              not the first ids, which can cluster by source or district.
@@ -105,10 +112,25 @@ public record PhotoSet(List<Entry> entries) {
         if (limit < 0) {
             throw new IllegalArgumentException("limit must not be negative");
         }
-        return entries.stream().filter(e -> split.equals("all") || e.split().equals(split))
+        return entries.stream().filter(e -> e.split().equals(split))
                 .sorted(Comparator.comparing(PhotoSet::spreadKey)).limit(limit)
                 .sorted(Comparator.comparing(Entry::id))
                 .map(e -> new Photo(e.id(), e.file())).toList();
+    }
+
+    /**
+     * Who took each photo, for keeping one uploader's photos together when scoring.
+     *
+     * @return the author by photo id, lower case with spaces collapsed; a photo with no author gets its
+     *         own id; unmodifiable
+     */
+    public Map<String, String> uploaders() {
+        Map<String, String> out = new HashMap<>();
+        for (Entry e : entries) {
+            String name = e.author().strip().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
+            out.put(e.id(), name.isEmpty() ? e.id() : name);
+        }
+        return Map.copyOf(out);
     }
 
     /**

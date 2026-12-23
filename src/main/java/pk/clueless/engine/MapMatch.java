@@ -33,8 +33,11 @@ final class MapMatch {
     private MapMatch() {
     }
 
-    /** A sign or landmark text from the photo, with its normalised tokens. */
-    record Sign(ClueKind kind, String text, List<String> tokens) {
+    /**
+     * A sign or landmark text from the photo, with its normalised tokens and the sign it was read
+     * from (the clue's source text, else the text itself).
+     */
+    record Sign(ClueKind kind, String text, List<String> tokens, String source) {
         Sign {
             tokens = List.copyOf(tokens);
         }
@@ -49,7 +52,8 @@ final class MapMatch {
     }
 
     /**
-     * The SIGN_TEXT and LANDMARK clues, one per normalised text (the first one wins), skipping
+     * The SIGN_TEXT and LANDMARK clues (never PLATE_CITY or any other kind), one per normalised
+     * text (the first one wins), skipping
      * texts that normalise to nothing, texts with no letters (house numbers, prices) and texts
      * that name a nationwide brand, which says nothing about where the photo was taken.
      */
@@ -57,7 +61,7 @@ final class MapMatch {
         Map<String, Sign> byKey = new LinkedHashMap<>();
         for (Clue c : clues) {
             if (c.kind() == ClueKind.SIGN_TEXT || c.kind() == ClueKind.LANDMARK) {
-                Sign s = new Sign(c.kind(), c.value(), TextMatch.tokens(c.value()));
+                Sign s = new Sign(c.kind(), c.value(), TextMatch.tokens(c.value()), c.sourceText().orElse(c.value()));
                 if (!s.tokens().isEmpty() && hasLetter(s.key()) && !namesBrand(s.tokens(), brands)) {
                     byKey.putIfAbsent(s.key(), s);
                 }
@@ -143,10 +147,10 @@ final class MapMatch {
                 + ")";
     }
 
-    /** The MAP_MATCH clue for a match, pointing at {@code place}. */
+    /** The MAP_MATCH clue for a match, pointing at {@code place}, naming the sign it came from. */
     static Clue clue(Match m, String place, Level level, Clock clock) {
         return new Clue(EvidenceType.MAP, ClueKind.MAP_MATCH, describe(m), Optional.of(place), Optional.of(level),
-                m.strength(), age(m.feature(), clock));
+                m.strength(), age(m.feature(), clock), Optional.of(m.sign().source()));
     }
 
     /** Years from the feature's last edit to now; 0 for an edit in the future; empty if unknown. */

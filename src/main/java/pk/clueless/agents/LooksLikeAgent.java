@@ -1,12 +1,14 @@
 package pk.clueless.agents;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalDouble;
+import java.util.Set;
 
 import pk.clueless.dsl.ast.Condition;
 import pk.clueless.dsl.ast.Level;
@@ -18,27 +20,23 @@ import pk.clueless.dto.Photo;
 import pk.clueless.geo.PlaceTree;
 import pk.clueless.ml.LabelScore;
 import pk.clueless.ml.ModelServerClient;
+import pk.clueless.ml.ModelServerException;
 
 /**
- * The looks-like agent: asks the model server's zero-shot CLIP model what the scene looks like,
- * and turns the answers into LOOK clues. It makes two calls per photo, because CLIP's scores are
- * shared out (softmax) among the labels sent together:
+ * The looks-like agent: asks the model server what the scene looks like and which province it looks
+ * like, and turns the answers into LOOK clues. It makes two calls per photo:
  * <ol>
- *   <li><b>Scene:</b> one label per "scene shows" and "scene is" value in the rules (for example
- *       "a photo of private house"), plus a few {@link #NEUTRAL_LABELS} so that a scene showing
- *       none of them doesn't hand all the score to one rule label. A rule label scoring at least
- *       {@value #SCENE_MIN_SCORE} becomes a SCENE_TAG ("scene shows") or SCENE_KIND ("scene is")
- *       clue with the rule's own value and strength = score. Skipped if the rules have no such
- *       conditions.</li>
- *   <li><b>Province:</b> if the server has a trained province classifier ({@code /province-scores},
- *       trained on the training photos), its best province becomes a PLACE_GUESS clue at PROVINCE
- *       level with strength = probability, but only if it is at least {@value #CLASSIFIER_MIN_SCORE}.
- *       Without one (503 or 404), the old zero-shot way: one label per province ("a street in
- *       Punjab, Pakistan"), and the best becomes a clue if it scores at least
- *       {@value #PROVINCE_MIN_SCORE}. On the training photos the zero-shot way was right 29% of the
- *       time, below the 47% of always answering the most common province; the classifier 62%.</li>
+ *   <li><b>Scene</b> ({@code /looks-like}, zero-shot CLIP): one label per "scene shows" and "scene
+ *       is" value in the rules (for example "a photo of private house"), plus a few
+ *       {@link #NEUTRAL_LABELS} so that a scene showing none of them doesn't hand all the score to
+ *       one rule label. A rule label scoring at least {@value #SCENE_MIN_SCORE} becomes a SCENE_TAG
+ *       ("scene shows") or SCENE_KIND ("scene is") clue with the rule's own value and strength =
+ *       score. Skipped if the rules have no such conditions.</li>
+ *   <li><b>Province</b> ({@code /province-scores}, zero-shot StreetCLIP), on unless turned off: its
+ *       best province becomes a PLACE_GUESS clue at PROVINCE level with strength = its probability,
+ *       but only if that is at least the cut-off, {@value #PROVINCE_MIN_SCORE} by default. A server
+ *       without StreetCLIP (503 or 404) gives no province clue; the scene clues still count.</li>
  * </ol>
- * The thresholds are first guesses and need tuning on the training photos (never the test set).
  *
  * <p>Thread safety: all fields are final; the labels are worked out once in the constructor and
  * kept in unmodifiable collections, and the client is thread safe. So one agent can read several
@@ -49,15 +47,12 @@ public final class LooksLikeAgent implements Agent {
     /** A scene label needs at least this score to become a clue. */
     public static final double SCENE_MIN_SCORE = 0.3;
 
-    /** The best province label needs at least this score to become a clue. */
-    public static final double PROVINCE_MIN_SCORE = 0.4;
-
     /**
-     * With the server's trained province classifier, the best province needs at least this
-     * probability to become a clue. On held-back training photos the classifier was right 93% of
-     * the time at or above it (62% overall).
+     * How sure StreetCLIP must be of its best province for it to become a clue. Chosen on the
+     * non-test photos so that about 80% of such guesses are right: cross-validated with uploaders
+     * kept apart, 75 of 95 were (model-server/tools/choose_province_cutoff.py).
      */
-    public static final double CLASSIFIER_MIN_SCORE = 0.7;
+    public static final double PROVINCE_MIN_SCORE = 0.83;
 
     /** Labels sent with the scene labels as a baseline; they never become clues. */
     public static final List<String> NEUTRAL_LABELS = List.of(
@@ -66,11 +61,13 @@ public final class LooksLikeAgent implements Agent {
     private final ModelServerClient client;
     /** scene label sent -> (rule value, clue kind); in rule order */
     private final Map<String, List<Map.Entry<String, ClueKind>>> sceneLabels;
-    /** province label sent -> province name; in tree order */
-    private final Map<String, String> provinceLabels;
+    /** the provinces of the place tree; a guess for anything else is ignored */
+    private final Set<String> provinces;
+    private final boolean guessProvince;
+    private final double provinceMinScore;
 
     /**
-     * Makes a looks-like agent.
+     * Makes a looks-like agent that also guesses the province, with the default cut-off.
      *
      * @param client the model server client; not null
      * @param rules  the parsed rules, read once for their "scene shows" and "scene is" values;
@@ -79,6 +76,28 @@ public final class LooksLikeAgent implements Agent {
      * @throws NullPointerException if an argument is null
      */
     public LooksLikeAgent(ModelServerClient client, List<Rule> rules, PlaceTree places) {
+        this(client, rules, places, true, PROVINCE_MIN_SCORE);
+    }
+
+    /**
+     * Makes a looks-like agent.
+     *
+     * @param client           the model server client; not null
+     * @param rules            the parsed rules, read once for their "scene shows" and "scene is"
+     *                         values; not null, no null elements
+     * @param places           the place hierarchy, read once for the provinces; not null
+     * @param guessProvince    whether to guess the province; when off, the server is never asked
+     * @param provinceMinScore how sure the guess must be to become a clue, 0 to 1
+     * @throws NullPointerException     if an argument is null
+     * @throws IllegalArgumentException if provinceMinScore is not from 0 to 1
+     */
+    public LooksLikeAgent(ModelServerClient client, List<Rule> rules, PlaceTree places, boolean guessProvince,
+                          double provinceMinScore) {
+        if (!(provinceMinScore >= 0 && provinceMinScore <= 1)) {
+            throw new IllegalArgumentException("provinceMinScore must be from 0 to 1, got " + provinceMinScore);
+        }
+        this.guessProvince = guessProvince;
+        this.provinceMinScore = provinceMinScore;
         this.client = Objects.requireNonNull(client, "client must not be null");
         Objects.requireNonNull(rules, "rules must not be null");
         Objects.requireNonNull(places, "places must not be null");
@@ -94,23 +113,16 @@ public final class LooksLikeAgent implements Agent {
         }
         scene.replaceAll((k, v) -> List.copyOf(v));
         this.sceneLabels = java.util.Collections.unmodifiableMap(scene);
-        Map<String, String> provinces = new LinkedHashMap<>();
-        for (String p : places.childrenOf("Pakistan")) {
-            provinces.put("a street in " + p + ", Pakistan", p);
-        }
-        this.provinceLabels = java.util.Collections.unmodifiableMap(provinces);
+        this.provinces = Set.copyOf(places.childrenOf("Pakistan"));
     }
 
-    /**
-     * The trained classifier's province scores, or empty if the server has none (503) or is too
-     * old to have it (404); then the zero-shot labels are used instead.
-     */
-    private Optional<List<LabelScore>> trainedScores(Photo photo) throws pk.clueless.ml.ModelServerException {
+    /** The server's province scores, or none if it has no province model (503) or is too old to (404). */
+    private List<LabelScore> provinceScores(Photo photo) throws ModelServerException {
         try {
-            return Optional.of(client.provinceScores(photo.file()));
-        } catch (pk.clueless.ml.ModelServerException e) {
+            return client.provinceScores(photo.file());
+        } catch (ModelServerException e) {
             if (e.status() == 503 || e.status() == 404) {
-                return Optional.empty();
+                return List.of();
             }
             throw e;
         }
@@ -145,7 +157,7 @@ public final class LooksLikeAgent implements Agent {
      *
      * @param photo the photo; not null
      * @return the scene clues (in rule order), then at most one province clue; never null
-     * @throws pk.clueless.ml.ModelServerException if the model server fails
+     * @throws ModelServerException if the model server fails (having no province model is not a failure)
      */
     @Override
     public List<Clue> read(Photo photo) throws Exception {
@@ -165,30 +177,13 @@ public final class LooksLikeAgent implements Agent {
                 }
             }
         }
-        Optional<List<LabelScore>> trained = trainedScores(photo);
-        if (trained.isPresent()) {
-            LabelScore best = null;
-            for (LabelScore s : trained.get()) {
-                if (provinceLabels.containsValue(s.label()) && (best == null || s.score() > best.score())) {
-                    best = s;
-                }
-            }
-            if (best != null && best.score() >= CLASSIFIER_MIN_SCORE) {
-                out.add(new Clue(EvidenceType.LOOK, ClueKind.PLACE_GUESS, "trained classifier: " + best.label(),
-                        Optional.of(best.label()), Optional.of(Level.PROVINCE), best.score(), OptionalDouble.empty()));
-            }
-        } else if (!provinceLabels.isEmpty()) {
-            LabelScore best = null;
-            for (LabelScore s : client.looksLike(photo.file(), List.copyOf(provinceLabels.keySet()))) {
-                if (provinceLabels.containsKey(s.label()) && (best == null || s.score() > best.score())) {
-                    best = s;
-                }
-            }
-            if (best != null && best.score() >= PROVINCE_MIN_SCORE) {
-                out.add(new Clue(EvidenceType.LOOK, ClueKind.PLACE_GUESS, best.label(),
-                        Optional.of(provinceLabels.get(best.label())), Optional.of(Level.PROVINCE), best.score(),
-                        OptionalDouble.empty()));
-            }
+        if (guessProvince) {
+            provinceScores(photo).stream().filter(s -> provinces.contains(s.label()))
+                    .max(Comparator.comparingDouble(LabelScore::score))
+                    .filter(best -> best.score() >= provinceMinScore)
+                    .ifPresent(best -> out.add(new Clue(EvidenceType.LOOK, ClueKind.PLACE_GUESS,
+                            "looks like " + best.label(), Optional.of(best.label()), Optional.of(Level.PROVINCE),
+                            best.score(), OptionalDouble.empty())));
         }
         return List.copyOf(out);
     }

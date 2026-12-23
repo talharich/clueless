@@ -47,13 +47,13 @@ def test_health_reports_models():
     client, _ = client_with()
     r = client.get("/health")
     assert r.status_code == 200
-    assert r.json() == {"status": "ok", "models": {"clip": True, "sign_reader": True, "province_probe": False},
+    assert r.json() == {"status": "ok", "models": {"clip": True, "sign_reader": True, "province_model": False},
                         "sign_reader": {"name": "gemini", "requests_today": 0}}
 
 
 def test_health_without_models_says_so():
     client = TestClient(create_app(clip=None, sign_reader=None, load_models=False))
-    assert client.get("/health").json()["models"] == {"clip": False, "sign_reader": False, "province_probe": False}
+    assert client.get("/health").json()["models"] == {"clip": False, "sign_reader": False, "province_model": False}
 
 
 # ---------- image checks ----------
@@ -150,6 +150,32 @@ def test_a_sign_that_is_only_a_plate_number_is_dropped():
                                           {"text_original": "G-9 Markaz", "text_latin": "G-9 Markaz", "script": "English"}])])
     texts = [s["text_latin"] for s in client.post("/read-signs", json={"image": tiny_png()}).json()["signs"]]
     assert texts == ["G-9 Markaz"]
+
+
+@pytest.mark.parametrize("code", ["NA-125", "PP-160", "PS 12", "PK-30", "PB-5", "NA 1", "PP-297"])
+def test_an_election_constituency_code_alone_is_kept(code):
+    # posters show constituency codes, which look like short plate numbers but name a district
+    client, _ = client_with([reply(signs=[{"text_original": code, "text_latin": code, "script": "English"}])])
+    texts = [s["text_latin"] for s in client.post("/read-signs", json={"image": tiny_png()}).json()["signs"]]
+    assert texts == [code]
+
+
+def test_an_urdu_constituency_code_is_kept():
+    client, _ = client_with([reply(signs=[{"text_original": "این اے 125", "text_latin": "NA-125", "script": "Urdu"}])])
+    texts = [s["text_latin"] for s in client.post("/read-signs", json={"image": tiny_png()}).json()["signs"]]
+    assert texts == ["NA-125"]
+
+
+@pytest.mark.parametrize("plate", ["NA-1234", "NAB-125", "PPA 160", "LEB 452"])
+def test_plates_that_only_look_a_bit_like_constituency_codes_are_still_dropped(plate):
+    client, _ = client_with([reply(signs=[{"text_original": plate, "text_latin": plate, "script": "English"}])])
+    assert client.post("/read-signs", json={"image": tiny_png()}).json()["signs"] == []
+
+
+def test_the_prompt_asks_for_posters_and_constituency_codes():
+    from app.sign_reader import PROMPT
+    assert "poster" in PROMPT and "banner" in PROMPT
+    assert "NA-125" in PROMPT and "PP-160" in PROMPT
 
 
 def test_long_digit_runs_like_phone_numbers_are_removed_from_sign_text():

@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import pk.clueless.dsl.ast.Action;
 import pk.clueless.dsl.ast.Condition;
@@ -31,6 +32,12 @@ import pk.clueless.geo.PlaceTree;
  *       restriction is recorded in the outcome instead of changing the map.</li>
  *   <li><b>Stop rules.</b> Also see the lowered clues. If several hold, the shallowest level wins.</li>
  * </ol>
+ *
+ * <p>Every boost made on the map, by a clue or a rule, is also listed in the outcome as a
+ * {@link Support} with the sign texts behind it: for a clue, its source text; for a rule, the
+ * source texts of the clues that made its conditions true. A boost or restrict rule's
+ * explanation ends with those signs, e.g. {@code (from sign "LESCO Office")}, so the evidence
+ * report can trace every boost to the sign it came from.
  *
  * <p>A rule or clue that names a place the {@link PlaceTree} doesn't know at the level it gives
  * (for example "boost city Punjab", since Punjab is a province) is skipped with a
@@ -77,28 +84,31 @@ public final class RuleEngine {
         for (Rule rule : ruleList) {
             if (rule.action() instanceof Action.Refuse && allHold(rule, found, places)) {
                 return new EngineOutcome(true, Optional.empty(), Set.of(),
-                        List.of(new FiredRule(rule, Explain.rule(rule))), List.of());
+                        List.of(new FiredRule(rule, Explain.rule(rule), textsBehind(rule, found))), List.of());
             }
         }
 
         List<FiredRule> fired = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
+        List<Support> support = new ArrayList<>();
 
         // 2. Lower.
         List<Clue> lowered = lower(ruleList, found, places, fired);
 
         // 3. Each clue's own evidence.
         for (Clue clue : lowered) {
-            addContribution(clue, map, places, warnings);
+            addContribution(clue, map, places, warnings, support);
         }
 
         // 4. Boost and restrict rules.
         Set<String> routes = new LinkedHashSet<>();
         for (Rule rule : ruleList) {
             if (rule.action() instanceof Action.Boost boost && allHold(rule, lowered, places)) {
-                applyBoost(rule, boost, map, places, fired, warnings);
+                applyBoost(rule, boost, signsBehind(rule, lowered), textsBehind(rule, lowered), map, places, fired,
+                        warnings, support);
             } else if (rule.action() instanceof Action.Restrict restrict && allHold(rule, lowered, places)) {
-                applyRestrict(rule, restrict, map, places, routes, fired, warnings);
+                applyRestrict(rule, restrict, signsBehind(rule, lowered), textsBehind(rule, lowered), map, places,
+                        routes, fired, warnings);
             }
         }
 
@@ -106,14 +116,51 @@ public final class RuleEngine {
         Optional<Level> stopAt = Optional.empty();
         for (Rule rule : ruleList) {
             if (rule.action() instanceof Action.StopAt stop && allHold(rule, lowered, places)) {
-                fired.add(new FiredRule(rule, Explain.rule(rule)));
+                fired.add(new FiredRule(rule, Explain.rule(rule), textsBehind(rule, lowered)));
                 if (stopAt.isEmpty() || stop.level().ordinal() < stopAt.get().ordinal()) {
                     stopAt = Optional.of(stop.level());
                 }
             }
         }
 
-        return new EngineOutcome(false, stopAt, routes, fired, warnings);
+        return new EngineOutcome(false, stopAt, routes, fired, warnings, support);
+    }
+
+    /**
+     * The source texts of the clues that make the rule's clue conditions true, in clue order.
+     * Clues with no source text add nothing.
+     */
+    private static Set<String> signsBehind(Rule rule, List<Clue> clues) {
+        Set<String> signs = new LinkedHashSet<>();
+        for (Condition c : rule.conditions()) {
+            ConditionCheck.clueTest(c).ifPresent(test -> clues.stream().filter(test)
+                    .forEach(clue -> clue.sourceText().ifPresent(signs::add)));
+        }
+        return signs;
+    }
+
+    /**
+     * The texts of the clues that make the rule's clue conditions true, in clue order: a clue's
+     * source text if it has one, else its own value. Reports show only sign text found here or
+     * in a map match.
+     */
+    private static Set<String> textsBehind(Rule rule, List<Clue> clues) {
+        Set<String> texts = new LinkedHashSet<>();
+        for (Condition c : rule.conditions()) {
+            ConditionCheck.clueTest(c).ifPresent(test -> clues.stream().filter(test)
+                    .forEach(clue -> texts.add(clue.sourceText().orElse(clue.value()))));
+        }
+        return texts;
+    }
+
+    /** "" for no signs, else " (from sign "A")" or " (from signs "A", "B")". */
+    private static String fromSigns(Set<String> signs) {
+        if (signs.isEmpty()) {
+            return "";
+        }
+        return signs.stream().map(t -> "\"" + t + "\"")
+                .collect(Collectors.joining(", ",
+                        signs.size() == 1 ? " (from sign " : " (from signs ", ")"));
     }
 
     /** Returns new clues with every lower rule that holds applied; the input is not changed. */
@@ -129,7 +176,8 @@ public final class RuleEngine {
                         count++;
                     }
                 }
-                fired.add(new FiredRule(rule, Explain.rule(rule) + " (" + count + (count == 1 ? " clue)" : " clues)")));
+                fired.add(new FiredRule(rule, Explain.rule(rule) + " (" + count + (count == 1 ? " clue)" : " clues)"),
+                        textsBehind(rule, found)));
             }
         }
         List<Clue> result = new ArrayList<>(found.size());
@@ -169,7 +217,8 @@ public final class RuleEngine {
                 && ConditionCheck.strongPlaces(found, level, places).size() >= 2;
     }
 
-    private static void addContribution(Clue clue, GuessMap map, PlaceTree places, List<String> warnings) {
+    private static void addContribution(Clue clue, GuessMap map, PlaceTree places, List<String> warnings,
+                                        List<Support> support) {
         if (clue.place().isEmpty() || clue.strength() == 0.0) {
             return;
         }
@@ -181,12 +230,15 @@ public final class RuleEngine {
         } else if (!isAt(place, level, places)) {
             warnings.add(which + " skipped: " + place + " is not a known " + Explain.level(level));
         } else {
-            map.boost(level, place, Math.min(clue.strength(), MAX_STRENGTH));
+            double strength = Math.min(clue.strength(), MAX_STRENGTH);
+            map.boost(level, place, strength);
+            support.add(new Support(level, place, strength, clue.sourceText().map(Set::of).orElse(Set.of())));
         }
     }
 
-    private static void applyBoost(Rule rule, Action.Boost boost, GuessMap map, PlaceTree places,
-                                   List<FiredRule> fired, List<String> warnings) {
+    private static void applyBoost(Rule rule, Action.Boost boost, Set<String> signs, Set<String> texts, GuessMap map,
+                                   PlaceTree places, List<FiredRule> fired, List<String> warnings,
+                                   List<Support> support) {
         if (boost.level() == Level.ROUTE) {
             warnings.add(Explain.rule(rule) + " skipped: routes can only be restricted, not boosted");
         } else if (!isAt(boost.place(), boost.level(), places)) {
@@ -194,15 +246,17 @@ public final class RuleEngine {
                     + Explain.level(boost.level()));
         } else {
             map.boost(boost.level(), boost.place(), boost.strength());
-            fired.add(new FiredRule(rule, Explain.rule(rule)));
+            fired.add(new FiredRule(rule, Explain.rule(rule) + fromSigns(signs), texts));
+            support.add(new Support(boost.level(), boost.place(), boost.strength(), signs));
         }
     }
 
-    private static void applyRestrict(Rule rule, Action.Restrict restrict, GuessMap map, PlaceTree places,
-                                      Set<String> routes, List<FiredRule> fired, List<String> warnings) {
+    private static void applyRestrict(Rule rule, Action.Restrict restrict, Set<String> signs, Set<String> texts,
+                                      GuessMap map, PlaceTree places, Set<String> routes, List<FiredRule> fired,
+                                      List<String> warnings) {
         if (restrict.level() == Level.ROUTE) {
             routes.addAll(restrict.places()); // routes live outside the tree, so no existence check
-            fired.add(new FiredRule(rule, Explain.rule(rule)));
+            fired.add(new FiredRule(rule, Explain.rule(rule) + fromSigns(signs), texts));
             return;
         }
         List<String> unknown = restrict.places().stream().filter(p -> !isAt(p, restrict.level(), places)).toList();
@@ -212,7 +266,7 @@ public final class RuleEngine {
             return;
         }
         map.restrict(restrict.level(), restrict.places());
-        fired.add(new FiredRule(rule, Explain.rule(rule)));
+        fired.add(new FiredRule(rule, Explain.rule(rule) + fromSigns(signs), texts));
     }
 
     /** True if the place is in the tree at exactly this level (the guess map rejects anything else). */

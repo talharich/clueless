@@ -13,7 +13,7 @@ words: "(?<![a-z])toba[ -]*tek[ -]*singh(?![a-z])". The rule language drops back
 patterns are written without any. Names with other punctuation ("D.I. Khan") or shorter than
 MIN_DISTRICT_LETTERS letters are left out, and so is every name on the reviewed stoplist
 (tools/place_name_stoplist.csv): names that are also everyday words ("Tank") or are used by
-businesses all over the country ("Khyber"). Urdu names are matched as written.
+businesses all over the country ("Khyber"). Urdu names are matched as written, also as whole words.
 
 Run:  python build_place_rules.py [--data-dir DIR] [--out FILE] [--stoplist CSV]
 """

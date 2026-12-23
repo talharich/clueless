@@ -74,19 +74,25 @@ public final class Evaluator {
         Optional<String> lookGuess = r.clues().stream()
                 .filter(c -> c.type() == EvidenceType.LOOK && c.kind() == ClueKind.PLACE_GUESS && c.place().isPresent())
                 .max(Comparator.comparingDouble(Clue::strength)).flatMap(Clue::place);
+        List<String> guessProvinces = r.bestGuess().map(g -> g.provinces().stream().map(ScoredPlace::place).toList())
+                .orElse(List.of());
+        List<String> guessDistricts = r.bestGuess().map(g -> g.districts().stream().map(ScoredPlace::place).toList())
+                .orElse(List.of());
         if (path.isEmpty()) {
             return new Evaluation.Outcome(r.photoId(), v.status(), Optional.empty(), Optional.empty(), Optional.empty(),
-                    Optional.empty(), OptionalDouble.empty(), t, headline, r.warnings().size(), votes, lookGuess);
+                    Optional.empty(), OptionalDouble.empty(), t, headline, r.warnings().size(), votes, lookGuess,
+                    guessProvinces, guessDistricts);
         }
         ScoredPlace deepest = path.get(path.size() - 1);
         Optional<Boolean> provinceRight = Optional.of(path.get(0).place().equals(t.province()));
         Optional<Boolean> cityRight = path.stream().filter(p -> p.level() == Level.CITY).findFirst()
                 .map(p -> p.place().equals(t.district()));
-        OptionalDouble km = places.centroid(deepest.place())
-                .map(c -> OptionalDouble.of(distanceKm(c[0], c[1], t.lat(), t.lon()))).orElse(OptionalDouble.empty());
+        OptionalDouble km = t.precision() != GroundTruth.Precision.GPS ? OptionalDouble.empty()
+                : places.centroid(deepest.place()).map(c -> OptionalDouble.of(
+                        distanceKm(c[0], c[1], t.lat().getAsDouble(), t.lon().getAsDouble()))).orElse(OptionalDouble.empty());
         return new Evaluation.Outcome(r.photoId(), v.status(), Optional.of(deepest.place()),
                 Optional.of(deepest.level()), provinceRight, cityRight, km, t, headline, r.warnings().size(), votes,
-                lookGuess);
+                lookGuess, guessProvinces, guessDistricts);
     }
 
     /**
