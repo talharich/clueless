@@ -1,0 +1,59 @@
+name: Wrong answer
+description: Clueless named the wrong place, or refused a photo of a public place
+title: "Wrong answer: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not attach private photos.** Issues are public. No homes, no people, no number plates, no private addresses or phone numbers. Describe the photo in words, or link to it if it is already public on Mapillary or Wikimedia Commons.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What went wrong?
+      options:
+        - It named the wrong place
+        - Its unconfirmed best guess was wrong
+        - It refused a photo of a public place
+        - It did not refuse a photo of a home
+    validations:
+      required: true
+  - type: input
+    id: answer
+    attributes:
+      label: What Clueless said
+      placeholder: "Locked: Sargodha"
+    validations:
+      required: true
+  - type: input
+    id: truth
+    attributes:
+      label: The right answer
+      description: Province and city or district only. For a photo of a home, write "private" and do not say where it is.
+      placeholder: Punjab, Faisalabad
+    validations:
+      required: true
+  - type: textarea
+    id: photo
+    attributes:
+      label: What the photo shows
+      description: Describe it in words, including the text on public signs. Do not attach it.
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Link to the photo, only if it is already public
+      description: A Mapillary or Wikimedia Commons page. Leave it empty for your own photos and for any photo of a home.
+  - type: textarea
+    id: report
+    attributes:
+      label: Evidence report
+      description: Copy it from the demo page or the console. Read it first and take out names, phone numbers, addresses and file names. Leave it empty for a photo of a home.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I have not attached a private photo or any personal details.
+          required: true

@@ -100,6 +100,8 @@ The demo server (`DemoServer`) serves one page, `src/main/resources/demo/index.h
 
 ## Working on the repo
 
+Full setup, how to add a rule and how to add photos are in [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
 - Never commit straight to `main`. Branch off `develop`.
 - New work goes on `feature/<name>`, fixes on `bugfix/<name>`.
 - Keep commits small, with clear messages.
@@ -107,12 +109,29 @@ The demo server (`DemoServer`) serves one page, `src/main/resources/demo/index.h
 - Every public method needs a Javadoc contract (what it needs, what it promises, what it throws).
 - Never commit photos, datasets or API keys.
 
+## Responsible use
+
+**Clueless is not for finding people or homes.** Do not use it to:
+
+- work out where a person is, lives, works or has been;
+- find a home or any other private address;
+- stalk, harass, threaten or expose anyone;
+- locate someone else's photo when they would not want its location known.
+
+Use it on photos of public places that you took or are allowed to use. The privacy gate is only a safeguard: it can miss a home, and passing it does not make a use acceptable. Answers can be wrong, so never use one as proof of where somebody was.
+
+If Clueless locates a photo of a home, report it with the [Wrong answer form](https://github.com/talharich/clueless/issues/new/choose), without attaching the photo or saying where the home is.
+
 ## Ethics
 
 - Clueless is meant for photos of public places. It refuses photos that look like a private home. The check is automatic and can be wrong either way.
 - It has no feature for recognising or tracking people. The sign reader is told not to describe people or name private people, and to give only the city on a number plate, never the number.
 - To read signs, the model server sends the photo to an online AI service, unless the reading is already stored. The demo uses stored readings only, unless it is started with `-Live`.
 - Our photos come from Mapillary and Wikimedia Commons (openly licensed) and from people who took them and gave us permission.
+
+## Licence
+
+Our code is under the [Apache License 2.0](LICENSE). The data and models keep their own licences, listed in [`NOTICE`](NOTICE): OpenStreetMap data is under the ODbL, and StreetCLIP is for non-commercial use only.
 
 ## Team
 

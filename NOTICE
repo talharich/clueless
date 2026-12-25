@@ -1,0 +1,106 @@
+Clueless
+Copyright 2026 The Clueless authors (Talha Ameer Malik and Rafay)
+
+The code in this repository is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+That licence covers our own work only. The data, models and services below keep their own terms, and
+some of them are stricter: OpenStreetMap data must be shared alike, and StreetCLIP may not be used
+commercially. Checked on 25 December 2026. This is a list, not legal advice.
+
+
+1. DATA IN THIS REPOSITORY
+
+rules/place-names.rules
+  Place names (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright
+  Licence: Open Database License (ODbL) 1.0, https://opendatacommons.org/licenses/odbl/1-0/
+  District names: geoBoundaries (below).
+  This file is offered under the ODbL, not Apache 2.0: credit OpenStreetMap, and share changed
+  versions under the ODbL.
+
+src/main/resources/demo/index.html (the province outlines embedded in it)
+  geoBoundaries gbOpen, Pakistan ADM1, simplified. https://www.geoboundaries.org
+  Licence: public domain, as given in the metadata of this boundary file.
+  Runfola et al. (2020), "geoBoundaries: A global database of political administrative boundaries",
+  PLoS ONE 15(4): e0231866.
+
+reference/constituencies.csv and rules/constituencies.rules
+  Wikipedia, "List of constituencies of Pakistan", revision 1389914185, by its contributors,
+  https://en.wikipedia.org/w/index.php?oldid=1389914185
+  Changed: turned into a table and rules, with a district matched to each constituency.
+  Licence: Creative Commons Attribution-ShareAlike 4.0, https://creativecommons.org/licenses/by-sa/4.0/
+  These two files are offered under CC BY-SA 4.0, not Apache 2.0.
+
+reference/phone-codes.csv, reference/post-codes.csv, reference/electricity-companies.csv and
+rules/reference.rules
+  PTCL, https://ptcl.com.pk/Info/National-Dialing-Codes
+  Pakistan Post, https://www.pakpost.gov.pk/postcodes.php
+  NEPRA, https://nepra.org.pk/licensing/Distribution%20XWDISCOs.php and the licences linked in the table
+  Licence: UNCLEAR, see section 5.
+
+
+2. DATA YOU DOWNLOAD YOURSELF (not in this repository)
+
+OpenStreetMap, the Pakistan extract from Geofabrik, https://download.geofabrik.de/asia/pakistan.html
+  (c) OpenStreetMap contributors. Licence: ODbL 1.0.
+  data/places.json, data/towns.json and data/features.jsonl are built from it. If you share them,
+  credit OpenStreetMap and share them under the ODbL.
+
+geoBoundaries gbOpen, Pakistan ADM1 and ADM2 (2019 boundaries), https://www.geoboundaries.org
+  Licence: public domain, as given in the metadata of both files. Their stated source is
+  https://commons.wikimedia.org/wiki/File:Districts_and_tehsils_of_Pakistan.png (public domain).
+
+Mapillary photos, https://www.mapillary.com
+  Licence: CC BY-SA 4.0. Credit each photo's uploader.
+
+Wikimedia Commons photos, https://commons.wikimedia.org
+  Licence: set per photo. We take only CC BY, CC BY-SA, CC0 and public domain. Credit each author.
+
+Photos sent to us by people
+  Used with their permission for this project only. Not published and not licensed to anyone.
+
+
+3. MODELS (downloaded separately, not in this repository)
+
+StreetCLIP, https://huggingface.co/geolocal/StreetCLIP
+  Licence: CC BY-NC 4.0, https://creativecommons.org/licenses/by-nc/4.0/
+  NON-COMMERCIAL USE ONLY. Replace it, or run with --no-look-province, before any commercial use.
+
+CLIP ViT-B/32, https://huggingface.co/openai/clip-vit-base-patch32
+  Code: MIT, (c) 2021 OpenAI. Weights: UNCLEAR, see section 5.
+
+Hosted sign readers, used only if you set a key. Your use falls under each provider's terms and the
+terms of the model you choose:
+  Google Gemini (default gemini-3.1-flash-lite), https://ai.google.dev/gemini-api/terms
+  Groq (default qwen/qwen3.8-27b), https://groq.com
+  OpenRouter (Gemma and Nemotron models in .env.example), https://openrouter.ai
+
+
+4. SOFTWARE AND PAGE ASSETS (downloaded separately, not in this repository)
+
+Java: ANTLR 4 (BSD 3-Clause), Jackson (Apache 2.0), JUnit 5 (EPL 2.0, tests only)
+Python: FastAPI (MIT), Uvicorn (BSD 3-Clause), google-genai (Apache 2.0), HTTPX (BSD 3-Clause),
+  Transformers (Apache 2.0), PyTorch (BSD 3-Clause and others), Pillow (MIT-CMU), python-dotenv
+  (BSD 3-Clause), Shapely (BSD 3-Clause), pyosmium (BSD 2-Clause), tqdm (MPL 2.0 and MIT), NumPy
+  (BSD 3-Clause and others), pytest (MIT, tests only)
+Demo page: Leaflet (BSD 2-Clause); IM Fell English, EB Garamond and Courier Prime from Google Fonts
+  (SIL Open Font License 1.1); map tiles from openstreetmap.org, (c) OpenStreetMap contributors, under
+  the tile usage policy, https://operations.osmfoundation.org/policies/tiles/
+
+Tried or counted, but not used by Clueless: GeoCLIP (MIT) and SRTM elevation from AWS Terrain Tiles,
+  on the spike branches; OSV-5M and KartaView (both CC BY-SA 4.0), metadata counted only.
+
+
+5. UNCLEAR LICENCES
+
+- PTCL phone codes. The site says "All Rights Reserved" and gives no licence for reusing the table.
+- Pakistan Post post codes. We found no licence for reusing the table.
+- NEPRA electricity company areas. The site says "All Rights Reserved". We typed the areas in from
+  its page and from the licences it publishes.
+- The district columns in reference/*.csv, and rules/reference.rules. Names were matched to districts
+  partly with OpenStreetMap towns and areas, so the ODbL may apply to them too.
+- CLIP ViT-B/32 weights. The model page names no licence. Its model card also says that any deployed
+  use, commercial or not, is out of scope.
+- AWS Terrain Tiles (spike branch only). It combines several sources; we have not checked the terms
+  for the tiles used.
+
+We do not claim to license any of these to you. Check with the source before you reuse them.
