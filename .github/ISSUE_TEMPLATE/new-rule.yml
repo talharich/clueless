@@ -1,0 +1,53 @@
+name: New rule
+description: Suggest a clue that points to a place in Pakistan
+title: "New rule: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not attach private photos.** Issues are public. No homes, no people, no number plates, no private addresses or phone numbers. Describe the clue in words instead.
+  - type: input
+    id: clue
+    attributes:
+      label: The clue
+      description: What can be seen in a photo? If it is text on a sign, give the exact words.
+      placeholder: A sign that says "Sindh Police"
+    validations:
+      required: true
+  - type: input
+    id: place
+    attributes:
+      label: The place it points to
+      description: A province, city, district or public area. Never a home.
+      placeholder: Sindh (province)
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Source
+      description: A public link that shows this is true, official if possible. We can't add a rule without one.
+    validations:
+      required: true
+  - type: textarea
+    id: exceptions
+    attributes:
+      label: Where could it be wrong?
+      description: Other places where the same clue appears, or other things it could be mistaken for.
+    validations:
+      required: true
+  - type: input
+    id: rule
+    attributes:
+      label: The rule, if you want to write it
+      description: See rules/core.rules for examples.
+      placeholder: when sign shows "Sindh Police" then boost province Sindh by 0.7
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I have not attached a private photo or any personal details.
+          required: true
+        - label: The clue does not identify a person or a home.
+          required: true
